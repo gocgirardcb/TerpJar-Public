@@ -1,0 +1,17 @@
+{
+  "name": "TerpJar",
+  "short_name": "TerpJar",
+  "description": "Connoisseur cannabis stash, consumption, strain review & terpene journal",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0A0F0D",
+  "theme_color": "#0A0F0D",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

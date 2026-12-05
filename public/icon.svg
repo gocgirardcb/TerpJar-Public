@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3F31" />
+      <stop offset="55%" stop-color="#0E1F19" />
+      <stop offset="100%" stop-color="#09120F" />
+    </linearGradient>
+    <linearGradient id="glass" x1="28" y1="26" x2="98" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#7EE2B8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="leaf" x1="64" y1="48" x2="64" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CE8B8" />
+      <stop offset="100%" stop-color="#2FA376" />
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#bg)" stroke="rgba(255,255,255,0.22)" stroke-width="2" />
+  <!-- Jar lid -->
+  <rect x="40" y="24" width="48" height="12" rx="6" fill="rgba(255,255,255,0.22)" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+  <!-- Jar body -->
+  <rect x="30" y="38" width="68" height="66" rx="20" fill="url(#glass)" stroke="rgba(255,255,255,0.36)" stroke-width="1.75" />
+  <!-- Specular catchlight -->
+  <path d="M40 46 C40 43, 43 42, 54 42" stroke="rgba(255,255,255,0.65)" stroke-width="2.5" stroke-linecap="round" />
+  <!-- Botanical terpene drop / leaf -->
+  <path d="M64 49 C53 62, 50 72, 55 81 C58 86, 61 89, 64 90 C67 89, 70 86, 73 81 C78 72, 75 62, 64 49 Z" fill="url(#leaf)" />
+  <path d="M64 56 V88" stroke="#0C1C16" stroke-width="2" stroke-linecap="round" opacity="0.45" />
+</svg>

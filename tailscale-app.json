@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "terpjar",
+  "name": "TerpJar",
+  "description": "Connoisseur stash, consumption, strain review & terpene journal",
+  "icon": "./public/icon.svg",
+  "localPort": 47830,
+  "httpsPort": 8445,
+  "watchPaths": ["src", "electron", "public", "index.html"],
+  "buildOutputs": ["dist/index.html"],
+  "buildCommand": ["npm", "run", "build"],
+  "startCommand": ["npx", "electron", ".", "--hub-tray"],
+  "healthPath": "/api/_ts/health"
+}

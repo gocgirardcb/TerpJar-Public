@@ -1,0 +1,818 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api/client";
+import type {
+  AddCheckInInput,
+  AppSettings,
+  Batch,
+  BatchCategory,
+  BootstrapPayload,
+  CalibrationResult,
+  CreateBatchInput,
+  LogHitInput,
+  PooledCategory,
+  SaveSmellWordInput,
+  TerpeneLayout,
+  SaveTerpeneInput,
+  StrainSummary,
+  UpdateBatchInput,
+  UpsertReviewInput,
+} from "./types/domain";
+import {
+  applySmellWords,
+  applyTaxonomySettings,
+  applyTerpeneEdits,
+  batchTitle,
+  formatMethodLabel,
+} from "./types/domain";
+import { Shell, type NavTab } from "./components/Shell";
+import { loadThemeFamily, saveThemeFamily, type ThemeFamily } from "./theme";
+import {
+  ACCENT_PREF_KEY,
+  PrefsContext,
+  applyFormatPrefs,
+  clearPrefs,
+  loadPrefs,
+  savePrefs,
+  type Prefs,
+} from "./prefs";
+import { PairingGate } from "./components/PairingGate";
+import { BatchModal, type FirstNoseInput } from "./components/BatchModal";
+import {
+  MAX_BATCH_PHOTOS,
+  backfillDesktopThumbnails,
+  batchWithPhotosInput,
+  uploadPhotoFiles,
+} from "./photoUpload";
+import { ReviewModal } from "./components/ReviewModal";
+import { clearLegacyCustomSubNotes, loadLegacyCustomSubNotes } from "./prefs";
+import { strongestSmell } from "./nose";
+import { NoseBatchesContext } from "./noseContext";
+import { SaveSubNoteContext } from "./subNotes";
+import { QuickLogModal } from "./components/QuickLogModal";
+import { CalibrateModal } from "./components/CalibrateModal";
+import { ToastStack, type ToastMessage } from "./components/ToastStack";
+import { DashboardView } from "./views/DashboardView";
+import { StashView } from "./views/StashView";
+import { StrainsView, type StrainActions } from "./views/StrainsView";
+import { FingerprintContext, type FingerprintDetail } from "./components/TerpFingerprint";
+import { TerpDetailModal } from "./components/TerpDetail";
+import { JarNotesModal } from "./components/JarNotesModal";
+import { AnalyticsView } from "./views/AnalyticsView";
+import { TerpenesView } from "./views/TerpenesView";
+import { SettingsView } from "./views/SettingsView";
+
+function resolveThemeMode(pref: "system" | "light" | "dark", systemDark?: boolean): "light" | "dark" {
+  if (pref === "light" || pref === "dark") return pref;
+  if (systemDark !== undefined) return systemDark ? "dark" : "light";
+  if (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    return "dark";
+  }
+  return "light";
+}
+
+export function App() {
+  const isDesktop = api.isDesktop();
+  const [authChecked, setAuthChecked] = useState(isDesktop);
+  const [paired, setPaired] = useState(isDesktop);
+  const [tailscaleUser, setTailscaleUser] = useState<string | null>(null);
+
+  const [data, setData] = useState<BootstrapPayload | null>(null);
+  const dataRef = useRef<BootstrapPayload | null>(null);
+  dataRef.current = data;
+  const loadSeqRef = useRef(0);
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : true,
+  );
+  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
+  const [themeFamily, setThemeFamily] = useState<ThemeFamily>(loadThemeFamily);
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  // Formatting helpers read these at render time, so keep them in step every render
+  applyFormatPrefs(prefs);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Modals
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
+  const [reviewBatch, setReviewBatch] = useState<Batch | null>(null);
+  const [quickLogOpen, setQuickLogOpen] = useState<{
+    batchId: string | null;
+    category?: BatchCategory;
+  } | null>(null);
+  const [calibrationResult, setCalibrationResult] = useState<CalibrationResult | null>(null);
+  const [fpDetail, setFpDetail] = useState<FingerprintDetail | null>(null);
+  const [notesBatchId, setNotesBatchId] = useState<string | null>(null);
+  const [libraryFocusId, setLibraryFocusId] = useState<string | null>(null);
+  const clearLibraryFocus = useCallback(() => setLibraryFocusId(null), []);
+
+  const pushToast = useCallback(
+    (kind: "success" | "error" | "info", text: string, action?: { label: string; run: () => void }) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, kind, text, action }]);
+      // A toast that offers something stays long enough to be read and clicked
+      window.setTimeout(
+        () => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        },
+        action ? 9000 : 3800,
+      );
+    },
+    [],
+  );
+
+  const loadData = useCallback(async (): Promise<BootstrapPayload | null> => {
+    const seq = ++loadSeqRef.current;
+    try {
+      const payload = await api.bootstrap();
+      if (seq !== loadSeqRef.current) return dataRef.current;
+      // Terpene notes, smell map, and custom methods/sub-types are read at render time
+      applyTerpeneEdits(payload.terpenes ?? [], payload.terpene_layout);
+      applySmellWords(payload.smell_words ?? []);
+      applyTaxonomySettings(payload.settings);
+      setData(payload);
+      return payload;
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return dataRef.current;
+      const status = (err as Error & { status?: number })?.status;
+      if (status === 401 && !isDesktop) {
+        setPaired(false);
+        return null;
+      }
+      pushToast("error", err instanceof Error ? err.message : "Could not load TerpJar data.");
+      return null;
+    }
+  }, [isDesktop, pushToast]);
+
+  // Check remote pairing status when opened in a phone browser over Tailscale
+  useEffect(() => {
+    if (isDesktop) return;
+    api
+      .authStatus()
+      .then((st) => {
+        setPaired(st.paired);
+        setTailscaleUser(st.tailscale_user);
+      })
+      .catch(() => setPaired(false))
+      .finally(() => setAuthChecked(true));
+  }, [isDesktop]);
+
+  // Initial load + live sync (Tauri events on PC / SSE over Tailscale on phone)
+  useEffect(() => {
+    if (!paired) return;
+    loadData();
+    const unsub = api.subscribeSync(
+      () => {
+        loadData();
+      },
+      (hit) => {
+        pushToast(
+          "success",
+          `Logged 1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+        );
+      },
+    );
+    return unsub;
+  }, [paired, loadData, pushToast]);
+
+  // One-time idle backfill of sidecar thumbnails for pre-existing desktop photos
+  const hasBootstrapped = Boolean(data);
+  useEffect(() => {
+    if (!isDesktop || !hasBootstrapped) return;
+    void backfillDesktopThumbnails();
+  }, [isDesktop, hasBootstrapped]);
+
+  // Track live OS colour-scheme changes when theme is set to "system"
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Theme family (per device) + light/dark mode (synced through settings)
+  const resolvedTheme = resolveThemeMode(data?.settings.theme ?? "dark", systemDark);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", themeFamily);
+    document.documentElement.setAttribute("data-mode", resolvedTheme);
+  }, [themeFamily, resolvedTheme]);
+
+  function handleThemeFamily(next: ThemeFamily) {
+    setThemeFamily(next);
+    saveThemeFamily(next);
+  }
+
+  // Device display prefs land on <html> as data attributes the CSS reads
+  useEffect(() => {
+    const root = document.documentElement;
+    const accent = prefs[ACCENT_PREF_KEY[themeFamily]];
+    root.setAttribute("data-accent", accent);
+    root.setAttribute("data-density", prefs.density);
+    root.setAttribute("data-motion", prefs.motion);
+    root.setAttribute("data-fp", prefs.fingerprints ? "on" : "off");
+    root.setAttribute("data-fp-color", prefs.fingerprintColor ? "on" : "off");
+    root.setAttribute("data-clock", prefs.clock);
+    root.style.zoom = prefs.textSize === 100 ? "" : String(prefs.textSize / 100);
+  }, [prefs, themeFamily]);
+
+  function handlePrefs(patch: Partial<Prefs>) {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrefs(next);
+      return next;
+    });
+  }
+
+  function handleResetPrefs() {
+    clearPrefs();
+    setPrefs(loadPrefs());
+    handleThemeFamily("fieldguide");
+    try {
+      window.localStorage.removeItem("terpjar.jarsView");
+    } catch {
+      // ignore
+    }
+    pushToast("info", "Display preferences on this device are back to their defaults.");
+  }
+
+  async function handleToggleTheme() {
+    if (!data) return;
+    const prevSettings = data.settings;
+    const nextTheme = resolvedTheme === "dark" ? "light" : "dark";
+    const nextSettings: AppSettings = { ...prevSettings, theme: nextTheme };
+    setData({ ...data, settings: nextSettings });
+    try {
+      await api.saveSettings(nextSettings);
+    } catch {
+      setData((cur) => (cur ? { ...cur, settings: prevSettings } : cur));
+    }
+  }
+
+  async function handleQuickHit(input?: string | LogHitInput) {
+    try {
+      const payload: LogHitInput =
+        typeof input === "string"
+          ? { batch_id: input, count: 1 }
+          : { count: 1, ...(input ?? {}) };
+      const { hit } = await api.logHit(payload);
+      await loadData();
+      pushToast(
+        "success",
+        `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not log hit.");
+    }
+  }
+
+  async function handleCustomLog(input: LogHitInput) {
+    try {
+      const { hit } = await api.logHit(input);
+      await loadData();
+      pushToast(
+        "success",
+        `Logged ${hit.count}× ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not log session.");
+      throw err;
+    }
+  }
+
+  async function handleSetPoolTotal(category: PooledCategory, remainingAmount: number) {
+    try {
+      await api.setPoolTotal(category, remainingAmount);
+      await loadData();
+      const label = category === "flower" ? "Flower" : "Concentrate";
+      pushToast("success", `${label} stash total updated to ${remainingAmount.toFixed(2)} g.`);
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not update stash total.");
+      throw err;
+    }
+  }
+
+  async function handleUndoHit(hitId: string) {
+    try {
+      await api.deleteHit(hitId);
+      await loadData();
+      pushToast("info", "Hit undone and stash amount restored.");
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not undo hit.");
+    }
+  }
+
+  async function handleCreateBatch(input: CreateBatchInput, firstNose?: FirstNoseInput | null) {
+    const b = await api.createBatch(input);
+    if (firstNose) {
+      await api.addCheckin({ batch_id: b.id, ...firstNose });
+    }
+    const fresh = await loadData();
+    let clockSuffix = "";
+    if (firstNose && firstNose.aromas.length > 0 && fresh && b.terpenes.length > 0) {
+      const top = strongestSmell(fresh.batches, b.terpenes);
+      if (top) clockSuffix = ` · your nose: ${top.terpene} → ${top.word}`;
+    }
+    pushToast("success", `Added ${batchTitle(b)} to your stash${clockSuffix}.`);
+  }
+
+  async function handleUpdateBatch(input: UpdateBatchInput) {
+    const b = await api.updateBatch(input);
+    await loadData();
+    pushToast("success", `Updated ${batchTitle(b)}.`);
+  }
+
+  async function handleAddBatchPhotos(batch: Batch, files: FileList | File[]) {
+    try {
+      const saved = await uploadPhotoFiles(files, batch.photos.length);
+      if (saved.length === 0) return;
+      const latest = dataRef.current?.batches.find((x) => x.id === batch.id) ?? batch;
+      const nextPhotos = [...latest.photos, ...saved].slice(0, MAX_BATCH_PHOTOS);
+      await api.updateBatch(batchWithPhotosInput(latest, nextPhotos));
+      await loadData();
+      pushToast(
+        "success",
+        `Added ${saved.length} ${saved.length === 1 ? "photo" : "photos"} to ${batchTitle(latest)}.`,
+      );
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not add photo.");
+    }
+  }
+
+  async function handleDeleteBatch(batchId: string) {
+    try {
+      await api.deleteBatch(batchId);
+      await loadData();
+      pushToast("info", "Batch deleted.");
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Delete failed.");
+    }
+  }
+
+  async function handlePinBatch(batchId: string) {
+    try {
+      const b = await api.pinBatch(batchId);
+      await loadData();
+      pushToast("info", `Active item set to ${batchTitle(b)}.`);
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not pin jar.");
+    }
+  }
+
+  async function handleMarkEmpty(batchId: string) {
+    try {
+      const res = await api.markBatchEmpty(batchId);
+      await loadData();
+      if (res.pool_cleared === false) {
+        const rem = res.remaining_active_in_pool ?? 0;
+        pushToast(
+          "info",
+          `${res.strain_name} marked finished · ${rem} active ${rem === 1 ? "jar" : "jars"} left in stash.`,
+        );
+      } else {
+        setCalibrationResult(res);
+      }
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not mark batch empty.");
+    }
+  }
+
+  async function handleApplyCalibration(method: string, newDose: number) {
+    await api.applyCalibration(method, newDose);
+    await loadData();
+    pushToast("success", `Updated default dose to ${newDose}.`);
+  }
+
+  async function handleSaveReview(input: UpsertReviewInput) {
+    await api.upsertReview(input);
+    const fresh = await loadData();
+    let clockSuffix = "";
+    if (fresh && input.aromas.length > 0) {
+      const batch = fresh.batches.find((x) => x.id === input.batch_id);
+      if (batch && batch.terpenes.length > 0) {
+        const top = strongestSmell(fresh.batches, batch.terpenes);
+        if (top) clockSuffix = ` · your nose: ${top.terpene} → ${top.word}`;
+      }
+    }
+    // The batch review never changes the strain's own review; offer one when it has none
+    const strain = fresh?.strains.find((s) => s.batches.some((b) => b.id === input.batch_id));
+    if (strain && !strain.strain.review) {
+      pushToast("success", `Batch review saved${clockSuffix}. ${strain.strain.name} has no strain review yet.`, {
+        label: "Rate the strain",
+        run: () => {
+          setLibraryFocusId(strain.strain.id);
+          setActiveTab("strains");
+        },
+      });
+    } else {
+      pushToast(
+        "success",
+        strain?.strain.review
+          ? `Batch review saved${clockSuffix}. Your strain review stays at ${strain.strain.review.overall_rating.toFixed(1)}.`
+          : `Batch review saved${clockSuffix}.`,
+      );
+    }
+  }
+
+  /** Runs a change, reloads, and shows a toast either way; rethrows so dialogs can stay open. */
+  async function mutate(run: () => Promise<unknown>, success: string | null, failure: string) {
+    try {
+      await run();
+      await loadData();
+      if (success) pushToast("success", success);
+    } catch (err) {
+      pushToast("error", err instanceof Error && err.message ? err.message : failure);
+      throw err;
+    }
+  }
+
+  const strainActions: StrainActions = {
+    rename: (summary: StrainSummary, name: string) => {
+      const st = summary.strain;
+      return mutate(
+        () => api.updateStrain(st.id, name, st.strain_type, st.lineage, st.notes, st.sativa_pct),
+        `Renamed ${st.name} to ${name}.`,
+        "Couldn't rename the strain.",
+      );
+    },
+    merge: (source: StrainSummary, targetId: string) => {
+      const target = data?.strains.find((x) => x.strain.id === targetId);
+      return mutate(
+        () => api.mergeStrains(source.strain.id, targetId),
+        `Merged ${source.strain.name} into ${target?.strain.name ?? "the other strain"}.`,
+        "Couldn't merge the strains.",
+      );
+    },
+    saveReview: (summary: StrainSummary, review) =>
+      mutate(
+        () => api.saveStrainReview(summary.strain.id, review),
+        review ? `Strain review saved for ${summary.strain.name}.` : `Strain review removed from ${summary.strain.name}.`,
+        "Couldn't save the strain review.",
+      ),
+    remove: (summary: StrainSummary) =>
+      mutate(
+        () => api.deleteStrain(summary.strain.id),
+        `Removed ${summary.strain.name} from the library.`,
+        "Couldn't delete the strain.",
+      ),
+    addNote: (strainId: string, body: string) =>
+      mutate(() => api.addNote({ strain_id: strainId }, body), "Note added.", "Couldn't add the note."),
+    updateNote: (noteId: string, body: string) =>
+      mutate(() => api.updateNote(noteId, body), "Note updated.", "Couldn't save the note."),
+    deleteNote: (noteId: string) =>
+      mutate(() => api.deleteNote(noteId), "Note deleted.", "Couldn't delete the note."),
+    addCheckin: (input: AddCheckInInput) =>
+      mutate(() => api.addCheckin(input), "Check-in saved.", "Couldn't save the check-in."),
+    deleteCheckin: (checkinId: string) =>
+      mutate(() => api.deleteCheckin(checkinId), "Check-in deleted.", "Couldn't delete the check-in."),
+  };
+
+  const terpeneActions = {
+    save: (input: SaveTerpeneInput) =>
+      mutate(
+        () => api.saveTerpene(input),
+        input.original_name ? `${input.name} saved.` : `${input.name} added.`,
+        "Couldn't save the terpene.",
+      ),
+    /** Resets a built-in to its original notes, or deletes one of your own. */
+    remove: (name: string, custom: boolean) =>
+      mutate(
+        () => api.deleteTerpene(name),
+        custom ? `${name} deleted.` : `${name} is back to its original notes.`,
+        custom ? "Couldn't delete the terpene." : "Couldn't reset the terpene.",
+      ),
+    /** Saves the smell families and clock spokes; null puts the defaults back. */
+    saveLayout: (layout: TerpeneLayout | null) =>
+      mutate(() => api.saveTerpeneLayout(layout), "Clock updated.", "Couldn't save the clock."),
+  };
+
+  const smellActions = {
+    save: (input: SaveSmellWordInput) =>
+      mutate(
+        () => api.saveSmellWord(input),
+        input.original_name ? null : `${input.name} added.`,
+        "Couldn't save the smell map.",
+      ),
+    remove: (name: string) =>
+      mutate(() => api.deleteSmellWord(name), null, "Couldn't update the smell map."),
+    resetAll: () =>
+      mutate(() => api.resetSmellWords(), "Smell map reset to defaults.", "Couldn't reset the smell map."),
+  };
+
+  function handleOpenStrainInLibrary(strainId: string) {
+    setLibraryFocusId(strainId);
+    setActiveTab("strains");
+  }
+
+  async function handleSaveSettings(next: AppSettings) {
+    const saved = await api.saveSettings(next);
+    applyTaxonomySettings(saved);
+    if (data) setData({ ...data, settings: saved });
+    await loadData();
+  }
+
+  async function handleRemoteLogout() {
+    await api.logoutRemote();
+    setPaired(false);
+    setData(null);
+  }
+
+  const pinnedBatch =
+    data?.batches.find((b) => b.is_pinned && b.status === "active") ||
+    data?.batches.find((b) => b.status === "active") ||
+    null;
+
+  const notesBatch = notesBatchId ? data?.batches.find((b) => b.id === notesBatchId) ?? null : null;
+  const liveEditingBatch = editingBatch ? data?.batches.find((b) => b.id === editingBatch.id) ?? editingBatch : null;
+  const liveReviewBatch = reviewBatch ? data?.batches.find((b) => b.id === reviewBatch.id) ?? reviewBatch : null;
+  const noseBatches = useMemo(() => (data ? data.batches : []), [data]);
+  const strainScores = useMemo(
+    () =>
+      new Map(
+        (data?.strains ?? []).map((s) => [s.strain.id, { score: s.avg_rating, own: s.rating_source === "own" }]),
+      ),
+    [data],
+  );
+
+  /** Saves a custom sub-note ("Family: Sub") to the database quietly; it sits wherever its family sits. */
+  const saveSubNote = useCallback(
+    (family: string, sub: string) => {
+      api
+        .saveSmellWord({ name: `${family}: ${sub}`, angle: null })
+        .then(() => loadData())
+        .catch(() => {
+          // Already saved, or offline: the pick itself is still kept on the entry
+        });
+    },
+    [loadData],
+  );
+
+  // One-time move of sub-notes that an older version kept on this device only into the database
+  const legacySubsMoved = useRef(false);
+  useEffect(() => {
+    if (!data || legacySubsMoved.current) return;
+    legacySubsMoved.current = true;
+    const legacy = loadLegacyCustomSubNotes();
+    const pending = Object.entries(legacy).flatMap(([fam, subs]) => subs.map((sub) => `${fam}: ${sub}`));
+    if (pending.length === 0) return;
+    const have = new Set((data.smell_words ?? []).map((w) => w.name.toLowerCase()));
+    (async () => {
+      for (const name of pending) {
+        if (have.has(name.toLowerCase())) continue;
+        try {
+          await api.saveSmellWord({ name, angle: null });
+        } catch {
+          // A duplicate or an over-long name: skip it and carry on
+        }
+      }
+      clearLegacyCustomSubNotes();
+      await loadData();
+    })();
+  }, [data, loadData]);
+
+  return (
+    <PrefsContext.Provider value={prefs}>
+      <NoseBatchesContext.Provider value={noseBatches}>
+      <SaveSubNoteContext.Provider value={saveSubNote}>
+        <FingerprintContext.Provider value={setFpDetail}>
+        {!authChecked ? (
+          <div style={{ position: "relative", zIndex: 2, height: "100%", display: "grid", placeItems: "center" }}>
+            <div className="muted" style={{ fontSize: 14 }}>
+              Connecting to TerpJar...
+            </div>
+          </div>
+        ) : !paired ? (
+          <PairingGate
+            tailscaleUser={tailscaleUser}
+            onPaired={() => {
+              setPaired(true);
+              loadData();
+            }}
+          />
+        ) : !data ? (
+          <div style={{ position: "relative", zIndex: 2, height: "100%", display: "grid", placeItems: "center" }}>
+            <div className="muted" style={{ fontSize: 14 }}>
+              Loading your stash...
+            </div>
+          </div>
+        ) : (
+          <Shell
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            resolvedMode={resolvedTheme}
+            onToggleMode={handleToggleTheme}
+            onOpenNewBatch={() => {
+              setEditingBatch(null);
+              setBatchModalOpen(true);
+            }}
+            pinnedBatch={pinnedBatch}
+            pools={data.pools}
+            hotkey={data.settings.hotkey}
+            isDesktop={isDesktop}
+            tailscaleEnabled={data.settings.tailscale_enabled}
+          >
+            {activeTab === "dashboard" && (
+              <DashboardView
+                batches={data.batches}
+                pools={data.pools}
+                recentHits={data.recent_hits}
+                analytics={data.analytics}
+                settings={data.settings}
+                isDesktop={isDesktop}
+                onQuickHit={handleQuickHit}
+                onSetPoolTotal={handleSetPoolTotal}
+                onOpenCustomLog={(bid, cat) => setQuickLogOpen({ batchId: bid ?? null, category: cat })}
+                onOpenNewBatch={() => {
+                  setEditingBatch(null);
+                  setBatchModalOpen(true);
+                }}
+                onOpenReview={(b) => setReviewBatch(b)}
+                onUndoHit={handleUndoHit}
+                onSaveSettings={handleSaveSettings}
+              />
+            )}
+
+            {activeTab === "stash" && (
+              <StashView
+                strainScores={strainScores}
+                onOpenStrain={(id) => {
+                  setLibraryFocusId(id);
+                  setActiveTab("strains");
+                }}
+                batches={data.batches}
+                currency={data.settings.currency_symbol}
+                onOpenNewBatch={() => {
+                  setEditingBatch(null);
+                  setBatchModalOpen(true);
+                }}
+                onEditBatch={(b) => {
+                  setEditingBatch(b);
+                  setBatchModalOpen(true);
+                }}
+                onDeleteBatch={handleDeleteBatch}
+                onPinBatch={handlePinBatch}
+                onQuickHit={handleQuickHit}
+                onOpenReview={(b) => setReviewBatch(b)}
+                onOpenNotes={(b) => setNotesBatchId(b.id)}
+                onMarkEmpty={handleMarkEmpty}
+                onAddPhotos={handleAddBatchPhotos}
+                onLoadSample={
+                  isDesktop
+                    ? async () => {
+                        if (
+                          !window.confirm(
+                            "Load the TerpJar sample data pack? You can clear it later in Settings → Data & backup.",
+                          )
+                        ) {
+                          return;
+                        }
+                        try {
+                          const msg = await api.loadSampleData();
+                          await loadData();
+                          pushToast("success", `Sample data loaded (${msg.replace(/^Imported\s+/i, "")})`);
+                        } catch (err) {
+                          pushToast("error", err instanceof Error ? err.message : "Could not load sample data.");
+                        }
+                      }
+                    : undefined
+                }
+              />
+            )}
+
+            {activeTab === "strains" && (
+              <StrainsView
+                strains={data.strains}
+                currency={data.settings.currency_symbol}
+                onOpenReview={(b) => setReviewBatch(b)}
+                onAddPhotos={handleAddBatchPhotos}
+                actions={strainActions}
+                focusStrainId={libraryFocusId}
+                onFocusHandled={clearLibraryFocus}
+              />
+            )}
+
+            {activeTab === "terpenes" && (
+              <TerpenesView
+                strains={data.strains}
+                smellWords={data.smell_words ?? []}
+                onOpenStrain={handleOpenStrainInLibrary}
+                onSaveTerpene={terpeneActions.save}
+                onRemoveTerpene={terpeneActions.remove}
+                onSaveLayout={terpeneActions.saveLayout}
+                onSaveSmellWord={smellActions.save}
+                onRemoveSmellWord={smellActions.remove}
+                onResetSmellWords={smellActions.resetAll}
+              />
+            )}
+
+            {activeTab === "analytics" && (
+              <AnalyticsView
+                analytics={data.analytics}
+                batches={data.batches}
+                currency={data.settings.currency_symbol}
+              />
+            )}
+
+            {activeTab === "settings" && (
+              <SettingsView
+                settings={data.settings}
+                isDesktop={isDesktop}
+                themeFamily={themeFamily}
+                onThemeFamily={handleThemeFamily}
+                prefs={prefs}
+                onPrefs={handlePrefs}
+                onResetPrefs={handleResetPrefs}
+                onSaveSettings={handleSaveSettings}
+                onNotify={pushToast}
+                onImported={async () => {
+                  await loadData();
+                }}
+                onRemoteLogout={!isDesktop ? handleRemoteLogout : undefined}
+              />
+            )}
+          </Shell>
+        )}
+
+        {/* Modals */}
+        {batchModalOpen && data && (
+          <BatchModal
+            existingBatch={liveEditingBatch}
+            strains={data.strains}
+            currency={data.settings.currency_symbol}
+            settings={data.settings}
+            onPrefs={handlePrefs}
+            onClose={() => {
+              setBatchModalOpen(false);
+              setEditingBatch(null);
+            }}
+            onCreate={handleCreateBatch}
+            onUpdate={handleUpdateBatch}
+          />
+        )}
+
+        {liveReviewBatch && (
+          <ReviewModal
+            batch={liveReviewBatch}
+            settings={data?.settings}
+            onClose={() => setReviewBatch(null)}
+            onSave={handleSaveReview}
+          />
+        )}
+
+        {quickLogOpen !== null && data && (
+          <QuickLogModal
+            batches={data.batches}
+            pools={data.pools}
+            settings={data.settings}
+            initialBatchId={quickLogOpen.batchId}
+            initialCategory={quickLogOpen.category}
+            onClose={() => setQuickLogOpen(null)}
+            onSubmit={handleCustomLog}
+          />
+        )}
+
+        {calibrationResult && (
+          <CalibrateModal
+            result={calibrationResult}
+            onClose={() => setCalibrationResult(null)}
+            onApply={handleApplyCalibration}
+          />
+        )}
+
+        {notesBatch && (
+          <JarNotesModal
+            batch={notesBatch}
+            onClose={() => setNotesBatchId(null)}
+            onAdd={(batchId, body) =>
+              mutate(() => api.addNote({ batch_id: batchId }, body), "Note added.", "Couldn't add the note.")
+            }
+            onUpdate={strainActions.updateNote}
+            onDelete={strainActions.deleteNote}
+          />
+        )}
+
+        {fpDetail && data && (
+          <TerpDetailModal
+            detail={fpDetail}
+            strains={data.strains}
+            batches={data.batches}
+            onClose={() => setFpDetail(null)}
+            onOpenStrain={handleOpenStrainInLibrary}
+            onOpenTerpenes={() => setActiveTab("terpenes")}
+            onAddCheckin={strainActions.addCheckin}
+            onOpenReview={(b) => {
+              setFpDetail(null);
+              setReviewBatch(b);
+            }}
+          />
+        )}
+
+          <ToastStack
+            toasts={toasts}
+            onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+          />
+        </FingerprintContext.Provider>
+      </SaveSubNoteContext.Provider>
+      </NoseBatchesContext.Provider>
+    </PrefsContext.Provider>
+  );
+}
+export default App;
