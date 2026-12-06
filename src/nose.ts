@@ -50,7 +50,8 @@ export function aromaWordsOf(batch: Batch): string[] {
       out.push(w);
     }
   };
-  add(batch.review?.aromas);
+  const reviews = batch.reviews?.length ? batch.reviews : batch.review ? [batch.review] : [];
+  for (const r of reviews) add(r.aromas);
   for (const c of batch.checkins) add(c.aromas);
   return out;
 }
@@ -60,7 +61,8 @@ export function aromaSubsOf(batches: Batch[]): Map<string, string[]> {
   const counts = new Map<string, Map<string, number>>();
   for (const b of batches) {
     const seen = new Set<string>();
-    const lists = [b.review?.aromas ?? [], ...b.checkins.map((c) => c.aromas)];
+    const reviews = b.reviews?.length ? b.reviews : b.review ? [b.review] : [];
+    const lists = [...reviews.map((r) => r.aromas ?? []), ...b.checkins.map((c) => c.aromas)];
     for (const raw of lists.flat()) {
       const t = raw.trim();
       const i = t.indexOf(": ");

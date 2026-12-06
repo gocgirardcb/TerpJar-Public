@@ -2358,3 +2358,355 @@ test("vape carts support concentrate_kind, per-format condition tags persist, an
     db.close();
   }
 });
+
+test("multi-reviews per batch, unrated 0 sub-scores, deleteReview fallback, and legacy UNIQUE(batch_id) migration", () => {
+  const db = new TerpDatabase(":memory:");
+  try {
+    const b1 = db.createBatch({
+      strain_name: "Super Boof",
+      strain_type: "hybrid",
+      category: "flower",
+      grower: "Craft Lab",
+      initial_amount: 3.5,
+      price: 45,
+      terpenes: [{ name: "Limonene", pct: 1.4 }],
+    });
+
+    const r1 = db.upsertReview({
+      batch_id: b1.id,
+      create_new: true,
+      label: "Fresh crack",
+      overall_rating: 4,
+      flavor_score: 0,
+      potency_score: 4,
+      smoothness_score: 0,
+      bag_appeal_score: 0,
+      value_score: 0,
+      effects: ["Uplifted"],
+      aromas: ["Citrus: Grapefruit"],
+      flavors: ["Citrus"],
+      negatives: [],
+      would_buy_again: true,
+      notes: "Bright nose right out of the jar",
+    });
+
+    const r2 = db.upsertReview({
+      batch_id: b1.id,
+      create_new: true,
+      label: "2 weeks cured",
+      overall_rating: 5,
+      flavor_score: 5,
+      potency_score: 0,
+      smoothness_score: 4.5,
+      bag_appeal_score: 0,
+      value_score: 4,
+      effects: ["Creative"],
+      aromas: ["Citrus: Grapefruit"],
+      flavors: ["Citrus"],
+      negatives: [],
+      would_buy_again: true,
+      notes: "Even smoother two weeks in",
+    });
+
+    // Updating a specific review by id edits it in place without creating a 3rd
+    const r2Edited = db.upsertReview({
+      id: r2.id,
+      batch_id: b1.id,
+      label: "2 weeks cured (updated)",
+      overall_rating: 4.5,
+      flavor_score: 5,
+      potency_score: 0,
+      smoothness_score: 4.5,
+      bag_appeal_score: 0,
+      value_score: 4,
+      effects: ["Creative"],
+      aromas: ["Citrus: Grapefruit"],
+      flavors: ["Citrus"],
+      negatives: [],
+      would_buy_again: true,
+      notes: "Even smoother",
+    });
+    assert.equal(r2Edited.id, r2.id);
+
+    const fetched = db.getBatch(b1.id);
+    assert.equal(fetched.reviews.length, 2);
+    assert.equal(fetched.review.id, r2.id);
+    assert.equal(fetched.review.label, "2 weeks cured (updated)");
+
+    // Add a second batch of same strain & grower with only unrated flavor_score = 0
+    const b2 = db.createBatch({
+      strain_name: "Super Boof",
+      strain_type: "hybrid",
+      category: "flower",
+      grower: "Craft Lab",
+      initial_amount: 3.5,
+      price: 45,
+      terpenes: [{ name: "Limonene", pct: 1.1 }],
+    });
+    db.upsertReview({
+      batch_id: b2.id,
+      overall_rating: 3.5,
+      flavor_score: 0,
+      potency_score: 3.5,
+      smoothness_score: 0,
+      bag_appeal_score: 0,
+      value_score: 0,
+      effects: [],
+      aromas: [],
+      flavors: [],
+      negatives: [],
+      would_buy_again: false,
+      notes: "No flavor score logged",
+    });
+
+    // Unrated 0 sub-scores must not pull strain summaries or analytics down
+    const sum = db.listStrainSummaries().find((s) => s.strain.name === "Super Boof");
+    assert.equal(sum.avg_flavor, 5);
+    assert.equal(sum.avg_potency, 3.5);
+
+    const analytics = db.computeAnalytics();
+    const terpRow = analytics.terpene_insights.find((t) => t.name === "Limonene");
+    assert.equal(terpRow.avg_flavor_score, 5);
+    const growerRow = analytics.grower_insights.find((g) => g.grower === "Craft Lab");
+    assert.equal(growerRow.avg_value_score, 4);
+
+    // Export -> import preserves both dated reviews on b1
+    const copy = new TerpDatabase(":memory:");
+    try {
+      copy.importJson(db.exportJson());
+      const impB1 = copy.getBatch(b1.id);
+      assert.equal(impB1.reviews.length, 2);
+    } finally {
+      copy.close();
+    }
+
+    // Deleting r2 falls back batch.review cleanly to r1
+    db.deleteReview(r2.id);
+    const afterDel = db.getBatch(b1.id);
+    assert.equal(afterDel.reviews.length, 1);
+    assert.equal(afterDel.review.id, r1.id);
+  } finally {
+    db.close();
+  }
+
+  // Legacy schema migration: reviews table with UNIQUE(batch_id) must allow adding a second review
+  const dir = makeTempDir();
+  const dbPath = path.join(dir, "legacy-rev-unique.db");
+  try {
+    const raw = new DatabaseSync(dbPath);
+    raw.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE strains (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        strain_type TEXT NOT NULL DEFAULT 'hybrid',
+        sativa_pct INTEGER,
+        lineage TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE batches (
+        id TEXT PRIMARY KEY,
+        strain_id TEXT REFERENCES strains(id) ON DELETE RESTRICT,
+        category TEXT NOT NULL DEFAULT 'flower',
+        grower TEXT NOT NULL DEFAULT '',
+        dispensary TEXT NOT NULL DEFAULT '',
+        purchase_date TEXT NOT NULL,
+        harvest_date TEXT NOT NULL DEFAULT '',
+        batch_code TEXT NOT NULL DEFAULT '',
+        initial_amount REAL NOT NULL,
+        remaining_amount REAL NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'g',
+        pieces_total INTEGER,
+        pieces_remaining INTEGER,
+        price REAL NOT NULL DEFAULT 0,
+        thc_pct REAL,
+        cbd_pct REAL,
+        total_terps_pct REAL,
+        terpenes_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'active',
+        is_pinned INTEGER NOT NULL DEFAULT 1,
+        photos_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE reviews (
+        id TEXT PRIMARY KEY,
+        batch_id TEXT NOT NULL UNIQUE REFERENCES batches(id) ON DELETE CASCADE,
+        overall_rating REAL NOT NULL DEFAULT 4.0,
+        flavor_score REAL NOT NULL DEFAULT 0,
+        potency_score REAL NOT NULL DEFAULT 0,
+        smoothness_score REAL NOT NULL DEFAULT 0,
+        bag_appeal_score REAL NOT NULL DEFAULT 0,
+        value_score REAL NOT NULL DEFAULT 0,
+        effects_json TEXT NOT NULL DEFAULT '[]',
+        flavors_json TEXT NOT NULL DEFAULT '[]',
+        negatives_json TEXT NOT NULL DEFAULT '[]',
+        would_buy_again INTEGER NOT NULL DEFAULT 1,
+        notes TEXT NOT NULL DEFAULT 'First legacy review',
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO strains (id, name, strain_type, created_at) VALUES ('s1', 'Jack Herer', 'sativa', '2026-11-01T00:00:00Z');
+      INSERT INTO batches (id, strain_id, category, purchase_date, initial_amount, remaining_amount, unit, price, created_at)
+        VALUES ('b1', 's1', 'flower', '2026-11-01', 3.5, 3.5, 'g', 35, '2026-11-01T00:00:00Z');
+      INSERT INTO reviews (id, batch_id, updated_at) VALUES ('r-legacy', 'b1', '2026-11-02T00:00:00Z');
+    `);
+    raw.close();
+
+    const upgraded = new TerpDatabase(dbPath);
+    try {
+      const rSecond = upgraded.upsertReview({
+        batch_id: "b1",
+        create_new: true,
+        label: "Later revisit",
+        overall_rating: 4.5,
+        would_buy_again: true,
+        notes: "Still hits great",
+      });
+      const b = upgraded.getBatch("b1");
+      assert.equal(b.reviews.length, 2);
+      assert.equal(b.reviews.some((r) => r.id === rSecond.id && r.label === "Later revisit"), true);
+    } finally {
+      upgraded.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("live sesh updateCheckin, Mix partner_batch_id round-trip, deleteHit hit_id unlink, extended strain review & merge, and note re-scoping", () => {
+  const db = new TerpDatabase(":memory:");
+  try {
+    const herb = db.createBatch({
+      strain_name: "GMO Cookies",
+      strain_type: "indica",
+      category: "flower",
+      initial_amount: 7,
+      price: 60,
+    });
+    const rosin = db.createBatch({
+      strain_name: "Papaya",
+      strain_type: "hybrid",
+      category: "concentrate",
+      concentrate_kind: "live_rosin",
+      initial_amount: 1,
+      price: 55,
+    });
+
+    const hitRes = db.logHit({
+      mix: {
+        flower_batch_id: herb.id,
+        flower_amount: 0.16,
+        concentrate_batch_id: rosin.id,
+        concentrate_kind: "live_rosin",
+        concentrate_amount: 0.04,
+        method: "dry_herb_vape",
+      },
+    });
+
+    const sesh = db.addCheckin({
+      batch_id: herb.id,
+      entry_kind: "sesh",
+      overall_rating: 0,
+      trend: "better",
+      method: "dry_herb_vape",
+      setup_note: "190C Venty sandwich",
+      partner_batch_id: rosin.id,
+      mix_summary: "GMO Cookies + Papaya",
+      hit_id: hitRes.hit.id,
+      effects: ["Relaxed", "Euphoric"],
+      negatives: ["Dry Mouth"],
+      moments: [
+        { time: "00:35", text: "Tropical garlic terp wave" },
+        { time: "04:10", text: "Heavy eyelids" },
+      ],
+      aromas: ["Gassy: Petrol"],
+      tastes: ["Tropical"],
+      note: "Insane combo bowl",
+    });
+
+    assert.equal(sesh.entry_kind, "sesh");
+    assert.equal(sesh.overall_rating, 0);
+    assert.equal(sesh.partner_batch_id, rosin.id);
+    assert.equal(sesh.moments.length, 2);
+
+    // Partner concentrate batch also sees the Mix sesh in its checkins
+    assert.equal(db.getBatch(rosin.id).checkins.some((c) => c.id === sesh.id), true);
+
+    // Update sesh rating, moments, and note
+    const updatedSesh = db.updateCheckin(sesh.id, {
+      overall_rating: 5,
+      setup_note: "195C step up",
+      effects: ["Relaxed", "Sleepy"],
+      moments: [...sesh.moments, { time: "08:00", text: "Clean AVB" }],
+      note: "Insane combo bowl (updated)",
+    });
+    assert.equal(updatedSesh.overall_rating, 5);
+    assert.equal(updatedSesh.setup_note, "195C step up");
+    assert.equal(updatedSesh.moments.length, 3);
+
+    // Export & re-import with duplicated checkin ID across batches succeeds cleanly
+    const copy = new TerpDatabase(":memory:");
+    try {
+      copy.importJson(db.exportJson());
+      const impHerb = copy.getBatch(herb.id);
+      const impRosin = copy.getBatch(rosin.id);
+      assert.equal(impHerb.checkins.find((c) => c.id === sesh.id)?.moments.length, 3);
+      assert.equal(impRosin.checkins.some((c) => c.id === sesh.id), true);
+    } finally {
+      copy.close();
+    }
+
+    // Deleting the linked hit clears checkins.hit_id
+    db.deleteHit(hitRes.hit.id);
+    assert.equal(db.getBatch(herb.id).checkins.find((c) => c.id === sesh.id).hit_id, null);
+
+    // Extended strain review fields + rebuy_tier sync + mergeStrains union
+    const strains = db.listStrainsRaw();
+    const gmo = strains.find((s) => s.name === "GMO Cookies");
+    const pap = strains.find((s) => s.name === "Papaya");
+
+    const gmoRev = db.saveStrainReview(gmo.id, {
+      overall_rating: 4.5,
+      rebuy_tier: "staple",
+      time_of_day: ["Evening", "Nightcap"],
+      aromas: ["Gassy: Garlic"],
+      flavors: ["Earthy"],
+      effects: ["Hungry"],
+      negatives: ["Dry Mouth"],
+      notes: "Nighttime staple",
+    });
+    assert.equal(gmoRev.rebuy_tier, "staple");
+    assert.equal(gmoRev.would_buy_again, true);
+    assert.deepEqual(gmoRev.time_of_day, ["Evening", "Nightcap"]);
+
+    db.saveStrainReview(pap.id, {
+      overall_rating: 4,
+      rebuy_tier: "grower",
+      time_of_day: ["Afternoon"],
+      aromas: ["Fruity"],
+      flavors: ["Tropical"],
+      effects: ["Uplifted"],
+      negatives: ["Dry Eyes"],
+      notes: "Look for fresh wash",
+    });
+
+    db.mergeStrains(pap.id, gmo.id);
+    const mergedStrain = db.listStrainsRaw().find((s) => s.id === gmo.id);
+    assert.equal(mergedStrain.review.rebuy_tier, "staple");
+    assert.deepEqual(mergedStrain.review.time_of_day, ["Evening", "Nightcap", "Afternoon"]);
+    assert.deepEqual(mergedStrain.review.aromas, ["Gassy: Garlic", "Fruity"]);
+    assert.deepEqual(mergedStrain.review.flavors, ["Earthy", "Tropical"]);
+
+    // Note update switching target from strain_id -> batch_id
+    const note = db.addNote({ strain_id: gmo.id, body: "Cure tip" });
+    assert.equal(note.strain_id, gmo.id);
+    assert.equal(note.batch_id, null);
+    const rescoped = db.updateNote(note.id, "Cure tip moved to jar", { batch_id: herb.id, strain_id: null });
+    assert.equal(rescoped.strain_id, null);
+    assert.equal(rescoped.batch_id, herb.id);
+    assert.equal(rescoped.body, "Cure tip moved to jar");
+  } finally {
+    db.close();
+  }
+});
+

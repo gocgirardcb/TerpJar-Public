@@ -31,6 +31,7 @@ import {
 } from "../types/domain";
 import { TerpFingerprint } from "../components/TerpFingerprint";
 import { PotencyLine, TopTerps, useAccessionNumbers } from "../components/JarParts";
+import type { SeshMixDraft } from "../components/CheckInForm";
 import { clockTime, usePrefs } from "../prefs";
 
 interface DashboardViewProps {
@@ -45,6 +46,13 @@ interface DashboardViewProps {
   onOpenCustomLog: (batchId?: string, category?: BatchCategory) => void;
   onOpenNewBatch: () => void;
   onOpenReview: (batch: Batch) => void;
+  onOpenSeshReview: (opts?: {
+    batchId?: string | null;
+    method?: HitMethod;
+    hitId?: string | null;
+    hitLabel?: string;
+    mix?: SeshMixDraft | null;
+  }) => void;
   onUndoHit: (hitId: string) => Promise<void>;
   onSaveSettings?: (next: AppSettings) => Promise<void>;
 }
@@ -142,6 +150,8 @@ interface TimelineEntry {
   note: string;
   dotKind: "flower" | "conc" | "mix";
   label: string;
+  batch_id?: string | null;
+  partner_batch_id?: string | null;
 }
 
 function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
@@ -165,8 +175,10 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
         if (!existing.note && h.note) existing.note = h.note;
         if (h.category === "concentrate") {
           existing.label = `${existing.label} + ${partLabel}`;
+          if (h.batch_id) existing.partner_batch_id = h.batch_id;
         } else {
           existing.label = `${partLabel} + ${existing.label}`;
+          if (h.batch_id) existing.batch_id = h.batch_id;
         }
         continue;
       }
@@ -189,6 +201,8 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
         note: h.note,
         dotKind: "mix",
         label: firstLabel,
+        batch_id: h.category === "flower" ? h.batch_id : null,
+        partner_batch_id: h.category === "concentrate" ? h.batch_id : null,
       };
       byMixGroup.set(h.mix_group_id, entry);
       out.push(entry);
@@ -222,6 +236,7 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
       note: h.note,
       dotKind: isConc ? "conc" : "flower",
       label: singleLabel,
+      batch_id: h.batch_id,
     });
   }
 
@@ -279,6 +294,7 @@ export function DashboardView({
   onOpenCustomLog,
   onOpenNewBatch,
   onOpenReview,
+  onOpenSeshReview,
   onUndoHit,
   onSaveSettings,
 }: DashboardViewProps) {
@@ -786,19 +802,40 @@ export function DashboardView({
                       {heroDose} g · {heroMethodLabel}
                     </span>
                   </button>
-                  {taggedBatch ? (
-                    <button type="button" className="btn btn-sm" onClick={() => onOpenReview(taggedBatch)}>
-                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}` : "Rate this jar"}
-                    </button>
-                  ) : (
+                  <div style={{ display: "flex", gap: 6 }}>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => onOpenCustomLog(undefined, activePoolCat)}
+                      style={{ flex: 1 }}
+                      onClick={() =>
+                        onOpenSeshReview({
+                          batchId: taggedBatch?.id ?? poolJars[0]?.id ?? null,
+                          method: heroMethod,
+                        })
+                      }
                     >
-                      Multi-hit log
+                      Live sesh
                     </button>
-                  )}
+                    {taggedBatch ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => onOpenReview(taggedBatch)}
+                      >
+                        {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}` : "Rate jar"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => onOpenCustomLog(undefined, activePoolCat)}
+                      >
+                        Multi-hit log
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1041,6 +1078,27 @@ export function DashboardView({
                       </span>
                       <span>{formatMethodLabel(effectiveMixMethod)}</span>
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onOpenSeshReview({
+                        batchId: mixHerbBatch?.id ?? mixConcBatch?.id ?? null,
+                        method: effectiveMixMethod,
+                        mix: {
+                          flowerBatchId: mixHerbBatch?.id ?? null,
+                          flowerAmount: mixDraft.flowerAmount,
+                          concentrateBatchId: mixConcBatch?.id ?? null,
+                          concentrateKind: effectiveConcKind || null,
+                          concentrateAmount: mixDraft.concentrateAmount,
+                          method: effectiveMixMethod,
+                          summary: `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${concLegendLabel}`,
+                        },
+                      })
+                    }
+                  >
+                    Live sesh
                   </button>
                   <button
                     type="button"
@@ -1396,6 +1454,31 @@ export function DashboardView({
                       <span>· {details}</span>
                     </span>
                     <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm timeline-review"
+                      title="Log a live sesh review for this session"
+                      onClick={() =>
+                        onOpenSeshReview({
+                          batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
+                          method: entry.method as HitMethod,
+                          hitId: entry.id,
+                          hitLabel: `${formatMethodLabel(entry.method)} · ${entry.label}`,
+                          mix:
+                            entry.dotKind === "mix"
+                              ? {
+                                  flowerBatchId: entry.batch_id ?? null,
+                                  concentrateBatchId: entry.partner_batch_id ?? null,
+                                  method: entry.method as HitMethod,
+                                  hitId: entry.id,
+                                  summary: entry.label,
+                                }
+                              : null,
+                        })
+                      }
+                    >
+                      Review
+                    </button>
                     <button
                       type="button"
                       className="undo"

@@ -49,6 +49,10 @@ import { TopTerps, shortDate } from "./JarParts";
 import { usePrefs, type Prefs, type TerpEntryMode } from "../prefs";
 
 export type FirstNoseInput = Omit<AddCheckInInput, "batch_id">;
+export interface FirstNoseEdit {
+  existingId?: string | null;
+  data: FirstNoseInput | null;
+}
 
 interface BatchModalProps {
   existingBatch?: Batch | null;
@@ -58,7 +62,7 @@ interface BatchModalProps {
   onPrefs?: (patch: Partial<Prefs>) => void;
   onClose: () => void;
   onCreate: (input: CreateBatchInput, firstNose?: FirstNoseInput | null) => Promise<void>;
-  onUpdate: (input: UpdateBatchInput) => Promise<void>;
+  onUpdate: (input: UpdateBatchInput, firstNose?: FirstNoseEdit) => Promise<void>;
 }
 
 interface SizePreset {
@@ -351,10 +355,13 @@ export function BatchModal({
   const committedPhotosRef = useRef<Set<string>>(new Set(existingBatch?.photos ?? []));
   const [pinActive, setPinActive] = useState(!isEdit);
   const [status, setStatus] = useState<BatchStatus>(existingBatch?.status ?? "active");
-  // Optional first-nose aroma on opening the bag; taste and scores wait for the review
+  // Optional first impression on opening the jar; taste and scores wait for the review
+  const existingNose =
+    existingBatch?.checkins.find((c) => (c.entry_kind ? c.entry_kind === "nose" : c.overall_rating <= 0)) ??
+    null;
   const [budFlaws, setBudFlaws] = useState<string[]>(existingBatch?.bud_flaws ?? []);
-  const [firstAromas, setFirstAromas] = useState<string[]>([]);
-  const [firstNote, setFirstNote] = useState("");
+  const [firstAromas, setFirstAromas] = useState<string[]>(existingNose?.aromas ?? []);
+  const [firstNote, setFirstNote] = useState(existingNose?.note ?? "");
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -750,42 +757,63 @@ export function BatchModal({
         const pTotal = showPiecesField ? optInt(piecesTotal) : null;
         const pRemRaw = showPiecesField ? optInt(piecesRemaining) : null;
         const pRem = pTotal != null && pRemRaw != null ? Math.min(pTotal, Math.max(0, pRemRaw)) : pRemRaw;
-        await onUpdate({
-          id: existingBatch.id,
-          product_name: finalProductName,
-          strain_name: effectiveStrainName,
-          strain_type: effectiveStrainType,
-          sativa_pct: effectiveStrainType === "hybrid" ? sativaPct : null,
-          lineage: effectiveLineage,
-          category,
-          ingestible_kind: finalIngestibleKind,
-          concentrate_kind: finalConcentrateKind,
-          grower: grower.trim(),
-          dispensary: dispensary.trim(),
-          purchase_date: purchaseDate,
-          harvest_date: harvestDate,
-          date_kind: dateKind,
-          batch_code: batchCode.trim(),
-          initial_amount: initAmt,
-          remaining_amount: safeRem,
-          unit,
-          pieces_total: pTotal,
-          pieces_remaining: pRem,
-          price: parseFloat(price) || 0,
-          thc_pct: finalThcPct,
-          cbd_pct: finalCbdPct,
-          cbg_pct: finalCbgPct,
-          total_terps_pct: finalTotalTerpsPct,
-          terpenes: finalTerpenes,
-          status,
-          photos,
-          bud_flaws: finalBudFlaws,
-        });
+        const hasFirstNose =
+          showFirstNose &&
+          (firstAromas.length > 0 || firstNote.trim().length > 0 || finalBudFlaws.length > 0);
+        const firstNoseData: FirstNoseInput | null = hasFirstNose
+          ? {
+              entry_kind: "nose",
+              overall_rating: 0,
+              trend: "",
+              aromas: firstAromas,
+              tastes: [],
+              note: firstNote.trim(),
+            }
+          : null;
+        await onUpdate(
+          {
+            id: existingBatch.id,
+            product_name: finalProductName,
+            strain_name: effectiveStrainName,
+            strain_type: effectiveStrainType,
+            sativa_pct: effectiveStrainType === "hybrid" ? sativaPct : null,
+            lineage: effectiveLineage,
+            category,
+            ingestible_kind: finalIngestibleKind,
+            concentrate_kind: finalConcentrateKind,
+            grower: grower.trim(),
+            dispensary: dispensary.trim(),
+            purchase_date: purchaseDate,
+            harvest_date: harvestDate,
+            date_kind: dateKind,
+            batch_code: batchCode.trim(),
+            initial_amount: initAmt,
+            remaining_amount: safeRem,
+            unit,
+            pieces_total: pTotal,
+            pieces_remaining: pRem,
+            price: parseFloat(price) || 0,
+            thc_pct: finalThcPct,
+            cbd_pct: finalCbdPct,
+            cbg_pct: finalCbgPct,
+            total_terps_pct: finalTotalTerpsPct,
+            terpenes: finalTerpenes,
+            status,
+            photos,
+            bud_flaws: finalBudFlaws,
+          },
+          showFirstNose
+            ? { existingId: existingNose?.id ?? null, data: firstNoseData }
+            : undefined,
+        );
       } else {
-        // First nose: aroma and a line on opening the bag. No taste or score yet: those wait for the review.
-        const hasFirstNose = showFirstNose && (firstAromas.length > 0 || firstNote.trim().length > 0);
+        // First impression: aroma, condition, and a note on opening the jar. Taste and scores wait for review.
+        const hasFirstNose =
+          showFirstNose &&
+          (firstAromas.length > 0 || firstNote.trim().length > 0 || finalBudFlaws.length > 0);
         const firstNose: FirstNoseInput | null = hasFirstNose
           ? {
+              entry_kind: "nose",
               overall_rating: 0,
               trend: "",
               aromas: firstAromas,
@@ -953,7 +981,7 @@ export function BatchModal({
           </div>
         )}
         <TopTerps terpenes={effectiveTerpenes} />
-        {!isEdit && showFirstNose && firstAromas.length > 0 && (
+        {showFirstNose && firstAromas.length > 0 && (
           <div className="lp-tags">
             <GroupedTagPills tags={firstAromas} />
           </div>
@@ -1706,10 +1734,10 @@ export function BatchModal({
         </DlgSection>
       )}
 
-      {!isEdit && showFirstNose && (
-        <DlgSection n={nextSec()} title="First nose">
+      {showFirstNose && (
+        <DlgSection n={nextSec()} title="First impression">
           <p className="fld-hint">
-            Optional — log how it smells right on opening. Taste and scores come later, when you review it.
+            Optional — log how it smells and looks right on opening. Taste and scores come later when you review it.
           </p>
           <div className="fld-head-row">
             <span className="fld-label">

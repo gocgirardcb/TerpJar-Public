@@ -1,10 +1,22 @@
-import { useState, type FormEvent } from "react";
-import type { StrainReviewInput, StrainSummary } from "../types/domain";
-import { EFFECT_TAGS, NEGATIVE_TAGS, formatStrainTypeLabel } from "../types/domain";
+import { useEffect, useImperativeHandle, useMemo, useState, type FormEvent, type Ref } from "react";
+import type { RebuyTier, StrainReviewInput, StrainSummary } from "../types/domain";
+import {
+  EFFECT_TAGS,
+  NEGATIVE_TAGS,
+  REBUY_TIER_LABELS,
+  TIME_OF_DAY_TAGS,
+  formatStrainTypeLabel,
+} from "../types/domain";
+import { strainClock } from "../clock";
 import { similarStrains } from "../strainMatch";
+import { profileOf, strainNoteTags } from "../tasting";
 import { Dialog, DlgSection, Field } from "./Dialog";
+import { FlavorDrawer } from "./FlavorDrawer";
+import { shortDate } from "./JarParts";
+import { TerpFingerprint } from "./TerpFingerprint";
 
 const STRAIN_SCORE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const REBUY_TIER_ORDER: Exclude<RebuyTier, "">[] = ["staple", "rebuy", "grower", "pass"];
 
 function countLine(s: StrainSummary) {
   const notes = s.notes_log.length + s.batches.reduce((n, b) => n + b.notes_log.length, 0);
@@ -231,28 +243,54 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
 
 /* ------------------------------------------------------------------ */
 
-interface StrainReviewModalProps {
+interface UseStrainReviewEditorOpts {
   summary: StrainSummary;
-  onClose: () => void;
-  /** Saves your own review of the strain; null removes it. */
   onSave: (review: StrainReviewInput | null) => Promise<void>;
+  onClose: () => void;
 }
 
-/** Your verdict on the strain itself. Batch reviews stay on each buy and never change it. */
-export function StrainReviewModal({ summary, onClose, onSave }: StrainReviewModalProps) {
+export function useStrainReviewEditor({ summary, onSave, onClose }: UseStrainReviewEditorOpts) {
   const rev = summary.strain.review;
   const batchAvg = summary.batch_avg_rating != null ? Math.round(summary.batch_avg_rating * 2) / 2 : null;
+  const initTier: Exclude<RebuyTier, ""> =
+    (rev?.rebuy_tier && rev.rebuy_tier in REBUY_TIER_LABELS
+      ? (rev.rebuy_tier as Exclude<RebuyTier, "">)
+      : rev
+        ? rev.would_buy_again
+          ? "rebuy"
+          : "pass"
+        : summary.buy_again_count > 0
+          ? "rebuy"
+          : "pass");
+
   const [score, setScore] = useState(rev?.overall_rating ?? Math.max(1, batchAvg ?? 4));
-  const [rebuy, setRebuy] = useState(rev?.would_buy_again ?? summary.buy_again_count > 0);
+  const [rebuyTier, setRebuyTier] = useState<Exclude<RebuyTier, "">>(initTier);
+  const [timeOfDay, setTimeOfDay] = useState<string[]>(rev?.time_of_day ?? []);
+  const [aromas, setAromas] = useState<string[]>(rev?.aromas ?? []);
+  const [flavors, setFlavors] = useState<string[]>(rev?.flavors ?? []);
   const [effects, setEffects] = useState<string[]>(rev?.effects ?? []);
   const [negatives, setNegatives] = useState<string[]>(rev?.negatives ?? []);
   const [notes, setNotes] = useState(rev?.notes ?? "");
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [start] = useState(() => JSON.stringify([score, rebuy, effects, negatives, notes]));
-  const dirty = JSON.stringify([score, rebuy, effects, negatives, notes]) !== start;
+  const [start] = useState(() =>
+    JSON.stringify([
+      score,
+      rebuyTier,
+      timeOfDay,
+      aromas,
+      flavors,
+      effects,
+      negatives,
+      notes,
+    ]),
+  );
+  const dirty =
+    JSON.stringify([score, rebuyTier, timeOfDay, aromas, flavors, effects, negatives, notes]) !== start;
 
   async function run(review: StrainReviewInput | null) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -265,64 +303,218 @@ export function StrainReviewModal({ summary, onClose, onSave }: StrainReviewModa
     }
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function save() {
     if (busy) return;
-    run({ overall_rating: score, would_buy_again: rebuy, effects, negatives, notes: notes.trim() });
+    const wouldBuy = rebuyTier === "staple" || rebuyTier === "rebuy";
+    void run({
+      overall_rating: score,
+      would_buy_again: wouldBuy,
+      rebuy_tier: rebuyTier,
+      time_of_day: timeOfDay,
+      aromas,
+      flavors,
+      effects,
+      negatives,
+      notes: notes.trim(),
+    });
+  }
+
+  return {
+    rev,
+    batchAvg,
+    score,
+    setScore,
+    rebuyTier,
+    setRebuyTier,
+    timeOfDay,
+    setTimeOfDay,
+    aromas,
+    setAromas,
+    flavors,
+    setFlavors,
+    effects,
+    setEffects,
+    negatives,
+    setNegatives,
+    notes,
+    setNotes,
+    busy,
+    confirmRemove,
+    setConfirmRemove,
+    error,
+    dirty,
+    run,
+    save,
+  };
+}
+
+export type StrainReviewEditorState = ReturnType<typeof useStrainReviewEditor>;
+
+export function StrainReviewFooter({
+  editor,
+  onCancel,
+}: {
+  editor: StrainReviewEditorState;
+  onCancel: () => void;
+}) {
+  if (editor.confirmRemove) {
+    return (
+      <>
+        <span className="dlg-error">Remove your strain review? Batches will speak for it again.</span>
+        <button
+          type="button"
+          className="btn"
+          disabled={editor.busy}
+          onClick={() => editor.setConfirmRemove(false)}
+        >
+          Keep review
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={editor.busy}
+          onClick={() => void editor.run(null)}
+        >
+          {editor.busy ? "Removing…" : "Yes, remove"}
+        </button>
+      </>
+    );
+  }
+  return (
+    <>
+      {editor.error ? (
+        <span className="dlg-error" role="alert">
+          {editor.error}
+        </span>
+      ) : (
+        <span className="dlg-foot-note">Ctrl+Enter saves</span>
+      )}
+      {editor.rev && (
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={editor.busy}
+          onClick={() => editor.setConfirmRemove(true)}
+        >
+          Remove
+        </button>
+      )}
+      <button type="button" className="btn" onClick={onCancel}>
+        Cancel
+      </button>
+      <button type="submit" className="btn btn-primary" disabled={editor.busy}>
+        {editor.busy ? "Saving…" : editor.rev ? "Save strain review" : "Add strain review"}
+      </button>
+    </>
+  );
+}
+
+export function StrainReviewBody({
+  summary,
+  editor,
+  onOpenBatch,
+}: {
+  summary: StrainSummary;
+  editor: StrainReviewEditorState;
+  onOpenBatch?: (batchId: string) => void;
+}) {
+  const clockModel = useMemo(() => strainClock(summary.batches), [summary.batches]);
+  const terps = useMemo(
+    () =>
+      profileOf(summary.batches)
+        .filter((t) => t.pct > 0)
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 4),
+    [summary.batches],
+  );
+  const commonPalate = useMemo(() => strainNoteTags(summary), [summary]);
+
+  function toggleTag(list: string[], setList: (next: string[]) => void, tag: string) {
+    setList(list.includes(tag) ? list.filter((x) => x !== tag) : [...list, tag]);
   }
 
   return (
-    <Dialog
-      size="md"
-      kicker={rev ? "Edit strain review" : "Strain review"}
-      title={summary.strain.name}
-      subtitle="What you think of the strain itself, across every time you've had it. Batch reviews stay on each jar and don't change this."
-      onSubmit={submit}
-      isDirty={() => dirty}
-      dirtyMessage="Discard this strain review?"
-      onClose={onClose}
-      footer={
-        <>
-          {error ? (
-            <span className="dlg-error" role="alert">
-              {error}
+    <>
+      <section className="sr-dossier">
+        <div className="sr-dossier-clock">
+          <TerpFingerprint model={clockModel} size={84} labels={false} weight />
+        </div>
+        <div className="sr-dossier-info">
+          <div className="sr-dossier-meta">
+            <span className={`badge badge-${summary.strain.strain_type}`}>
+              {formatStrainTypeLabel(summary.strain.strain_type, summary.strain.sativa_pct)}
             </span>
-          ) : (
-            <span className="dlg-foot-note">Ctrl+Enter saves</span>
+            {summary.strain.lineage && <span className="muted">{summary.strain.lineage}</span>}
+            <span className="muted num">
+              {summary.batch_count} {summary.batch_count === 1 ? "buy" : "buys"}
+            </span>
+            {editor.batchAvg != null && (
+              <span className="muted num">Batch avg {editor.batchAvg.toFixed(1)}</span>
+            )}
+          </div>
+          {terps.length > 0 && (
+            <div className="sr-dossier-terps">
+              {terps.map((t) => (
+                <span key={t.name} className="sr-terp-pill num">
+                  {t.name} {t.pct.toFixed(2)}%
+                </span>
+              ))}
+            </div>
           )}
-          {rev && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm("Remove your strain review? The batches will speak for this strain again.")) run(null);
-              }}
-            >
-              Remove
-            </button>
+          {(commonPalate.aromas.length > 0 || commonPalate.tastes.length > 0) && (
+            <div className="sr-dossier-palate">
+              {commonPalate.aromas.length > 0 && (
+                <span>
+                  <b>Jar aroma:</b> {commonPalate.aromas.slice(0, 4).join(", ")}
+                </span>
+              )}
+              {commonPalate.tastes.length > 0 && (
+                <span>
+                  <b>Jar taste:</b> {commonPalate.tastes.slice(0, 4).join(", ")}
+                </span>
+              )}
+            </div>
           )}
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Saving…" : rev ? "Save review" : "Add review"}
-          </button>
-        </>
-      }
-    >
+          {summary.batches.length > 0 && (
+            <div className="sr-buys">
+              {summary.batches.slice(0, 5).map((b) => {
+                const label = `${shortDate(b.purchase_date)}${b.grower ? ` · ${b.grower}` : ""}${b.review ? ` · ${b.review.overall_rating.toFixed(1)}★` : ""}`;
+                return onOpenBatch ? (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className="sr-buy-pill"
+                    onClick={() => onOpenBatch(b.id)}
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span key={b.id} className="sr-buy-pill">
+                    {label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
       <section className="overall">
         <div className="overall-figure">
-          <span className="overall-n num">{score.toFixed(1)}</span>
+          <span className="overall-n num">{editor.score.toFixed(1)}</span>
           <span className="overall-of">/ 5</span>
         </div>
         <div className="overall-side">
           <b>Your score for the strain</b>
-          {batchAvg != null && batchAvg !== score ? (
-            <button type="button" className="linkish" onClick={() => setScore(Math.max(1, batchAvg))}>
-              Use the batch average ({batchAvg.toFixed(1)})
+          {editor.batchAvg != null && editor.batchAvg !== editor.score ? (
+            <button
+              type="button"
+              className="linkish"
+              onClick={() => editor.setScore(Math.max(1, editor.batchAvg!))}
+            >
+              Use the batch average ({editor.batchAvg.toFixed(1)})
             </button>
-          ) : batchAvg != null ? (
+          ) : editor.batchAvg != null ? (
             <span>Same as the batch average.</span>
           ) : (
             <span>No batch has been reviewed yet.</span>
@@ -334,9 +526,9 @@ export function StrainReviewModal({ summary, onClose, onSave }: StrainReviewModa
               key={s}
               type="button"
               role="radio"
-              aria-checked={score === s}
-              className={`step num ${score === s ? "on" : ""} ${s <= score ? "lit" : ""}`}
-              onClick={() => setScore(s)}
+              aria-checked={editor.score === s}
+              className={`step num ${editor.score === s ? "on" : ""} ${s <= editor.score ? "lit" : ""}`}
+              onClick={() => editor.setScore(s)}
             >
               {Number.isInteger(s) ? s : "½"}
             </button>
@@ -344,37 +536,131 @@ export function StrainReviewModal({ summary, onClose, onSave }: StrainReviewModa
         </div>
       </section>
 
-      <DlgSection n="01" title="Effects">
+      <DlgSection n="01" title="Verdict & time of day">
+        <div className="sr-tiers" role="radiogroup" aria-label="Rebuy tier">
+          {REBUY_TIER_ORDER.map((tier) => {
+            const info = REBUY_TIER_LABELS[tier];
+            const active = editor.rebuyTier === tier;
+            return (
+              <button
+                key={tier}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`sr-tier-btn ${active ? "active" : ""}`}
+                onClick={() => editor.setRebuyTier(tier)}
+              >
+                <strong>{info.label}</strong>
+                <span>{info.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <span className="fld-label">Best time of day</span>
+          <div className="chips">
+            {TIME_OF_DAY_TAGS.map((tod) => {
+              const on = editor.timeOfDay.includes(tod);
+              return (
+                <button
+                  key={tod}
+                  type="button"
+                  aria-pressed={on}
+                  className={`chip ${on ? "selected" : ""}`}
+                  onClick={() => toggleTag(editor.timeOfDay, editor.setTimeOfDay, tod)}
+                >
+                  {tod}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </DlgSection>
+
+      <DlgSection n="02" title="Signature palate">
+        <div className="fld-head-row">
+          <span className="fld-label">Signature aroma</span>
+          <span className="fld-head-actions">
+            {commonPalate.aromas.length > 0 && editor.aromas.length === 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => editor.setAromas(commonPalate.aromas)}
+              >
+                Pull from jars
+              </button>
+            )}
+            {editor.aromas.length > 0 && (
+              <button type="button" className="linkish fld-act" onClick={() => editor.setAromas([])}>
+                Clear
+              </button>
+            )}
+          </span>
+        </div>
+        <FlavorDrawer selected={editor.aromas} onChange={editor.setAromas} terpenes={terps} />
+
+        <div className="fld-head-row" style={{ marginTop: 12 }}>
+          <span className="fld-label">Signature taste</span>
+          <span className="fld-head-actions">
+            {editor.aromas.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => editor.setFlavors([...editor.aromas])}
+              >
+                Same as aroma
+              </button>
+            )}
+            {commonPalate.tastes.length > 0 && editor.flavors.length === 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => editor.setFlavors(commonPalate.tastes)}
+              >
+                Pull from jars
+              </button>
+            )}
+            {editor.flavors.length > 0 && (
+              <button type="button" className="linkish fld-act" onClick={() => editor.setFlavors([])}>
+                Clear
+              </button>
+            )}
+          </span>
+        </div>
+        <FlavorDrawer selected={editor.flavors} onChange={editor.setFlavors} terpenes={terps} />
+      </DlgSection>
+
+      <DlgSection n="03" title="Effects & downsides">
+        <span className="fld-label">Effects</span>
         <div className="chips">
           {EFFECT_TAGS.map((tag) => {
-            const on = effects.includes(tag);
+            const on = editor.effects.includes(tag);
             return (
               <button
                 key={tag}
                 type="button"
                 aria-pressed={on}
                 className={`chip ${on ? "selected" : ""}`}
-                onClick={() => setEffects(on ? effects.filter((x) => x !== tag) : [...effects, tag])}
+                onClick={() => toggleTag(editor.effects, editor.setEffects, tag)}
               >
                 {tag}
               </button>
             );
           })}
         </div>
-      </DlgSection>
-
-      <DlgSection n="02" title="Downsides">
-        <p className="fld-hint">What this strain does to you every time, not what was wrong with one jar.</p>
+        <p className="fld-hint" style={{ marginTop: 12 }}>
+          Recurring downsides across batches (jar-only cure or trim flaws belong on the batch review).
+        </p>
         <div className="chips">
           {NEGATIVE_TAGS.map((tag) => {
-            const on = negatives.includes(tag);
+            const on = editor.negatives.includes(tag);
             return (
               <button
                 key={tag}
                 type="button"
                 aria-pressed={on}
                 className={`chip ${on ? "selected-danger" : ""}`}
-                onClick={() => setNegatives(on ? negatives.filter((x) => x !== tag) : [...negatives, tag])}
+                onClick={() => toggleTag(editor.negatives, editor.setNegatives, tag)}
               >
                 {tag}
               </button>
@@ -383,41 +669,111 @@ export function StrainReviewModal({ summary, onClose, onSave }: StrainReviewModa
         </div>
       </DlgSection>
 
-      <DlgSection n="03" title="Verdict">
-        <div className="verdict-row">
-          <span className="fld-label">Would you buy this strain again?</span>
-          <div className="segmented" role="radiogroup" aria-label="Would buy this strain again">
-            {(
-              [
-                [true, "Yes"],
-                [false, "No"],
-              ] as [boolean, string][]
-            ).map(([v, l]) => (
-              <button
-                key={l}
-                type="button"
-                role="radio"
-                aria-checked={rebuy === v}
-                className={`segmented-btn ${rebuy === v ? "active" : ""}`}
-                onClick={() => setRebuy(v)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
+      <DlgSection n="04" title="Overall impression">
         <label className="fld-label" htmlFor="sr-notes">
-          What you think of it
+          What you think of {summary.strain.name}
         </label>
         <textarea
           id="sr-notes"
           className="textarea"
-          rows={4}
-          placeholder="My evening default. Sweet gas, heavy and calm when it's fresh…"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          placeholder="Evening staple. Sweet gas, calm heavy drop when the cure is fresh…"
+          value={editor.notes}
+          onChange={(e) => editor.setNotes(e.target.value)}
         />
       </DlgSection>
+    </>
+  );
+}
+
+export interface StrainReviewPanelState {
+  busy: boolean;
+  error: string | null;
+  dirty: boolean;
+  hasReview: boolean;
+  confirmRemove: boolean;
+}
+
+export interface StrainReviewPanelHandle {
+  submit: () => void;
+  startRemove: () => void;
+  cancelRemove: () => void;
+  confirmDelete: () => void;
+}
+
+export function StrainReviewPanel({
+  summary,
+  onSave,
+  onClose,
+  onOpenBatch,
+  onStateChange,
+  panelRef,
+}: {
+  summary: StrainSummary;
+  onSave: (review: StrainReviewInput | null) => Promise<void>;
+  onClose: () => void;
+  onOpenBatch?: (batchId: string) => void;
+  onStateChange?: (state: StrainReviewPanelState) => void;
+  panelRef?: Ref<StrainReviewPanelHandle>;
+}) {
+  const editor = useStrainReviewEditor({ summary, onSave, onClose });
+
+  useEffect(() => {
+    onStateChange?.({
+      busy: editor.busy,
+      error: editor.error,
+      dirty: editor.dirty,
+      hasReview: Boolean(editor.rev),
+      confirmRemove: editor.confirmRemove,
+    });
+  }, [editor.busy, editor.error, editor.dirty, editor.rev, editor.confirmRemove, onStateChange]);
+
+  useImperativeHandle(panelRef, () => ({
+    submit: () => editor.save(),
+    startRemove: () => editor.setConfirmRemove(true),
+    cancelRemove: () => editor.setConfirmRemove(false),
+    confirmDelete: () => void editor.run(null),
+  }));
+
+  return <StrainReviewBody summary={summary} editor={editor} onOpenBatch={onOpenBatch} />;
+}
+
+interface StrainReviewModalProps {
+  summary: StrainSummary;
+  onClose: () => void;
+  /** Saves your own review of the strain; null removes it. */
+  onSave: (review: StrainReviewInput | null) => Promise<void>;
+  onOpenBatch?: (batchId: string) => void;
+}
+
+/** Your verdict on the strain itself. Batch reviews stay on each buy and never change it. */
+export function StrainReviewModal({
+  summary,
+  onClose,
+  onSave,
+  onOpenBatch,
+}: StrainReviewModalProps) {
+  const editor = useStrainReviewEditor({ summary, onSave, onClose });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    editor.save();
+  }
+
+  return (
+    <Dialog
+      size="lg"
+      kicker={editor.rev ? "Edit strain review" : "Strain review"}
+      title={summary.strain.name}
+      subtitle="Across every buy of this cultivar. Batch reviews stay on each jar and never alter this verdict."
+      onSubmit={submit}
+      isDirty={() => editor.dirty}
+      dirtyMessage="Discard this strain review?"
+      onClose={onClose}
+      footer={<StrainReviewFooter editor={editor} onCancel={onClose} />}
+    >
+      <StrainReviewBody summary={summary} editor={editor} onOpenBatch={onOpenBatch} />
     </Dialog>
   );
 }
+

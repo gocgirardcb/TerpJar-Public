@@ -668,6 +668,20 @@ function cleanTerpenesLoose(arr) {
 
 const ALLOWED_DATE_KINDS = new Set(["packaged", "harvest"]);
 const ALLOWED_TRENDS = new Set(["better", "same", "faded"]);
+const ALLOWED_REBUY_TIERS = new Set(["", "staple", "rebuy", "grower", "pass"]);
+const ALLOWED_ENTRY_KINDS = new Set(["sesh", "nose"]);
+
+function cleanMoments(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const item of arr.slice(0, 30)) {
+    if (!item || typeof item !== "object") continue;
+    const text = cleanStr(item.text, 300);
+    if (!text) continue;
+    out.push({ time: cleanStr(item.time, 16), text });
+  }
+  return out;
+}
 
 function cleanPhotos(arr) {
   if (!Array.isArray(arr)) return [];
@@ -1060,7 +1074,8 @@ export class TerpDatabase {
 
       CREATE TABLE IF NOT EXISTS reviews (
         id TEXT PRIMARY KEY,
-        batch_id TEXT NOT NULL UNIQUE REFERENCES batches(id) ON DELETE CASCADE,
+        batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+        label TEXT NOT NULL DEFAULT '',
         overall_rating REAL NOT NULL DEFAULT 0,
         flavor_score REAL NOT NULL DEFAULT 0,
         potency_score REAL NOT NULL DEFAULT 0,
@@ -1068,10 +1083,12 @@ export class TerpDatabase {
         bag_appeal_score REAL NOT NULL DEFAULT 0,
         value_score REAL NOT NULL DEFAULT 0,
         effects_json TEXT NOT NULL DEFAULT '[]',
+        aromas_json TEXT NOT NULL DEFAULT '[]',
         flavors_json TEXT NOT NULL DEFAULT '[]',
         negatives_json TEXT NOT NULL DEFAULT '[]',
         would_buy_again INTEGER NOT NULL DEFAULT 1,
         notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL
       );
 
@@ -1125,6 +1142,7 @@ export class TerpDatabase {
 
       CREATE INDEX IF NOT EXISTS idx_batches_strain ON batches(strain_id);
       CREATE INDEX IF NOT EXISTS idx_batches_status ON batches(status);
+      CREATE INDEX IF NOT EXISTS idx_reviews_batch ON reviews(batch_id);
       CREATE INDEX IF NOT EXISTS idx_hits_batch ON hits(batch_id);
       CREATE INDEX IF NOT EXISTS idx_hits_logged_at ON hits(logged_at);
       CREATE INDEX IF NOT EXISTS idx_pair_failures_ts ON pairing_failures(ts);
@@ -1267,6 +1285,64 @@ export class TerpDatabase {
       this.db.exec("ALTER TABLE reviews ADD COLUMN created_at TEXT");
       this.db.exec("UPDATE reviews SET created_at = updated_at");
     }
+    if (!reviewCols.some((c) => c.name === "label")) {
+      this.db.exec("ALTER TABLE reviews ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+    }
+    const hasUniqueReviewBatch = this.db
+      .prepare("PRAGMA index_list('reviews')")
+      .all()
+      .some((idx) => idx.unique === 1 && idx.origin === "u");
+    if (hasUniqueReviewBatch) {
+      this.db.exec("PRAGMA foreign_keys = OFF");
+      try {
+        this.db.exec("BEGIN IMMEDIATE");
+        try {
+          this.db.exec(`
+            CREATE TABLE reviews_migrated (
+              id TEXT PRIMARY KEY,
+              batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+              label TEXT NOT NULL DEFAULT '',
+              overall_rating REAL NOT NULL DEFAULT 0,
+              flavor_score REAL NOT NULL DEFAULT 0,
+              potency_score REAL NOT NULL DEFAULT 0,
+              smoothness_score REAL NOT NULL DEFAULT 0,
+              bag_appeal_score REAL NOT NULL DEFAULT 0,
+              value_score REAL NOT NULL DEFAULT 0,
+              effects_json TEXT NOT NULL DEFAULT '[]',
+              aromas_json TEXT NOT NULL DEFAULT '[]',
+              flavors_json TEXT NOT NULL DEFAULT '[]',
+              negatives_json TEXT NOT NULL DEFAULT '[]',
+              would_buy_again INTEGER NOT NULL DEFAULT 1,
+              notes TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT '',
+              updated_at TEXT NOT NULL
+            );
+            INSERT INTO reviews_migrated (
+              id, batch_id, label, overall_rating, flavor_score, potency_score,
+              smoothness_score, bag_appeal_score, value_score, effects_json,
+              aromas_json, flavors_json, negatives_json, would_buy_again,
+              notes, created_at, updated_at
+            )
+            SELECT
+              id, batch_id, COALESCE(label, ''), overall_rating, flavor_score, potency_score,
+              smoothness_score, bag_appeal_score, value_score, effects_json,
+              COALESCE(aromas_json, flavors_json, '[]'), flavors_json, negatives_json, would_buy_again,
+              notes, COALESCE(created_at, updated_at), updated_at
+            FROM reviews;
+            DROP TABLE reviews;
+            ALTER TABLE reviews_migrated RENAME TO reviews;
+            CREATE INDEX IF NOT EXISTS idx_reviews_batch ON reviews(batch_id);
+          `);
+          this.db.exec("COMMIT");
+        } catch (err) {
+          this.db.exec("ROLLBACK");
+          throw err;
+        }
+      } finally {
+        this.db.exec("PRAGMA foreign_keys = ON");
+      }
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_reviews_batch ON reviews(batch_id)");
 
     // Your own verdict on a strain. Batch reviews stay on each buy and never change it.
     this.db.exec(`
@@ -1284,8 +1360,20 @@ export class TerpDatabase {
     if (!strainReviewCols.some((c) => c.name === "negatives_json")) {
       this.db.exec("ALTER TABLE strain_reviews ADD COLUMN negatives_json TEXT NOT NULL DEFAULT '[]'");
     }
+    if (!strainReviewCols.some((c) => c.name === "time_of_day_json")) {
+      this.db.exec("ALTER TABLE strain_reviews ADD COLUMN time_of_day_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!strainReviewCols.some((c) => c.name === "aromas_json")) {
+      this.db.exec("ALTER TABLE strain_reviews ADD COLUMN aromas_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!strainReviewCols.some((c) => c.name === "flavors_json")) {
+      this.db.exec("ALTER TABLE strain_reviews ADD COLUMN flavors_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!strainReviewCols.some((c) => c.name === "rebuy_tier")) {
+      this.db.exec("ALTER TABLE strain_reviews ADD COLUMN rebuy_tier TEXT NOT NULL DEFAULT ''");
+    }
 
-    // Quick check-ins: a dated score with aroma and taste tags, many per jar
+    // Live sesh reviews & first impressions: dated scores/impressions, many per jar
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS checkins (
         id TEXT PRIMARY KEY,
@@ -1299,6 +1387,39 @@ export class TerpDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_checkins_batch ON checkins(batch_id);
     `);
+
+    const checkinCols = this.db.prepare("PRAGMA table_info(checkins)").all();
+    if (!checkinCols.some((c) => c.name === "entry_kind")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN entry_kind TEXT NOT NULL DEFAULT 'sesh'");
+      this.db.exec("UPDATE checkins SET entry_kind = 'nose' WHERE overall_rating = 0");
+    }
+    if (!checkinCols.some((c) => c.name === "method")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN method TEXT NOT NULL DEFAULT ''");
+    }
+    if (!checkinCols.some((c) => c.name === "setup_note")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN setup_note TEXT NOT NULL DEFAULT ''");
+    }
+    if (!checkinCols.some((c) => c.name === "partner_batch_id")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN partner_batch_id TEXT NOT NULL DEFAULT ''");
+    }
+    if (!checkinCols.some((c) => c.name === "mix_summary")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN mix_summary TEXT NOT NULL DEFAULT ''");
+    }
+    if (!checkinCols.some((c) => c.name === "hit_id")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN hit_id TEXT NOT NULL DEFAULT ''");
+    }
+    if (!checkinCols.some((c) => c.name === "effects_json")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN effects_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!checkinCols.some((c) => c.name === "negatives_json")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN negatives_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!checkinCols.some((c) => c.name === "moments_json")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN moments_json TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!checkinCols.some((c) => c.name === "updated_at")) {
+      this.db.exec("ALTER TABLE checkins ADD COLUMN updated_at TEXT");
+    }
 
     // Terpene reference notes the user wrote: edits to a built-in terpene, or one of their own
     this.db.exec(`
@@ -2053,6 +2174,7 @@ export class TerpDatabase {
     if (existing && isPooledCategory(existing.category) && existing.unit === "g" && existing.status === "active") {
       this.adjustPoolDelta(existing.category, -existing.initial_amount, -existing.initial_amount, 0);
     }
+    this.db.prepare("UPDATE checkins SET partner_batch_id = '' WHERE partner_batch_id = ?").run(id);
     this.db.prepare("DELETE FROM batches WHERE id = ?").run(id);
     if (existing?.is_pinned) {
       const nextActive = this.db
@@ -2098,11 +2220,14 @@ export class TerpDatabase {
   }
 
   listBatches() {
-    const reviewMap = new Map();
-    for (const r of this.db.prepare("SELECT * FROM reviews").all()) {
-      reviewMap.set(r.batch_id, {
+    const reviewsByBatch = new Map();
+    for (const r of this.db
+      .prepare("SELECT * FROM reviews ORDER BY created_at DESC, updated_at DESC, rowid DESC")
+      .all()) {
+      const item = {
         id: r.id,
         batch_id: r.batch_id,
+        label: r.label || "",
         overall_rating: Number(r.overall_rating),
         flavor_score: Number(r.flavor_score),
         potency_score: Number(r.potency_score),
@@ -2117,13 +2242,19 @@ export class TerpDatabase {
         notes: r.notes || "",
         created_at: r.created_at || r.updated_at,
         updated_at: r.updated_at,
-      });
+      };
+      if (!reviewsByBatch.has(r.batch_id)) reviewsByBatch.set(r.batch_id, []);
+      reviewsByBatch.get(r.batch_id).push(item);
     }
 
     const checkinsByBatch = new Map();
     for (const c of this.listCheckins()) {
       if (!checkinsByBatch.has(c.batch_id)) checkinsByBatch.set(c.batch_id, []);
       checkinsByBatch.get(c.batch_id).push(c);
+      if (c.partner_batch_id && c.partner_batch_id !== c.batch_id) {
+        if (!checkinsByBatch.has(c.partner_batch_id)) checkinsByBatch.set(c.partner_batch_id, []);
+        checkinsByBatch.get(c.partner_batch_id).push(c);
+      }
     }
 
     const notesByBatch = new Map();
@@ -2163,6 +2294,7 @@ export class TerpDatabase {
         : effectiveType === "hybrid" && r.batch_sativa_pct != null
           ? Number(r.batch_sativa_pct)
           : null;
+      const batchReviews = reviewsByBatch.get(r.id) || [];
       return {
         id: r.id,
         strain_id: hasStrain ? r.strain_id : null,
@@ -2177,50 +2309,66 @@ export class TerpDatabase {
         concentrate_kind:
           hasConcentrateKind(r.category) && isSafeSlug(r.concentrate_kind) ? r.concentrate_kind : "",
         grower: r.grower || "",
-      dispensary: r.dispensary || "",
-      purchase_date: r.purchase_date,
-      harvest_date: r.harvest_date || "",
-      date_kind: ALLOWED_DATE_KINDS.has(r.date_kind) ? r.date_kind : "packaged",
-      batch_code: r.batch_code || "",
-      initial_amount: Number(r.initial_amount),
-      remaining_amount: Number(r.remaining_amount),
-      unit: r.unit,
-      pieces_total: r.pieces_total != null ? Number(r.pieces_total) : null,
-      pieces_remaining: r.pieces_remaining != null ? Number(r.pieces_remaining) : null,
-      price: Number(r.price),
-      thc_pct: r.thc_pct != null ? Number(r.thc_pct) : null,
-      cbd_pct: r.cbd_pct != null ? Number(r.cbd_pct) : null,
-      cbg_pct: r.cbg_pct != null ? Number(r.cbg_pct) : null,
-      total_terps_pct: r.total_terps_pct != null ? Number(r.total_terps_pct) : null,
-      terpenes: mergeTerpenes(cleanTerpenesLoose(safeJsonParse(r.terpenes_json, [])), customTerps),
-      status: r.status,
-      is_pinned: Boolean(r.is_pinned),
-      photos: safeJsonParse(r.photos_json, []),
-      bud_flaws: safeJsonParse(r.bud_flaws_json, []),
-      created_at: r.created_at,
-      hit_count: hitCounts.get(r.id) || 0,
-      review: reviewMap.get(r.id) || null,
-      checkins: checkinsByBatch.get(r.id) || [],
+        dispensary: r.dispensary || "",
+        purchase_date: r.purchase_date,
+        harvest_date: r.harvest_date || "",
+        date_kind: ALLOWED_DATE_KINDS.has(r.date_kind) ? r.date_kind : "packaged",
+        batch_code: r.batch_code || "",
+        initial_amount: Number(r.initial_amount),
+        remaining_amount: Number(r.remaining_amount),
+        unit: r.unit,
+        pieces_total: r.pieces_total != null ? Number(r.pieces_total) : null,
+        pieces_remaining: r.pieces_remaining != null ? Number(r.pieces_remaining) : null,
+        price: Number(r.price),
+        thc_pct: r.thc_pct != null ? Number(r.thc_pct) : null,
+        cbd_pct: r.cbd_pct != null ? Number(r.cbd_pct) : null,
+        cbg_pct: r.cbg_pct != null ? Number(r.cbg_pct) : null,
+        total_terps_pct: r.total_terps_pct != null ? Number(r.total_terps_pct) : null,
+        terpenes: mergeTerpenes(cleanTerpenesLoose(safeJsonParse(r.terpenes_json, [])), customTerps),
+        status: r.status,
+        is_pinned: Boolean(r.is_pinned),
+        photos: safeJsonParse(r.photos_json, []),
+        bud_flaws: safeJsonParse(r.bud_flaws_json, []),
+        created_at: r.created_at,
+        hit_count: hitCounts.get(r.id) || 0,
+        review: batchReviews[0] || null,
+        reviews: batchReviews,
+        checkins: checkinsByBatch.get(r.id) || [],
         notes_log: notesByBatch.get(r.id) || [],
       };
     });
   }
 
-  /** Quick check-ins, newest first. */
+  /** Live sesh reviews & first impressions, newest first. */
   listCheckins() {
     return this.db
       .prepare("SELECT * FROM checkins ORDER BY created_at DESC, id ASC")
       .all()
-      .map((c) => ({
-        id: c.id,
-        batch_id: c.batch_id,
-        overall_rating: Number(c.overall_rating),
-        trend: ALLOWED_TRENDS.has(c.trend) ? c.trend : "",
-        aromas: safeJsonParse(c.aromas_json, []),
-        tastes: safeJsonParse(c.tastes_json, []),
-        note: c.note || "",
-        created_at: c.created_at,
-      }));
+      .map((c) => {
+        const rating = Number(c.overall_rating);
+        const entryKind =
+          c.entry_kind === "nose" || (rating === 0 && c.entry_kind !== "sesh") ? "nose" : "sesh";
+        return {
+          id: c.id,
+          batch_id: c.batch_id,
+          entry_kind: entryKind,
+          overall_rating: rating,
+          trend: ALLOWED_TRENDS.has(c.trend) ? c.trend : "",
+          method: c.method || "",
+          setup_note: c.setup_note || "",
+          partner_batch_id: c.partner_batch_id || null,
+          mix_summary: c.mix_summary || "",
+          hit_id: c.hit_id || null,
+          aromas: safeJsonParse(c.aromas_json, []),
+          tastes: safeJsonParse(c.tastes_json, []),
+          effects: safeJsonParse(c.effects_json, []),
+          negatives: safeJsonParse(c.negatives_json, []),
+          moments: cleanMoments(safeJsonParse(c.moments_json, [])),
+          note: c.note || "",
+          created_at: c.created_at,
+          updated_at: c.updated_at || null,
+        };
+      });
   }
 
   addCheckin(input) {
@@ -2231,26 +2379,156 @@ export class TerpDatabase {
     if (!batchId || !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
       throw new NotFoundError("Batch not found.");
     }
-    const rating = Number(input.overall_rating);
-    // A score of 0 marks a first-nose entry: aroma logged on opening the bag, before any score exists
+    const rating = Number(input.overall_rating ?? 0);
+    // A score of 0 marks an unrated sesh or first-nose entry; scored entries are 1..5
     if (!Number.isFinite(rating) || (rating !== 0 && (rating < 1 || rating > 5))) {
       throw new ValidationError("A check-in needs a score from 1 to 5.");
     }
+    const entryKind = ALLOWED_ENTRY_KINDS.has(input.entry_kind)
+      ? input.entry_kind
+      : rating === 0
+        ? "nose"
+        : "sesh";
+    const rawPartner = input.partner_batch_id ? cleanStr(input.partner_batch_id, 64) : "";
+    let partnerBatchId = "";
+    if (rawPartner && rawPartner !== batchId) {
+      if (!this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
+        throw new NotFoundError("Partner batch not found.");
+      }
+      partnerBatchId = rawPartner;
+    }
     const id = crypto.randomUUID();
+    const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO checkins (id, batch_id, overall_rating, trend, aromas_json, tastes_json, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO checkins (
+           id, batch_id, entry_kind, overall_rating, trend, method, setup_note,
+           partner_batch_id, mix_summary, hit_id, aromas_json, tastes_json,
+           effects_json, negatives_json, moments_json, note, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       )
       .run(
         id,
         batchId,
+        entryKind,
         rating,
         ALLOWED_TRENDS.has(input.trend) ? input.trend : "",
+        cleanStr(input.method, 64),
+        cleanStr(input.setup_note, 120),
+        partnerBatchId,
+        cleanStr(input.mix_summary, 200),
+        cleanStr(input.hit_id, 64),
         JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
         JSON.stringify(cleanStringArray(input.tastes, 30, 60)),
+        JSON.stringify(cleanStringArray(input.effects, 30, 60)),
+        JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
+        JSON.stringify(cleanMoments(input.moments)),
         cleanStr(input.note, 1000),
+        now,
+      );
+    return this.listCheckins().find((c) => c.id === id);
+  }
+
+  updateCheckin(checkinId, input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new ValidationError("Invalid check-in payload.");
+    }
+    const id = cleanStr(checkinId, 64);
+    const existing = this.db.prepare("SELECT * FROM checkins WHERE id = ?").get(id);
+    if (!existing) throw new NotFoundError("Check-in not found.");
+
+    const nextBatchId = input.batch_id !== undefined ? cleanStr(input.batch_id, 64) : existing.batch_id;
+    if (!nextBatchId || !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(nextBatchId)) {
+      throw new NotFoundError("Batch not found.");
+    }
+    const nextRating =
+      input.overall_rating !== undefined ? Number(input.overall_rating) : Number(existing.overall_rating);
+    if (!Number.isFinite(nextRating) || (nextRating !== 0 && (nextRating < 1 || nextRating > 5))) {
+      throw new ValidationError("A check-in needs a score from 1 to 5.");
+    }
+    const prevKind = existing.entry_kind === "nose" ? "nose" : "sesh";
+    const nextKind =
+      input.entry_kind !== undefined && ALLOWED_ENTRY_KINDS.has(input.entry_kind)
+        ? input.entry_kind
+        : prevKind;
+
+    let nextPartner = existing.partner_batch_id || "";
+    if (input.partner_batch_id !== undefined) {
+      const rawPartner = input.partner_batch_id ? cleanStr(input.partner_batch_id, 64) : "";
+      if (rawPartner && rawPartner !== nextBatchId) {
+        if (!this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
+          throw new NotFoundError("Partner batch not found.");
+        }
+        nextPartner = rawPartner;
+      } else {
+        nextPartner = "";
+      }
+    } else if (nextPartner === nextBatchId) {
+      nextPartner = "";
+    }
+
+    const nextTrend =
+      input.trend !== undefined
+        ? ALLOWED_TRENDS.has(input.trend)
+          ? input.trend
+          : ""
+        : ALLOWED_TRENDS.has(existing.trend)
+          ? existing.trend
+          : "";
+    const nextMethod = input.method !== undefined ? cleanStr(input.method, 64) : existing.method || "";
+    const nextSetup =
+      input.setup_note !== undefined ? cleanStr(input.setup_note, 120) : existing.setup_note || "";
+    const nextMixSummary =
+      input.mix_summary !== undefined ? cleanStr(input.mix_summary, 200) : existing.mix_summary || "";
+    const nextHitId = input.hit_id !== undefined ? cleanStr(input.hit_id, 64) : existing.hit_id || "";
+    const nextAromas =
+      input.aromas !== undefined
+        ? cleanStringArray(input.aromas, 30, 60)
+        : safeJsonParse(existing.aromas_json, []);
+    const nextTastes =
+      input.tastes !== undefined
+        ? cleanStringArray(input.tastes, 30, 60)
+        : safeJsonParse(existing.tastes_json, []);
+    const nextEffects =
+      input.effects !== undefined
+        ? cleanStringArray(input.effects, 30, 60)
+        : safeJsonParse(existing.effects_json, []);
+    const nextNegatives =
+      input.negatives !== undefined
+        ? cleanStringArray(input.negatives, 30, 60)
+        : safeJsonParse(existing.negatives_json, []);
+    const nextMoments =
+      input.moments !== undefined
+        ? cleanMoments(input.moments)
+        : cleanMoments(safeJsonParse(existing.moments_json, []));
+    const nextNote = input.note !== undefined ? cleanStr(input.note, 1000) : existing.note || "";
+
+    this.db
+      .prepare(
+        `UPDATE checkins SET
+           batch_id = ?, entry_kind = ?, overall_rating = ?, trend = ?, method = ?, setup_note = ?,
+           partner_batch_id = ?, mix_summary = ?, hit_id = ?, aromas_json = ?, tastes_json = ?,
+           effects_json = ?, negatives_json = ?, moments_json = ?, note = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        nextBatchId,
+        nextKind,
+        nextRating,
+        nextTrend,
+        nextMethod,
+        nextSetup,
+        nextPartner,
+        nextMixSummary,
+        nextHitId,
+        JSON.stringify(nextAromas),
+        JSON.stringify(nextTastes),
+        JSON.stringify(nextEffects),
+        JSON.stringify(nextNegatives),
+        JSON.stringify(nextMoments),
+        nextNote,
         new Date().toISOString(),
+        id,
       );
     return this.listCheckins().find((c) => c.id === id);
   }
@@ -2538,6 +2816,16 @@ export class TerpDatabase {
             updCheckin.run(JSON.stringify(ar.next), JSON.stringify(ta.next), c.id);
           }
         }
+        const updStrainRev = this.db.prepare(
+          "UPDATE strain_reviews SET aromas_json = ?, flavors_json = ? WHERE strain_id = ?",
+        );
+        for (const sr of this.db.prepare("SELECT strain_id, aromas_json, flavors_json FROM strain_reviews").all()) {
+          const ar = dedupeRename(safeJsonParse(sr.aromas_json, []));
+          const fl = dedupeRename(safeJsonParse(sr.flavors_json, []));
+          if (ar.changed || fl.changed) {
+            updStrainRev.run(JSON.stringify(ar.next), JSON.stringify(fl.next), sr.strain_id);
+          }
+        }
         const updTerpTags = this.db.prepare(
           "UPDATE terpene_edits SET aroma_tags_json = ?, taste_tags_json = ? WHERE name = ?",
         );
@@ -2606,15 +2894,32 @@ export class TerpDatabase {
     }
 
     const now = new Date().toISOString();
-    const id = crypto.randomUUID();
     const clamp5 = (n) => {
       const v = Number(n);
       return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
     };
 
+    const reqId = cleanStr(input.id, 64);
+    const createNew = Boolean(input.create_new);
+    let existing = null;
+    if (reqId) {
+      existing = this.db
+        .prepare("SELECT id, created_at FROM reviews WHERE id = ? AND batch_id = ?")
+        .get(reqId, batchId);
+      if (!existing) throw new NotFoundError("Review not found.");
+    } else if (!createNew) {
+      existing = this.db
+        .prepare(
+          "SELECT id, created_at FROM reviews WHERE batch_id = ? ORDER BY created_at DESC, updated_at DESC, rowid DESC LIMIT 1",
+        )
+        .get(batchId);
+    }
+
+    const finalId = existing ? existing.id : crypto.randomUUID();
     const payload = {
-      id,
+      id: finalId,
       batch_id: batchId,
+      label: cleanStr(input.label, 80),
       overall_rating: clamp5(input.overall_rating),
       flavor_score: clamp5(input.flavor_score),
       potency_score: clamp5(input.potency_score),
@@ -2628,53 +2933,75 @@ export class TerpDatabase {
       negatives: cleanStringArray(input.negatives, 30, 60),
       would_buy_again: Boolean(input.would_buy_again),
       notes: cleanStr(input.notes, 4000),
-      created_at: now,
+      created_at: existing?.created_at || now,
       updated_at: now,
     };
 
-    this.db
-      .prepare(
-        `INSERT INTO reviews (
-          id, batch_id, overall_rating, flavor_score, potency_score,
-          smoothness_score, bag_appeal_score, value_score,
-          effects_json, flavors_json, negatives_json,
-          would_buy_again, notes, updated_at, aromas_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(batch_id) DO UPDATE SET
-          aromas_json = excluded.aromas_json,
-          overall_rating = excluded.overall_rating,
-          flavor_score = excluded.flavor_score,
-          potency_score = excluded.potency_score,
-          smoothness_score = excluded.smoothness_score,
-          bag_appeal_score = excluded.bag_appeal_score,
-          value_score = excluded.value_score,
-          effects_json = excluded.effects_json,
-          flavors_json = excluded.flavors_json,
-          negatives_json = excluded.negatives_json,
-          would_buy_again = excluded.would_buy_again,
-          notes = excluded.notes,
-          updated_at = excluded.updated_at`,
-      )
-      .run(
-        payload.id,
-        payload.batch_id,
-        payload.overall_rating,
-        payload.flavor_score,
-        payload.potency_score,
-        payload.smoothness_score,
-        payload.bag_appeal_score,
-        payload.value_score,
-        JSON.stringify(payload.effects),
-        JSON.stringify(payload.flavors),
-        JSON.stringify(payload.negatives),
-        payload.would_buy_again ? 1 : 0,
-        payload.notes,
-        payload.updated_at,
-        JSON.stringify(payload.aromas),
-        payload.created_at,
-      );
+    if (existing) {
+      this.db
+        .prepare(
+          `UPDATE reviews SET
+            label = ?, overall_rating = ?, flavor_score = ?, potency_score = ?,
+            smoothness_score = ?, bag_appeal_score = ?, value_score = ?,
+            effects_json = ?, aromas_json = ?, flavors_json = ?, negatives_json = ?,
+            would_buy_again = ?, notes = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(
+          payload.label,
+          payload.overall_rating,
+          payload.flavor_score,
+          payload.potency_score,
+          payload.smoothness_score,
+          payload.bag_appeal_score,
+          payload.value_score,
+          JSON.stringify(payload.effects),
+          JSON.stringify(payload.aromas),
+          JSON.stringify(payload.flavors),
+          JSON.stringify(payload.negatives),
+          payload.would_buy_again ? 1 : 0,
+          payload.notes,
+          payload.updated_at,
+          finalId,
+        );
+    } else {
+      this.db
+        .prepare(
+          `INSERT INTO reviews (
+            id, batch_id, label, overall_rating, flavor_score, potency_score,
+            smoothness_score, bag_appeal_score, value_score,
+            effects_json, aromas_json, flavors_json, negatives_json,
+            would_buy_again, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          payload.id,
+          payload.batch_id,
+          payload.label,
+          payload.overall_rating,
+          payload.flavor_score,
+          payload.potency_score,
+          payload.smoothness_score,
+          payload.bag_appeal_score,
+          payload.value_score,
+          JSON.stringify(payload.effects),
+          JSON.stringify(payload.aromas),
+          JSON.stringify(payload.flavors),
+          JSON.stringify(payload.negatives),
+          payload.would_buy_again ? 1 : 0,
+          payload.notes,
+          payload.created_at,
+          payload.updated_at,
+        );
+    }
 
-    return this.getBatch(batchId).review;
+    const updatedBatch = this.getBatch(batchId);
+    return updatedBatch?.reviews?.find((r) => r.id === finalId) || updatedBatch?.review || null;
+  }
+
+  deleteReview(reviewId) {
+    const res = this.db.prepare("DELETE FROM reviews WHERE id = ?").run(cleanStr(reviewId, 64));
+    if (res.changes === 0) throw new NotFoundError("Review not found.");
   }
 
   logMixHitUnsafe(mixInput, settings, batches) {
@@ -3077,6 +3404,7 @@ export class TerpDatabase {
         } else if (info.batch_id) {
           restoreBatch.run(restoreAmt, info.count, info.batch_id);
         }
+        this.db.prepare("UPDATE checkins SET hit_id = '' WHERE hit_id = ?").run(info.id);
       }
     });
   }
@@ -3283,6 +3611,10 @@ export class TerpDatabase {
           {
             overall_rating: Number(r.overall_rating) || 0,
             would_buy_again: Boolean(r.would_buy_again),
+            rebuy_tier: ALLOWED_REBUY_TIERS.has(r.rebuy_tier) ? r.rebuy_tier : "",
+            time_of_day: safeJsonParse(r.time_of_day_json, []),
+            aromas: safeJsonParse(r.aromas_json, []),
+            flavors: safeJsonParse(r.flavors_json, []),
             effects: safeJsonParse(r.effects_json, []),
             negatives: safeJsonParse(r.negatives_json, []),
             notes: r.notes || "",
@@ -3322,13 +3654,34 @@ export class TerpDatabase {
     if (!Number.isFinite(score) || score < 1 || score > 5) {
       throw new ValidationError("A strain review needs a score from 1 to 5.");
     }
+    const rawTier = typeof input.rebuy_tier === "string" ? input.rebuy_tier.trim() : "";
+    const rebuyTier = ALLOWED_REBUY_TIERS.has(rawTier) ? rawTier : "";
+    const wouldBuy = rebuyTier
+      ? rebuyTier === "staple" || rebuyTier === "rebuy"
+        ? 1
+        : rebuyTier === "pass"
+          ? 0
+          : input.would_buy_again
+            ? 1
+            : 0
+      : input.would_buy_again
+        ? 1
+        : 0;
     this.db
       .prepare(
-        `INSERT INTO strain_reviews (strain_id, overall_rating, would_buy_again, effects_json, notes, updated_at, negatives_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO strain_reviews (
+           strain_id, overall_rating, would_buy_again, rebuy_tier,
+           time_of_day_json, aromas_json, flavors_json,
+           effects_json, negatives_json, notes, updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(strain_id) DO UPDATE SET
            overall_rating = excluded.overall_rating,
            would_buy_again = excluded.would_buy_again,
+           rebuy_tier = excluded.rebuy_tier,
+           time_of_day_json = excluded.time_of_day_json,
+           aromas_json = excluded.aromas_json,
+           flavors_json = excluded.flavors_json,
            effects_json = excluded.effects_json,
            negatives_json = excluded.negatives_json,
            notes = excluded.notes,
@@ -3337,11 +3690,15 @@ export class TerpDatabase {
       .run(
         id,
         score,
-        input.would_buy_again ? 1 : 0,
+        wouldBuy,
+        rebuyTier,
+        JSON.stringify(cleanStringArray(input.time_of_day, 10, 40)),
+        JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
+        JSON.stringify(cleanStringArray(input.flavors, 30, 60)),
         JSON.stringify(cleanStringArray(input.effects, 30, 60)),
+        JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
         cleanStr(input.notes, 4000),
         new Date().toISOString(),
-        JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
       );
     return this.listStrainsRaw().find((st) => st.id === id).review;
   }
@@ -3420,6 +3777,23 @@ export class TerpDatabase {
           safeJsonParse(targetRev.negatives_json, []),
           safeJsonParse(sourceRev.negatives_json, []),
         );
+        const mergedAromas = unionStrings(
+          safeJsonParse(targetRev.aromas_json, []),
+          safeJsonParse(sourceRev.aromas_json, []),
+        );
+        const mergedFlavors = unionStrings(
+          safeJsonParse(targetRev.flavors_json, []),
+          safeJsonParse(sourceRev.flavors_json, []),
+        );
+        const mergedTod = unionStrings(
+          safeJsonParse(targetRev.time_of_day_json, []),
+          safeJsonParse(sourceRev.time_of_day_json, []),
+        );
+        const mergedTier = ALLOWED_REBUY_TIERS.has(targetRev.rebuy_tier)
+          ? targetRev.rebuy_tier
+          : ALLOWED_REBUY_TIERS.has(sourceRev.rebuy_tier)
+            ? sourceRev.rebuy_tier
+            : "";
         const tNotes = String(targetRev.notes || "").trim();
         const sNotes = String(sourceRev.notes || "").trim();
         const mergedNotes =
@@ -3430,9 +3804,18 @@ export class TerpDatabase {
               : sNotes;
         this.db
           .prepare(
-            "UPDATE strain_reviews SET effects_json = ?, negatives_json = ?, notes = ? WHERE strain_id = ?",
+            "UPDATE strain_reviews SET rebuy_tier = ?, time_of_day_json = ?, aromas_json = ?, flavors_json = ?, effects_json = ?, negatives_json = ?, notes = ? WHERE strain_id = ?",
           )
-          .run(JSON.stringify(mergedEffects), JSON.stringify(mergedNegatives), mergedNotes, into);
+          .run(
+            mergedTier,
+            JSON.stringify(mergedTod),
+            JSON.stringify(mergedAromas),
+            JSON.stringify(mergedFlavors),
+            JSON.stringify(mergedEffects),
+            JSON.stringify(mergedNegatives),
+            mergedNotes,
+            into,
+          );
         this.db.prepare("DELETE FROM strain_reviews WHERE strain_id = ?").run(from);
       } else if (!targetRev && sourceRev) {
         this.db.prepare("UPDATE strain_reviews SET strain_id = ? WHERE strain_id = ?").run(into, from);
@@ -3517,13 +3900,32 @@ export class TerpDatabase {
     return this.getNote(id);
   }
 
-  updateNote(noteId, body) {
+  updateNote(noteId, body, target = null) {
     const id = cleanStr(noteId, 64);
     const clean = cleanStr(body, 4000);
     if (!clean) throw new ValidationError("A note can't be empty.");
-    const res = this.db
-      .prepare("UPDATE notes SET body = ?, updated_at = ? WHERE id = ?")
-      .run(clean, new Date().toISOString(), id);
+    const now = new Date().toISOString();
+    let res;
+    if (target && typeof target === "object" && !Array.isArray(target)) {
+      const strainId = target.strain_id ? cleanStr(target.strain_id, 64) : null;
+      const batchId = target.batch_id ? cleanStr(target.batch_id, 64) : null;
+      if (Boolean(strainId) === Boolean(batchId)) {
+        throw new ValidationError("A note belongs to either a strain or a jar.");
+      }
+      if (strainId && !this.db.prepare("SELECT 1 FROM strains WHERE id = ?").get(strainId)) {
+        throw new NotFoundError("Strain not found.");
+      }
+      if (batchId && !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
+        throw new NotFoundError("Batch not found.");
+      }
+      res = this.db
+        .prepare("UPDATE notes SET body = ?, strain_id = ?, batch_id = ?, updated_at = ? WHERE id = ?")
+        .run(clean, strainId, batchId, now, id);
+    } else {
+      res = this.db
+        .prepare("UPDATE notes SET body = ?, updated_at = ? WHERE id = ?")
+        .run(clean, now, id);
+    }
     if (res.changes === 0) throw new NotFoundError("Note not found.");
     return this.getNote(id);
   }
@@ -3557,8 +3959,10 @@ export class TerpDatabase {
       const lastPurchasedAt =
         sBatches.map((b) => b.purchase_date).sort().at(-1) || null;
       const reviews = sBatches.map((b) => b.review).filter(Boolean);
-      const avg = (fn) =>
-        reviews.length > 0 ? reviews.reduce((s, r) => s + fn(r), 0) / reviews.length : null;
+      const avg = (fn) => {
+        const vals = reviews.map(fn).filter((v) => v > 0);
+        return vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+      };
       // Each batch counts once: its review, or the average of its rated check-ins
       // when it has none. First-nose entries (score 0) carry no rating.
       const overalls = sBatches
@@ -3909,6 +4313,7 @@ export class TerpDatabase {
           ratingSum: 0,
           ratingCnt: 0,
           flavorSum: 0,
+          flavorCnt: 0,
           pctSum: 0,
           effects: new Map(),
         };
@@ -3920,8 +4325,11 @@ export class TerpDatabase {
         }
         if (b.review) {
           acc.ratingSum += b.review.overall_rating;
-          acc.flavorSum += b.review.flavor_score;
           acc.ratingCnt += 1;
+          if (b.review.flavor_score > 0) {
+            acc.flavorSum += b.review.flavor_score;
+            acc.flavorCnt += 1;
+          }
           for (const eff of b.review.effects) {
             acc.effects.set(eff, (acc.effects.get(eff) || 0) + 1);
           }
@@ -3935,7 +4343,7 @@ export class TerpDatabase {
         batch_count: acc.batchCount,
         measured_count: acc.measuredCount,
         avg_rating: acc.ratingCnt > 0 ? acc.ratingSum / acc.ratingCnt : 0,
-        avg_flavor_score: acc.ratingCnt > 0 ? acc.flavorSum / acc.ratingCnt : 0,
+        avg_flavor_score: acc.flavorCnt > 0 ? acc.flavorSum / acc.flavorCnt : 0,
         avg_pct: acc.measuredCount > 0 ? acc.pctSum / acc.measuredCount : 0,
         top_effects: [...acc.effects.entries()]
           .sort((a, b) => b[1] - a[1])
@@ -3961,6 +4369,7 @@ export class TerpDatabase {
         ratingSum: 0,
         valueSum: 0,
         ratingCnt: 0,
+        valueCnt: 0,
         buyAgainCnt: 0,
         spent: 0,
       };
@@ -3968,8 +4377,11 @@ export class TerpDatabase {
       acc.spent += b.price;
       if (b.review) {
         acc.ratingSum += b.review.overall_rating;
-        acc.valueSum += b.review.value_score;
         acc.ratingCnt += 1;
+        if (b.review.value_score > 0) {
+          acc.valueSum += b.review.value_score;
+          acc.valueCnt += 1;
+        }
         if (b.review.would_buy_again) acc.buyAgainCnt += 1;
       }
       growerAcc.set(gKey, acc);
@@ -3979,7 +4391,7 @@ export class TerpDatabase {
         grower: acc.grower,
         batch_count: acc.batchCount,
         avg_rating: acc.ratingCnt > 0 ? acc.ratingSum / acc.ratingCnt : 0,
-        avg_value_score: acc.ratingCnt > 0 ? acc.valueSum / acc.ratingCnt : 0,
+        avg_value_score: acc.valueCnt > 0 ? acc.valueSum / acc.valueCnt : 0,
         buy_again_rate: acc.ratingCnt > 0 ? (acc.buyAgainCnt / acc.ratingCnt) * 100 : 0,
         total_spent: acc.spent,
       }))
@@ -4211,8 +4623,12 @@ export class TerpDatabase {
         "INSERT OR IGNORE INTO strains (id, name, strain_type, sativa_pct, lineage, notes, notes_migrated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       );
       const insStrainReview = this.db.prepare(
-        `INSERT OR IGNORE INTO strain_reviews (strain_id, overall_rating, would_buy_again, effects_json, notes, updated_at, negatives_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO strain_reviews (
+           strain_id, overall_rating, would_buy_again, rebuy_tier,
+           time_of_day_json, aromas_json, flavors_json,
+           effects_json, negatives_json, notes, updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const s of bundle.strains) {
         if (!s || typeof s !== "object") continue;
@@ -4246,14 +4662,31 @@ export class TerpDatabase {
         const sr = s.review;
         const srScore = Number(sr?.overall_rating);
         if (sr && typeof sr === "object" && Number.isFinite(srScore) && srScore > 0) {
+          const srRawTier = typeof sr.rebuy_tier === "string" ? sr.rebuy_tier.trim() : "";
+          const srTier = ALLOWED_REBUY_TIERS.has(srRawTier) ? srRawTier : "";
+          const srWouldBuy = srTier
+            ? srTier === "staple" || srTier === "rebuy"
+              ? 1
+              : srTier === "pass"
+                ? 0
+                : sr.would_buy_again
+                  ? 1
+                  : 0
+            : sr.would_buy_again
+              ? 1
+              : 0;
           insStrainReview.run(
             effectiveSid,
             clamp5(srScore),
-            sr.would_buy_again ? 1 : 0,
+            srWouldBuy,
+            srTier,
+            JSON.stringify(cleanStringArray(sr.time_of_day, 10, 40)),
+            JSON.stringify(cleanStringArray(sr.aromas, 30, 60)),
+            JSON.stringify(cleanStringArray(sr.flavors, 30, 60)),
             JSON.stringify(cleanStringArray(sr.effects, 30, 60)),
+            JSON.stringify(cleanStringArray(sr.negatives, 30, 60)),
             cleanStr(sr.notes, 4000),
             cleanStr(sr.updated_at, 64) || now,
-            JSON.stringify(cleanStringArray(sr.negatives, 30, 60)),
           );
         }
       }
@@ -4311,15 +4744,19 @@ export class TerpDatabase {
       );
       const insRev = this.db.prepare(
         `INSERT OR IGNORE INTO reviews (
-          id, batch_id, overall_rating, flavor_score, potency_score,
+          id, batch_id, label, overall_rating, flavor_score, potency_score,
           smoothness_score, bag_appeal_score, value_score,
           effects_json, flavors_json, negatives_json,
           would_buy_again, notes, updated_at, aromas_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const insCheckin = this.db.prepare(
-        `INSERT OR IGNORE INTO checkins (id, batch_id, overall_rating, trend, aromas_json, tastes_json, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO checkins (
+           id, batch_id, entry_kind, overall_rating, trend,
+           aromas_json, tastes_json, effects_json, negatives_json,
+           method, setup_note, partner_batch_id, mix_summary, hit_id, moments_json,
+           note, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const b of bundle.batches) {
         if (!b || typeof b !== "object") continue;
@@ -4385,12 +4822,19 @@ export class TerpDatabase {
             .prepare("UPDATE batches SET bud_flaws_json = ? WHERE id = ? AND bud_flaws_json = '[]'")
             .run(JSON.stringify(cleanStringArray(b.bud_flaws, 20, 60)), bid);
         }
-        if (b.review && typeof b.review === "object") {
-          const r = b.review;
+        const revsToImport =
+          Array.isArray(b.reviews) && b.reviews.length > 0
+            ? b.reviews.slice(0, 200)
+            : b.review && typeof b.review === "object"
+              ? [b.review]
+              : [];
+        for (const r of revsToImport) {
+          if (!r || typeof r !== "object") continue;
           const rid = cleanStr(r.id, 64) || crypto.randomUUID();
           insRev.run(
             rid,
             bid,
+            cleanStr(r.label, 80),
             clamp5(r.overall_rating),
             clamp5(r.flavor_score),
             clamp5(r.potency_score),
@@ -4408,19 +4852,48 @@ export class TerpDatabase {
             cleanStr(r.created_at, 64) || cleanStr(r.updated_at, 64) || now,
           );
         }
+      }
+
+      // Second pass for checkins so partner_batch_id and primary batch_id resolve in any batch order
+      for (const b of bundle.batches) {
+        if (!b || typeof b !== "object") continue;
+        const fallbackBid = cleanStr(b.id, 64);
+        if (!fallbackBid || !batchExists.get(fallbackBid)) continue;
         for (const c of Array.isArray(b.checkins) ? b.checkins.slice(0, 2000) : []) {
           if (!c || typeof c !== "object") continue;
           const cid = cleanStr(c.id, 64);
           if (!cid) continue;
+          const rawPrimary = cleanStr(c.batch_id, 64);
+          const primaryBid = rawPrimary && batchExists.get(rawPrimary) ? rawPrimary : fallbackBid;
+          const rawPartner = cleanStr(c.partner_batch_id, 64);
+          const partnerBid =
+            rawPartner && rawPartner !== primaryBid && batchExists.get(rawPartner) ? rawPartner : "";
+          const score = clamp5(c.overall_rating);
+          const kind = ALLOWED_ENTRY_KINDS.has(c.entry_kind)
+            ? c.entry_kind
+            : score > 0
+              ? "sesh"
+              : "nose";
+          const created = cleanStr(c.created_at, 64) || now;
           insCheckin.run(
             cid,
-            bid,
-            clamp5(c.overall_rating),
+            primaryBid,
+            kind,
+            score,
             ALLOWED_TRENDS.has(c.trend) ? c.trend : "",
             JSON.stringify(cleanStringArray(c.aromas, 30, 60)),
             JSON.stringify(cleanStringArray(c.tastes, 30, 60)),
+            JSON.stringify(cleanStringArray(c.effects, 30, 60)),
+            JSON.stringify(cleanStringArray(c.negatives, 30, 60)),
+            cleanStr(c.method, 64),
+            cleanStr(c.setup_note, 200),
+            partnerBid,
+            cleanStr(c.mix_summary, 200),
+            cleanStr(c.hit_id, 64),
+            JSON.stringify(cleanMoments(c.moments)),
             cleanStr(c.note, 1000),
-            cleanStr(c.created_at, 64) || now,
+            created,
+            cleanStr(c.updated_at, 64) || created,
           );
         }
       }
@@ -4466,6 +4939,11 @@ export class TerpDatabase {
           cleanStr(h.note, 1000),
         );
       }
+      this.db
+        .prepare(
+          "UPDATE checkins SET hit_id = '' WHERE hit_id != '' AND hit_id NOT IN (SELECT id FROM hits)",
+        )
+        .run();
 
       // Dated notes (v3 backups). A note whose strain or jar didn't import is skipped.
       const bundleNotes = Array.isArray(bundle.notes) ? bundle.notes.slice(0, MAX_IMPORT_ITEMS) : [];

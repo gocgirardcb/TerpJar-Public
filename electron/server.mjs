@@ -439,6 +439,13 @@ export class LocalRemoteServer {
           this.onChange();
           return sendJson(req, res, 200, review);
         }
+        const reviewMatch = pathname.match(/^\/api\/reviews\/([^/]+)$/);
+        if (reviewMatch && method === "DELETE") {
+          this.db.deleteReview(decodeURIComponent(reviewMatch[1]));
+          this.broadcastSync();
+          this.onChange();
+          return sendJson(req, res, 200, { ok: true });
+        }
 
         if (pathname === "/api/checkins" && method === "POST") {
           const body = await readJsonBody(req);
@@ -448,6 +455,13 @@ export class LocalRemoteServer {
           return sendJson(req, res, 200, checkin);
         }
         const checkinMatch = pathname.match(/^\/api\/checkins\/([^/]+)$/);
+        if (checkinMatch && method === "PUT") {
+          const body = await readJsonBody(req);
+          const checkin = this.db.updateCheckin(decodeURIComponent(checkinMatch[1]), body);
+          this.broadcastSync();
+          this.onChange();
+          return sendJson(req, res, 200, checkin);
+        }
         if (checkinMatch && method === "DELETE") {
           this.db.deleteCheckin(decodeURIComponent(checkinMatch[1]));
           this.broadcastSync();
@@ -554,7 +568,12 @@ export class LocalRemoteServer {
         const noteMatch = pathname.match(/^\/api\/notes\/([^/]+)$/);
         if (noteMatch && method === "PUT") {
           const body = await readJsonBody(req);
-          const note = this.db.updateNote(decodeURIComponent(noteMatch[1]), body.body);
+          const hasTarget =
+            body && (body.strain_id !== undefined || body.batch_id !== undefined);
+          const target = hasTarget
+            ? { strain_id: body.strain_id ?? null, batch_id: body.batch_id ?? null }
+            : null;
+          const note = this.db.updateNote(decodeURIComponent(noteMatch[1]), body.body, target);
           this.broadcastSync();
           this.onChange();
           return sendJson(req, res, 200, note);

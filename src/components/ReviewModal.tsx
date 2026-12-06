@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AppSettings, Batch, UpsertReviewInput } from "../types/domain";
+import type {
+  AddCheckInInput,
+  AppSettings,
+  Batch,
+  CheckIn,
+  LogHitInput,
+  Review,
+  StrainReviewInput,
+  StrainSummary,
+  UpdateCheckInInput,
+  UpsertReviewInput,
+} from "../types/domain";
 import {
   CONDITION_SECTION_COPY,
   EFFECT_TAGS,
@@ -11,18 +22,28 @@ import {
   isConditionTag,
 } from "../types/domain";
 import { entriesOf } from "../tasting";
-import { Dialog, DlgSection } from "./Dialog";
+import {
+  CheckInForm,
+  SCORE_STEPS,
+  type CheckInFormHandle,
+  type CheckInFormStateSummary,
+  type SeshMixDraft,
+} from "./CheckInForm";
+import { Dialog } from "./Dialog";
 import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
+import {
+  StrainReviewPanel,
+  type StrainReviewPanelHandle,
+  type StrainReviewPanelState,
+} from "./StrainDialogs";
 
-interface ReviewModalProps {
-  batch: Batch;
-  settings?: AppSettings;
-  onClose: () => void;
-  onSave: (input: UpsertReviewInput) => Promise<void>;
-}
+export { SCORE_STEPS };
 
-export const SCORE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+export type ReviewDialogMode = "sesh" | "batch" | "strain";
+type BatchInnerTab = "scorecard" | "palate" | "effects";
+
+const CHECKPOINT_PRESETS = ["Fresh crack", "Mid jar", "2 weeks cured", "Bottom of jar", "Revisit"];
 
 const VERDICTS: [number, string][] = [
   [4.75, "Exceptional"],
@@ -38,25 +59,50 @@ function verdict(score: number) {
   return VERDICTS.find(([min]) => score >= min)?.[1] ?? "";
 }
 
-function ScoreRow({ label, hint, value, onChange }: { label: string; hint: string; value: number; onChange: (v: number) => void }) {
+function AxisScoreRow({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
   return (
-    <div className="score-row">
-      <span className="score-label">
-        {label}
-        <small>{hint}</small>
-      </span>
-      <input
-        type="range"
-        min={1}
-        max={5}
-        step={0.5}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="score-range"
-        style={{ "--fill": `${((value - 1) / 4) * 100}%` } as React.CSSProperties}
-        aria-label={label}
-      />
-      <span className="score-val num">{value.toFixed(1)}</span>
+    <div className="axis-row">
+      <div className="axis-meta">
+        <span className="axis-label">
+          {label}
+          <small>{hint}</small>
+        </span>
+        <span className={`axis-val num ${value > 0 ? "set" : "unset"}`}>
+          {value > 0 ? value.toFixed(1) : "Unrated"}
+        </span>
+      </div>
+      <div className="axis-steps" role="radiogroup" aria-label={label}>
+        {SCORE_STEPS.map((s) => {
+          const on = value === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              className={`step num ${on ? "on" : ""} ${value > 0 && s <= value ? "lit" : ""}`}
+              onClick={() => onChange(on ? 0 : s)}
+            >
+              {Number.isInteger(s) ? s : "½"}
+            </button>
+          );
+        })}
+        {value > 0 && (
+          <button type="button" className="linkish axis-clear" onClick={() => onChange(0)}>
+            Clear
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -78,7 +124,13 @@ export function TagGroup({
       {tags.map((tag) => {
         const on = selected.includes(tag);
         return (
-          <button key={tag} type="button" aria-pressed={on} className={`chip ${on ? onClass : ""}`} onClick={() => onToggle(tag)}>
+          <button
+            key={tag}
+            type="button"
+            aria-pressed={on}
+            className={`chip ${on ? onClass : ""}`}
+            onClick={() => onToggle(tag)}
+          >
             {tag}
           </button>
         );
@@ -87,58 +139,328 @@ export function TagGroup({
   );
 }
 
-export function ReviewModal({ batch, settings, onClose, onSave }: ReviewModalProps) {
-  const rev = batch.review;
-  const [flavor, setFlavor] = useState(rev?.flavor_score ?? 4.0);
-  const [potency, setPotency] = useState(rev?.potency_score ?? 4.0);
-  const [smoothness, setSmoothness] = useState(rev?.smoothness_score ?? 4.0);
-  const [bagAppeal, setBagAppeal] = useState(rev?.bag_appeal_score ?? 4.0);
-  const [valueScore, setValueScore] = useState(rev?.value_score ?? 4.0);
-  const initialAverage = rev
-    ? Math.round(
-        ((rev.flavor_score + rev.potency_score + rev.smoothness_score + rev.bag_appeal_score + rev.value_score) / 5) *
-          2,
-      ) / 2
-    : 4.0;
-  const [overall, setOverall] = useState(rev?.overall_rating ?? 4.0);
-  const [overallManual, setOverallManual] = useState(() =>
-    Boolean(rev && Math.abs(rev.overall_rating - initialAverage) > 0.01),
+function getBatchReviews(b: Batch | null | undefined): Review[] {
+  if (!b) return [];
+  if (b.reviews && b.reviews.length > 0) return b.reviews;
+  return b.review ? [b.review] : [];
+}
+
+function computeAxisAverage(scores: number[]): number | null {
+  const rated = scores.filter((v) => v > 0);
+  if (rated.length === 0) return null;
+  return Math.round((rated.reduce((s, v) => s + v, 0) / rated.length) * 2) / 2;
+}
+
+interface ReviewModalProps {
+  initialMode?: ReviewDialogMode;
+  batch?: Batch | null;
+  batches?: Batch[];
+  strains?: StrainSummary[];
+  initialStrainId?: string | null;
+  initialReviewId?: string | null;
+  initialCreateNew?: boolean;
+  editingCheckin?: CheckIn | null;
+  initialMix?: SeshMixDraft | null;
+  initialMethod?: string;
+  linkedHitId?: string | null;
+  linkedHitLabel?: string;
+  settings?: AppSettings;
+  onClose: () => void;
+  onSaveReview: (input: UpsertReviewInput) => Promise<void>;
+  onDeleteReview?: (reviewId: string) => Promise<void>;
+  onAddCheckin: (input: AddCheckInInput) => Promise<void>;
+  onUpdateCheckin?: (checkinId: string, input: UpdateCheckInInput) => Promise<void>;
+  onLogHitAndCheckin?: (
+    hitInput: LogHitInput,
+    buildCheckin: (hitId?: string | null) => AddCheckInInput,
+  ) => Promise<void>;
+  onSaveStrainReview?: (summary: StrainSummary, review: StrainReviewInput | null) => Promise<void>;
+}
+
+export function ReviewModal({
+  initialMode,
+  batch,
+  batches: batchesProp,
+  strains = [],
+  initialStrainId,
+  initialReviewId,
+  initialCreateNew = false,
+  editingCheckin,
+  initialMix,
+  initialMethod,
+  linkedHitId,
+  linkedHitLabel,
+  settings,
+  onClose,
+  onSaveReview,
+  onDeleteReview,
+  onAddCheckin,
+  onUpdateCheckin,
+  onLogHitAndCheckin,
+  onSaveStrainReview,
+}: ReviewModalProps) {
+  const orderedBatches = useMemo(() => {
+    const raw = batchesProp?.length ? batchesProp : batch ? [batch] : [];
+    const seen = new Set<string>();
+    const out: Batch[] = [];
+    const priorityIds = new Set(
+      [batch?.id, editingCheckin?.batch_id, initialMix?.flowerBatchId].filter(Boolean) as string[],
+    );
+    const sorted = [...raw].sort((a, b) => {
+      const pa = priorityIds.has(a.id) ? 0 : a.status === "active" ? 1 : 2;
+      const pb = priorityIds.has(b.id) ? 0 : b.status === "active" ? 1 : 2;
+      return pa - pb || (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+    });
+    for (const item of sorted) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        out.push(item);
+      }
+    }
+    return out;
+  }, [batchesProp, batch, editingCheckin, initialMix]);
+
+  const initialBatch = useMemo(() => {
+    const byId = (id?: string | null) => (id ? orderedBatches.find((b) => b.id === id) ?? null : null);
+    if (editingCheckin?.batch_id) return byId(editingCheckin.batch_id) ?? batch ?? orderedBatches[0] ?? null;
+    if (batch) return byId(batch.id) ?? batch;
+    if (initialMix?.flowerBatchId) return byId(initialMix.flowerBatchId) ?? orderedBatches[0] ?? null;
+    if (initialStrainId) {
+      const s = strains.find((x) => x.strain.id === initialStrainId);
+      if (s?.batches[0]) return byId(s.batches[0].id) ?? s.batches[0];
+    }
+    return orderedBatches[0] ?? null;
+  }, [orderedBatches, batch, editingCheckin, initialMix, initialStrainId, strains]);
+
+  const [mode, setMode] = useState<ReviewDialogMode>(
+    () => initialMode ?? (editingCheckin ? "sesh" : "batch"),
   );
-  const [effects, setEffects] = useState<string[]>(rev?.effects ?? []);
-  // A new review starts from the aroma logged on opening the bag; taste is asked here for the first time
-  const firstNose = useMemo(
-    () => (rev ? null : entriesOf(batch).filter((e) => e.kind === "nose" && e.aromas.length > 0).at(-1) ?? null),
-    [rev, batch],
+  const [selectedBatchId, setSelectedBatchId] = useState<string>(initialBatch?.id ?? "");
+  const [selectedStrainId, setSelectedStrainId] = useState<string>(
+    () => initialStrainId ?? initialBatch?.strain_id ?? strains[0]?.strain.id ?? "",
   );
-  const [aromas, setAromas] = useState<string[]>(rev?.aromas ?? firstNose?.aromas ?? []);
-  const [flavors, setFlavors] = useState<string[]>(rev?.flavors ?? []);
-  // A new review starts from the bud problems noted on the buy
-  const [negatives, setNegatives] = useState<string[]>(rev?.negatives ?? batch.bud_flaws ?? []);
-  const [wouldBuyAgain, setWouldBuyAgain] = useState(rev?.would_buy_again ?? true);
-  const [notes, setNotes] = useState(rev?.notes ?? "");
+
+  const selectedBatch = useMemo(
+    () => orderedBatches.find((b) => b.id === selectedBatchId) ?? initialBatch ?? null,
+    [orderedBatches, selectedBatchId, initialBatch],
+  );
+  const selectedStrain = useMemo(
+    () => strains.find((s) => s.strain.id === selectedStrainId) ?? strains[0] ?? null,
+    [strains, selectedStrainId],
+  );
+
+  const batchReviews = useMemo(() => getBatchReviews(selectedBatch), [selectedBatch]);
+
+  const initialRev = useMemo(() => {
+    if (initialCreateNew) return null;
+    if (initialReviewId) return batchReviews.find((r) => r.id === initialReviewId) ?? batchReviews[0] ?? null;
+    return batchReviews[0] ?? null;
+  }, [batchReviews, initialCreateNew, initialReviewId]);
+
+  const [creatingNew, setCreatingNew] = useState<boolean>(
+    () => Boolean(initialCreateNew) || batchReviews.length === 0,
+  );
+  const [activeReviewId, setActiveReviewId] = useState<string | null>(initialRev?.id ?? null);
+  const activeRev = creatingNew
+    ? null
+    : batchReviews.find((r) => r.id === activeReviewId) ?? batchReviews[0] ?? null;
+
+  const firstNoseForBatch = (b: Batch | null) =>
+    b ? entriesOf(b).filter((e) => e.kind === "nose" && e.aromas.length > 0).at(-1) ?? null : null;
+
+  const [innerTab, setInnerTab] = useState<BatchInnerTab>("scorecard");
+  const [label, setLabel] = useState(() => initialRev?.label ?? "");
+  const [flavor, setFlavor] = useState(() => initialRev?.flavor_score ?? 0);
+  const [potency, setPotency] = useState(() => initialRev?.potency_score ?? 0);
+  const [smoothness, setSmoothness] = useState(() => initialRev?.smoothness_score ?? 0);
+  const [bagAppeal, setBagAppeal] = useState(() => initialRev?.bag_appeal_score ?? 0);
+  const [valueScore, setValueScore] = useState(() => initialRev?.value_score ?? 0);
+  const [overall, setOverall] = useState(() => initialRev?.overall_rating ?? 4.0);
+  const [overallManual, setOverallManual] = useState(() => {
+    if (!initialRev) return false;
+    const avg = computeAxisAverage([
+      initialRev.flavor_score,
+      initialRev.potency_score,
+      initialRev.smoothness_score,
+      initialRev.bag_appeal_score,
+      initialRev.value_score,
+    ]);
+    return avg == null || Math.abs(initialRev.overall_rating - avg) > 0.01;
+  });
+  const [effects, setEffects] = useState<string[]>(() => initialRev?.effects ?? []);
+  const [aromas, setAromas] = useState<string[]>(
+    () => initialRev?.aromas ?? firstNoseForBatch(initialBatch)?.aromas ?? [],
+  );
+  const [flavors, setFlavors] = useState<string[]>(() => initialRev?.flavors ?? []);
+  const [negatives, setNegatives] = useState<string[]>(
+    () => initialRev?.negatives ?? initialBatch?.bud_flaws ?? [],
+  );
+  const [wouldBuyAgain, setWouldBuyAgain] = useState(() => initialRev?.would_buy_again ?? true);
+  const [notes, setNotes] = useState(() => initialRev?.notes ?? "");
+  const [confirmDeleteBatchReview, setConfirmDeleteBatchReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const average = Math.round(((flavor + potency + smoothness + bagAppeal + valueScore) / 5) * 2) / 2;
+  const initialBatchSnap = useRef(
+    JSON.stringify([
+      initialRev?.id ?? "new",
+      initialRev?.label ?? "",
+      initialRev?.flavor_score ?? 0,
+      initialRev?.potency_score ?? 0,
+      initialRev?.smoothness_score ?? 0,
+      initialRev?.bag_appeal_score ?? 0,
+      initialRev?.value_score ?? 0,
+      initialRev?.overall_rating ?? 4.0,
+      initialRev?.effects ?? [],
+      initialRev?.aromas ?? firstNoseForBatch(initialBatch)?.aromas ?? [],
+      initialRev?.flavors ?? [],
+      initialRev?.negatives ?? initialBatch?.bud_flaws ?? [],
+      initialRev?.would_buy_again ?? true,
+      initialRev?.notes ?? "",
+    ]),
+  );
+
+  function loadBatchReviewIntoForm(b: Batch | null, rev: Review | null, asNew: boolean) {
+    setCreatingNew(asNew);
+    setActiveReviewId(asNew ? null : rev?.id ?? null);
+    setConfirmDeleteBatchReview(false);
+    setError(null);
+    const fNose = rev ? null : firstNoseForBatch(b);
+    const f = rev?.flavor_score ?? 0;
+    const p = rev?.potency_score ?? 0;
+    const sm = rev?.smoothness_score ?? 0;
+    const ba = rev?.bag_appeal_score ?? 0;
+    const v = rev?.value_score ?? 0;
+    const avg = computeAxisAverage([f, p, sm, ba, v]);
+    const ov = rev?.overall_rating ?? avg ?? 4.0;
+    const manual = rev ? avg == null || Math.abs(ov - avg) > 0.01 : false;
+
+    const nextLabel = rev?.label ?? "";
+    const nextEff = rev?.effects ?? [];
+    const nextAromas = rev?.aromas ?? fNose?.aromas ?? [];
+    const nextFlavs = rev?.flavors ?? [];
+    const nextNegs = rev?.negatives ?? b?.bud_flaws ?? [];
+    const nextRebuy = rev?.would_buy_again ?? true;
+    const nextNotes = rev?.notes ?? "";
+
+    setLabel(nextLabel);
+    setFlavor(f);
+    setPotency(p);
+    setSmoothness(sm);
+    setBagAppeal(ba);
+    setValueScore(v);
+    setOverall(ov);
+    setOverallManual(manual);
+    setEffects(nextEff);
+    setAromas(nextAromas);
+    setFlavors(nextFlavs);
+    setNegatives(nextNegs);
+    setWouldBuyAgain(nextRebuy);
+    setNotes(nextNotes);
+    initialBatchSnap.current = JSON.stringify([
+      asNew ? "new" : rev?.id ?? "new",
+      nextLabel,
+      f,
+      p,
+      sm,
+      ba,
+      v,
+      ov,
+      nextEff,
+      nextAromas,
+      nextFlavs,
+      nextNegs,
+      nextRebuy,
+      nextNotes,
+    ]);
+  }
+
+  const average = computeAxisAverage([flavor, potency, smoothness, bagAppeal, valueScore]);
 
   useEffect(() => {
-    if (!overallManual) setOverall(average);
+    if (!overallManual && average != null) {
+      setOverall(average);
+    }
   }, [average, overallManual]);
 
-  const snapshot = JSON.stringify([flavor, potency, smoothness, bagAppeal, valueScore, overall, effects, aromas, flavors, negatives, wouldBuyAgain, notes]);
-  const initialSnapshot = useRef(snapshot);
+  const batchSnapshot = JSON.stringify([
+    creatingNew ? "new" : activeRev?.id ?? "new",
+    label,
+    flavor,
+    potency,
+    smoothness,
+    bagAppeal,
+    valueScore,
+    overall,
+    effects,
+    aromas,
+    flavors,
+    negatives,
+    wouldBuyAgain,
+    notes,
+  ]);
+  const batchDirty = batchSnapshot !== initialBatchSnap.current;
+
+  // Embedded Live Sesh & Strain Review child bridges
+  const seshFormRef = useRef<CheckInFormHandle>(null);
+  const [seshState, setSeshState] = useState<CheckInFormStateSummary>({
+    busy: false,
+    error: null,
+    dirty: false,
+    isEditing: Boolean(editingCheckin),
+  });
+  const strainPanelRef = useRef<StrainReviewPanelHandle>(null);
+  const [strainState, setStrainState] = useState<StrainReviewPanelState>({
+    busy: false,
+    error: null,
+    dirty: false,
+    hasReview: Boolean(selectedStrain?.strain.review),
+    confirmRemove: false,
+  });
+
+  function switchMode(next: ReviewDialogMode) {
+    if (next === mode) return;
+    if (next === "strain") {
+      if (selectedBatch?.strain_id && strains.some((s) => s.strain.id === selectedBatch.strain_id)) {
+        setSelectedStrainId(selectedBatch.strain_id);
+      }
+    } else if (mode === "strain" && selectedStrain) {
+      if (!selectedBatch || selectedBatch.strain_id !== selectedStrain.strain.id) {
+        const target = selectedStrain.batches[0] ?? selectedBatch;
+        if (target) {
+          setSelectedBatchId(target.id);
+          const targetRevs = getBatchReviews(target);
+          loadBatchReviewIntoForm(target, targetRevs[0] ?? null, targetRevs.length === 0);
+        }
+      }
+    }
+    setMode(next);
+  }
+
+  function handleSelectBatch(nextBatchId: string) {
+    setSelectedBatchId(nextBatchId);
+    const nextB = orderedBatches.find((b) => b.id === nextBatchId) ?? null;
+    if (nextB?.strain_id && strains.some((s) => s.strain.id === nextB.strain_id)) {
+      setSelectedStrainId(nextB.strain_id);
+    }
+    const nextRevs = getBatchReviews(nextB);
+    loadBatchReviewIntoForm(nextB, nextRevs[0] ?? null, nextRevs.length === 0);
+  }
 
   function toggle(list: string[], setList: (next: string[]) => void, tag: string) {
     setList(list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitBatchReview() {
+    if (!selectedBatch || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onSave({
-        batch_id: batch.id,
+      await onSaveReview({
+        id: creatingNew ? undefined : activeRev?.id,
+        create_new: creatingNew || !activeRev,
+        batch_id: selectedBatch.id,
+        label: label.trim(),
         overall_rating: overall,
         flavor_score: flavor,
         potency_score: potency,
@@ -154,41 +476,59 @@ export function ReviewModal({ batch, settings, onClose, onSave }: ReviewModalPro
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the review.");
-    } finally {
+      setError(err instanceof Error ? err.message : "Could not save the batch review.");
       setBusy(false);
     }
   }
 
-  const isEdible = batch.category === "edible";
-  const isCart = batch.category === "cart";
-  const isConcentrate = batch.category === "concentrate";
-  const sub = [
-    batch.product_name && batch.strain_name ? batch.strain_name : "",
-    hasConcentrateKind(batch.category) && batch.concentrate_kind
-      ? formatConcentrateKind(batch.concentrate_kind)
-      : "",
-    batch.grower,
-    batch.purchase_date ? `bought ${shortDate(batch.purchase_date)}` : "",
-    batch.thc_pct != null
-      ? `${batch.thc_pct}% THC`
-      : isEdible && batch.initial_amount > 0
-        ? `${Math.round(batch.initial_amount)} ${batch.unit}`
-        : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  async function handleConfirmDeleteBatchReview() {
+    if (!activeRev || !onDeleteReview || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onDeleteReview(activeRev.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the batch review.");
+      setBusy(false);
+    }
+  }
+
+  const firstNose = activeRev ? null : firstNoseForBatch(selectedBatch);
+  const category = selectedBatch?.category ?? "flower";
+  const isEdible = category === "edible";
+  const isCart = category === "cart";
+  const isConcentrate = category === "concentrate";
+
+  const sub = selectedBatch
+    ? [
+        selectedBatch.product_name && selectedBatch.strain_name ? selectedBatch.strain_name : "",
+        hasConcentrateKind(selectedBatch.category) && selectedBatch.concentrate_kind
+          ? formatConcentrateKind(selectedBatch.concentrate_kind)
+          : "",
+        selectedBatch.grower,
+        selectedBatch.purchase_date ? `bought ${shortDate(selectedBatch.purchase_date)}` : "",
+        selectedBatch.thc_pct != null
+          ? `${selectedBatch.thc_pct}% THC`
+          : isEdible && selectedBatch.initial_amount > 0
+            ? `${Math.round(selectedBatch.initial_amount)} ${selectedBatch.unit}`
+            : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   const conditionTags = useMemo(() => {
-    const base = [...conditionTagsForCategory(batch.category, settings)];
+    if (!selectedBatch) return [];
+    const base = [...conditionTagsForCategory(selectedBatch.category, settings)];
     const hitNegSet = new Set<string>(NEGATIVE_TAGS);
-    for (const f of [...(batch.bud_flaws ?? []), ...negatives]) {
+    for (const f of [...(selectedBatch.bud_flaws ?? []), ...negatives]) {
       if (!base.includes(f) && (isConditionTag(f) || !hitNegSet.has(f))) {
         base.push(f);
       }
     }
     return base;
-  }, [batch.category, batch.bud_flaws, negatives, settings]);
+  }, [selectedBatch, negatives, settings]);
 
   const conditionSet = useMemo(() => new Set(conditionTags), [conditionTags]);
   const downsideTags = useMemo(
@@ -202,23 +542,74 @@ export function ReviewModal({ batch, settings, onClose, onSave }: ReviewModalPro
       }),
     [conditionSet, isEdible, negatives],
   );
-  const showConditionDownsides = conditionTags.length > 0;
 
-  return (
-    <Dialog
-      size="md"
-      kicker={rev ? "Edit review" : "Review"}
-      title={batchTitle(batch)}
-      subtitle={sub || undefined}
-      onSubmit={handleSubmit}
-      isDirty={() => snapshot !== initialSnapshot.current}
-      dirtyMessage="Discard this review?"
-      onClose={onClose}
-      footer={
+  const canStrainReview = Boolean(onSaveStrainReview && strains.length > 0 && selectedStrain);
+
+  const modeTabs = (
+    <div className="rv-mode-tabs" role="tablist" aria-label="Review type">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "sesh"}
+        className={`rv-mode-tab ${mode === "sesh" ? "active" : ""}`}
+        onClick={() => switchMode("sesh")}
+      >
+        Live sesh
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "batch"}
+        disabled={!selectedBatch}
+        className={`rv-mode-tab ${mode === "batch" ? "active" : ""}`}
+        onClick={() => switchMode("batch")}
+      >
+        Batch review
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "strain"}
+        disabled={!canStrainReview}
+        title={canStrainReview ? undefined : "Link a jar to a strain to review it across buys."}
+        className={`rv-mode-tab ${mode === "strain" ? "active" : ""}`}
+        onClick={() => switchMode("strain")}
+      >
+        Strain review
+      </button>
+    </div>
+  );
+
+  const dialogTitle =
+    mode === "strain"
+      ? selectedStrain?.strain.name ?? "Strain review"
+      : mode === "sesh"
+        ? editingCheckin
+          ? "Edit live sesh"
+          : selectedBatch
+            ? `Live sesh · ${batchTitle(selectedBatch)}`
+            : "Live sesh"
+        : selectedBatch
+          ? batchTitle(selectedBatch)
+          : "Batch review";
+
+  const dialogSubtitle =
+    mode === "strain"
+      ? "Your verdict across every buy of this cultivar. Batch reviews never overwrite this."
+      : mode === "sesh"
+        ? "Quick or staged in-session impression. Log aroma, taste, effects, method, or moments right as you puff."
+        : sub || "Detailed dated evaluation of this specific jar.";
+
+  const activeDirty =
+    mode === "sesh" ? seshState.dirty : mode === "strain" ? strainState.dirty : batchDirty;
+
+  function renderFooter() {
+    if (mode === "sesh") {
+      return (
         <>
-          {error ? (
+          {seshState.error ? (
             <span className="dlg-error" role="alert">
-              {error}
+              {seshState.error}
             </span>
           ) : (
             <span className="dlg-foot-note">Ctrl+Enter saves</span>
@@ -226,193 +617,546 @@ export function ReviewModal({ batch, settings, onClose, onSave }: ReviewModalPro
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Saving…" : rev ? "Save review" : "Add review"}
+          <button type="submit" className="btn btn-primary" disabled={seshState.busy || !selectedBatch}>
+            {seshState.busy ? "Saving…" : seshState.isEditing ? "Save sesh" : "Save live sesh"}
           </button>
         </>
-      }
-    >
-      <section className="overall">
-        <div className="overall-figure">
-          <span className="overall-n num">{overall.toFixed(1)}</span>
-          <span className="overall-of">/ 5</span>
-        </div>
-        <div className="overall-side">
-          <b>{verdict(overall)}</b>
-          {overallManual && overall !== average ? (
-            <button type="button" className="linkish" onClick={() => setOverallManual(false)}>
-              Set by you · use the scorecard average ({average.toFixed(1)})
-            </button>
-          ) : (
-            <span>Averaged from the scorecard below. Pick a score to set it yourself.</span>
-          )}
-        </div>
-        <div className="steps" role="radiogroup" aria-label="Overall rating">
-          {SCORE_STEPS.map((s) => (
+      );
+    }
+
+    if (mode === "strain") {
+      if (strainState.confirmRemove) {
+        return (
+          <>
+            <span className="dlg-error">Remove your strain review? Batches will speak for it again.</span>
             <button
-              key={s}
               type="button"
-              role="radio"
-              aria-checked={overall === s}
-              className={`step num ${overall === s ? "on" : ""} ${s <= overall ? "lit" : ""}`}
-              onClick={() => {
-                setOverallManual(true);
-                setOverall(s);
-              }}
+              className="btn"
+              disabled={strainState.busy}
+              onClick={() => strainPanelRef.current?.cancelRemove()}
             >
-              {Number.isInteger(s) ? s : "½"}
+              Keep review
             </button>
-          ))}
-        </div>
-      </section>
-
-      <DlgSection n="01" title="Scorecard">
-        <div className="scorecard">
-          <ScoreRow
-            label={isEdible ? "Taste & flavour" : "Flavour & terps"}
-            hint={isEdible ? "taste and texture" : "aroma and taste together"}
-            value={flavor}
-            onChange={setFlavor}
-          />
-          <ScoreRow label="Potency" hint="strength for the dose" value={potency} onChange={setPotency} />
-          <ScoreRow
-            label={isEdible ? "Onset & feel" : isCart ? "Draw & smoothness" : "Smoothness"}
-            hint={
-              isEdible
-                ? "how cleanly it comes on"
-                : isCart
-                  ? "airflow, throat hit"
-                  : isConcentrate
-                    ? "melt, vapor harshness"
-                    : "burn, harshness"
-            }
-            value={smoothness}
-            onChange={setSmoothness}
-          />
-          <ScoreRow
-            label={
-              isEdible
-                ? "Consistency"
-                : isCart
-                  ? "Hardware & oil"
-                  : isConcentrate
-                    ? "Jar appeal"
-                    : "Bag appeal"
-            }
-            hint={
-              isEdible
-                ? "even dosing, finish"
-                : isCart
-                  ? "build, oil clarity, fill"
-                  : isConcentrate
-                    ? "colour, texture, melt"
-                    : "look, trim, cure"
-            }
-            value={bagAppeal}
-            onChange={setBagAppeal}
-          />
-          <ScoreRow label="Value" hint="for what you paid" value={valueScore} onChange={setValueScore} />
-        </div>
-      </DlgSection>
-
-      <DlgSection n="02" title="Effects">
-        <TagGroup tags={EFFECT_TAGS} selected={effects} onToggle={(t) => toggle(effects, setEffects, t)} />
-      </DlgSection>
-
-      <DlgSection n="03" title={isEdible && batch.terpenes.length === 0 && aromas.length === 0 ? "Taste" : "Aroma & taste"}>
-        {(!isEdible || batch.terpenes.length > 0 || aromas.length > 0) && (
-          <>
-            <div className="fld-head-row">
-              <span className="fld-label">{isEdible ? "Aroma" : "Aroma · the nose, out of the jar"}</span>
-              {aromas.length > 0 && (
-                <button type="button" className="linkish fld-act" onClick={() => setAromas([])}>
-                  Clear
-                </button>
-              )}
-            </div>
-            {firstNose && (
-              <p className="fld-hint">
-                Started from your first nose on {shortDate(firstNose.date)}. Change it if the jar smells different now.
-              </p>
-            )}
-            <FlavorDrawer selected={aromas} onChange={setAromas} terpenes={batch.terpenes} />
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={strainState.busy}
+              onClick={() => strainPanelRef.current?.confirmDelete()}
+            >
+              {strainState.busy ? "Removing…" : "Yes, remove"}
+            </button>
           </>
-        )}
+        );
+      }
+      return (
+        <>
+          {strainState.error ? (
+            <span className="dlg-error" role="alert">
+              {strainState.error}
+            </span>
+          ) : (
+            <span className="dlg-foot-note">Ctrl+Enter saves</span>
+          )}
+          {strainState.hasReview && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={strainState.busy}
+              onClick={() => strainPanelRef.current?.startRemove()}
+            >
+              Remove
+            </button>
+          )}
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={strainState.busy || !selectedStrain}>
+            {strainState.busy ? "Saving…" : strainState.hasReview ? "Save strain review" : "Add strain review"}
+          </button>
+        </>
+      );
+    }
 
-        <div className="fld-head-row" style={(!isEdible || batch.terpenes.length > 0 || aromas.length > 0) ? { marginTop: 14 } : undefined}>
-          <span className="fld-label">{isEdible ? "Taste" : "Taste · on the inhale and exhale"}</span>
-          <span className="fld-head-actions">
-            {aromas.length > 0 && (
-              <button type="button" className="btn btn-sm" onClick={() => setFlavors([...aromas])}>
-                Same as aroma
-              </button>
-            )}
-            {flavors.length > 0 && (
-              <button type="button" className="linkish fld-act" onClick={() => setFlavors([])}>
-                Clear
-              </button>
-            )}
+    if (confirmDeleteBatchReview && activeRev && onDeleteReview) {
+      return (
+        <>
+          <span className="dlg-error">
+            Delete {activeRev.label ? `“${activeRev.label}”` : shortDate(activeRev.created_at)}? This can&apos;t be undone.
           </span>
-        </div>
-        <FlavorDrawer selected={flavors} onChange={setFlavors} terpenes={batch.terpenes} />
-      </DlgSection>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => setConfirmDeleteBatchReview(false)}
+          >
+            Keep review
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() => void handleConfirmDeleteBatchReview()}
+          >
+            {busy ? "Deleting…" : "Yes, delete review"}
+          </button>
+        </>
+      );
+    }
 
-      <DlgSection n="04" title="Downsides">
-        {showConditionDownsides && (
-          <>
-            <span className="fld-label">{CONDITION_SECTION_COPY[batch.category].reviewLabel}</span>
-            <TagGroup tags={conditionTags} selected={negatives} tone="danger" onToggle={(t) => toggle(negatives, setNegatives, t)} />
-          </>
+    return (
+      <>
+        {error ? (
+          <span className="dlg-error" role="alert">
+            {error}
+          </span>
+        ) : (
+          <span className="dlg-foot-note">Ctrl+Enter saves</span>
         )}
-        <span className="fld-label" style={showConditionDownsides ? { display: "block", marginTop: 14 } : undefined}>
-          How it hit
-        </span>
-        <TagGroup tags={downsideTags} selected={negatives} tone="danger" onToggle={(t) => toggle(negatives, setNegatives, t)} />
-      </DlgSection>
+        {activeRev && !creatingNew && onDeleteReview && (
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() => setConfirmDeleteBatchReview(true)}
+          >
+            Delete
+          </button>
+        )}
+        <button type="button" className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !selectedBatch}>
+          {busy ? "Saving…" : creatingNew || !activeRev ? "Add batch review" : "Save changes"}
+        </button>
+      </>
+    );
+  }
 
-      <DlgSection n="05" title="Verdict">
-        <div className="verdict-row">
-          <span className="fld-label">Would you buy it again?</span>
-          <div className="segmented" role="radiogroup" aria-label="Would buy again">
-            {(
-              [
-                [true, "Yes"],
-                [false, "No"],
-              ] as [boolean, string][]
-            ).map(([v, l]) => (
-              <button
-                key={l}
-                type="button"
-                role="radio"
-                aria-checked={wouldBuyAgain === v}
-                className={`segmented-btn ${wouldBuyAgain === v ? "active" : ""}`}
-                onClick={() => setWouldBuyAgain(v)}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="fld-label" htmlFor="rv-notes">
-          Tasting notes
-        </label>
-        <textarea
-          id="rv-notes"
-          className="textarea"
-          rows={4}
-          placeholder={
-            isEdible
-              ? "Clean tart cherry taste, kicked in around 45 minutes, steady body high with no grogginess…"
-              : isCart
-                ? "Smooth ceramic draw, clean live-rosin citrus taste all the way through, no clogging…"
-                : isConcentrate
-                  ? "Clean puddle on the quartz at low temp, loud tropical terps on the exhale, heavy behind the eyes…"
-                  : "White ash, loud gassy nose out of the jar, heavy behind the eyes after two rips…"
-          }
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+  return (
+    <Dialog
+      size="lg"
+      kicker={modeTabs}
+      title={dialogTitle}
+      subtitle={dialogSubtitle}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (mode === "sesh") {
+          void seshFormRef.current?.submit();
+        } else if (mode === "strain") {
+          strainPanelRef.current?.submit();
+        } else {
+          void submitBatchReview();
+        }
+      }}
+      isDirty={() => activeDirty}
+      dirtyMessage="Discard unsaved review changes?"
+      onClose={onClose}
+      footer={renderFooter()}
+    >
+      {mode === "sesh" && (
+        <CheckInForm
+          key={`${selectedBatch?.id ?? "none"}-${editingCheckin?.id ?? "new"}`}
+          batch={selectedBatch ?? undefined}
+          batches={orderedBatches}
+          settings={settings}
+          existingCheckin={editingCheckin}
+          initialMix={initialMix}
+          initialMethod={initialMethod}
+          linkedHitId={linkedHitId}
+          linkedHitLabel={linkedHitLabel}
+          onSave={onAddCheckin}
+          onUpdate={onUpdateCheckin}
+          onLogHitAndSave={onLogHitAndCheckin}
+          onCancel={onClose}
+          hideFooter
+          onStateChange={setSeshState}
+          formRef={seshFormRef}
         />
-      </DlgSection>
+      )}
+
+      {mode === "strain" && selectedStrain && onSaveStrainReview && (
+        <>
+          {strains.length > 1 && (
+            <div className="rv-picker-bar">
+              <label htmlFor="rv-strain-pick" className="lbl">
+                Strain
+              </label>
+              <select
+                id="rv-strain-pick"
+                className="select"
+                value={selectedStrain.strain.id}
+                onChange={(e) => setSelectedStrainId(e.target.value)}
+              >
+                {strains.map((s) => (
+                  <option key={s.strain.id} value={s.strain.id}>
+                    {s.strain.name}
+                    {s.strain.review ? ` · ${s.strain.review.overall_rating.toFixed(1)}★` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <StrainReviewPanel
+            key={selectedStrain.strain.id}
+            summary={selectedStrain}
+            onSave={(r) => onSaveStrainReview(selectedStrain, r)}
+            onClose={onClose}
+            onOpenBatch={(bid) => {
+              handleSelectBatch(bid);
+              setMode("batch");
+            }}
+            onStateChange={setStrainState}
+            panelRef={strainPanelRef}
+          />
+        </>
+      )}
+
+      {mode === "batch" && selectedBatch && (
+        <>
+          {orderedBatches.length > 1 && (
+            <div className="rv-picker-bar">
+              <label htmlFor="rv-jar-pick" className="lbl">
+                Jar
+              </label>
+              <select
+                id="rv-jar-pick"
+                className="select"
+                value={selectedBatch.id}
+                onChange={(e) => handleSelectBatch(e.target.value)}
+              >
+                {orderedBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {batchTitle(b)}
+                    {b.grower ? ` · ${b.grower}` : ""}
+                    {b.purchase_date ? ` · ${shortDate(b.purchase_date)}` : ""}
+                    {b.status !== "active" ? ` (${b.status})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {batchReviews.length > 0 && (
+            <div className="rv-history-bar" role="navigation" aria-label="Dated batch reviews">
+              {batchReviews.map((r) => {
+                const active = !creatingNew && activeRev?.id === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`rv-hist-pill ${active ? "active" : ""}`}
+                    onClick={() => loadBatchReviewIntoForm(selectedBatch, r, false)}
+                  >
+                    <span>{r.label || shortDate(r.created_at || r.updated_at)}</span>
+                    <b className="num">{r.overall_rating.toFixed(1)}★</b>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`rv-hist-pill rv-hist-add ${creatingNew ? "active" : ""}`}
+                onClick={() => loadBatchReviewIntoForm(selectedBatch, null, true)}
+              >
+                + New dated review
+              </button>
+            </div>
+          )}
+
+          <div className="rv-inner-tabs" role="tablist" aria-label="Batch review sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={innerTab === "scorecard"}
+              className={`rv-inner-tab ${innerTab === "scorecard" ? "active" : ""}`}
+              onClick={() => setInnerTab("scorecard")}
+            >
+              01 Scorecard &amp; verdict
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={innerTab === "palate"}
+              className={`rv-inner-tab ${innerTab === "palate" ? "active" : ""}`}
+              onClick={() => setInnerTab("palate")}
+            >
+              02 Aroma &amp; taste
+              {(aromas.length > 0 || flavors.length > 0) && (
+                <span className="rv-tab-badge num">{aromas.length + flavors.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={innerTab === "effects"}
+              className={`rv-inner-tab ${innerTab === "effects" ? "active" : ""}`}
+              onClick={() => setInnerTab("effects")}
+            >
+              03 Condition &amp; effects
+              {(effects.length > 0 || negatives.length > 0) && (
+                <span className="rv-tab-badge num">{effects.length + negatives.length}</span>
+              )}
+            </button>
+          </div>
+
+          {innerTab === "scorecard" && (
+            <>
+              <section className="overall">
+                <div className="overall-figure">
+                  <span className="overall-n num">{overall.toFixed(1)}</span>
+                  <span className="overall-of">/ 5</span>
+                </div>
+                <div className="overall-side">
+                  <b>{verdict(overall)}</b>
+                  {average != null && overallManual && overall !== average ? (
+                    <button
+                      type="button"
+                      className="linkish"
+                      onClick={() => setOverallManual(false)}
+                    >
+                      Manual score · use rated axes average ({average.toFixed(1)})
+                    </button>
+                  ) : average != null ? (
+                    <span>Averaged from the rated axes below. Tap any overall step to override.</span>
+                  ) : (
+                    <span>Overall verdict for this review. Sub-scores below are optional.</span>
+                  )}
+                </div>
+                <div className="steps" role="radiogroup" aria-label="Overall rating">
+                  {SCORE_STEPS.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="radio"
+                      aria-checked={overall === s}
+                      className={`step num ${overall === s ? "on" : ""} ${s <= overall ? "lit" : ""}`}
+                      onClick={() => {
+                        setOverallManual(true);
+                        setOverall(s);
+                      }}
+                    >
+                      {Number.isInteger(s) ? s : "½"}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <div className="rv-checkpoint">
+                <label className="fld-label" htmlFor="rv-label">
+                  Checkpoint label <small className="muted">(optional)</small>
+                </label>
+                <div className="rv-checkpoint-row">
+                  <input
+                    id="rv-label"
+                    type="text"
+                    className="input"
+                    maxLength={80}
+                    placeholder="e.g. Fresh crack, 2 weeks cured, Bottom of jar…"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                  />
+                  <div className="chips">
+                    {CHECKPOINT_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className={`chip chip-xs ${label === preset ? "selected" : ""}`}
+                        onClick={() => setLabel(label === preset ? "" : preset)}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rv-axes-box">
+                <div className="fld-head-row">
+                  <span className="fld-label">Optional scorecard axes</span>
+                  <span className="fld-hint" style={{ margin: 0 }}>
+                    Tap a number to score, tap again to clear. Unrated axes don&apos;t affect averages.
+                  </span>
+                </div>
+                <div className="scorecard">
+                  <AxisScoreRow
+                    label={isEdible ? "Taste & flavour" : "Flavour & terps"}
+                    hint={isEdible ? "taste and texture" : "aroma and taste together"}
+                    value={flavor}
+                    onChange={setFlavor}
+                  />
+                  <AxisScoreRow
+                    label="Potency"
+                    hint="strength for the dose"
+                    value={potency}
+                    onChange={setPotency}
+                  />
+                  <AxisScoreRow
+                    label={isEdible ? "Onset & feel" : isCart ? "Draw & smoothness" : "Smoothness"}
+                    hint={
+                      isEdible
+                        ? "how cleanly it comes on"
+                        : isCart
+                          ? "airflow, throat hit"
+                          : isConcentrate
+                            ? "melt, vapor harshness"
+                            : "burn, harshness"
+                    }
+                    value={smoothness}
+                    onChange={setSmoothness}
+                  />
+                  <AxisScoreRow
+                    label={
+                      isEdible
+                        ? "Consistency"
+                        : isCart
+                          ? "Hardware & oil"
+                          : isConcentrate
+                            ? "Jar appeal"
+                            : "Bag appeal"
+                    }
+                    hint={
+                      isEdible
+                        ? "even dosing, finish"
+                        : isCart
+                          ? "build, oil clarity, fill"
+                          : isConcentrate
+                            ? "colour, texture, melt"
+                            : "look, trim, cure"
+                    }
+                    value={bagAppeal}
+                    onChange={setBagAppeal}
+                  />
+                  <AxisScoreRow
+                    label="Value"
+                    hint="for what you paid"
+                    value={valueScore}
+                    onChange={setValueScore}
+                  />
+                </div>
+              </div>
+
+              <div className="verdict-row">
+                <span className="fld-label">Would you buy this batch again?</span>
+                <div className="segmented" role="radiogroup" aria-label="Would buy again">
+                  {(
+                    [
+                      [true, "Yes"],
+                      [false, "No"],
+                    ] as [boolean, string][]
+                  ).map(([v, l]) => (
+                    <button
+                      key={l}
+                      type="button"
+                      role="radio"
+                      aria-checked={wouldBuyAgain === v}
+                      className={`segmented-btn ${wouldBuyAgain === v ? "active" : ""}`}
+                      onClick={() => setWouldBuyAgain(v)}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="fld-label" htmlFor="rv-notes">
+                Tasting &amp; cure notes
+              </label>
+              <textarea
+                id="rv-notes"
+                className="textarea"
+                rows={3}
+                placeholder={
+                  isEdible
+                    ? "Clean tart cherry taste, kicked in around 45 minutes, steady body high…"
+                    : isCart
+                      ? "Smooth ceramic draw, clean live-rosin citrus taste all the way through…"
+                      : isConcentrate
+                        ? "Clean puddle on the quartz at low temp, loud tropical terps on the exhale…"
+                        : "White ash, loud gassy nose out of the jar, heavy behind the eyes after two rips…"
+                }
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </>
+          )}
+
+          {innerTab === "palate" && (
+            <div className="rv-tab-pane">
+              {(!isEdible || selectedBatch.terpenes.length > 0 || aromas.length > 0) && (
+                <>
+                  <div className="fld-head-row">
+                    <span className="fld-label">{isEdible ? "Aroma" : "Aroma · the nose out of the jar"}</span>
+                    {aromas.length > 0 && (
+                      <button type="button" className="linkish fld-act" onClick={() => setAromas([])}>
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  {firstNose && (
+                    <p className="fld-hint">
+                      Started from your first impression on {shortDate(firstNose.date)}. Update it if the jar evolved.
+                    </p>
+                  )}
+                  <FlavorDrawer selected={aromas} onChange={setAromas} terpenes={selectedBatch.terpenes} />
+                </>
+              )}
+
+              <div className="fld-head-row" style={{ marginTop: 14 }}>
+                <span className="fld-label">{isEdible ? "Taste" : "Taste · inhale and exhale"}</span>
+                <span className="fld-head-actions">
+                  {aromas.length > 0 && (
+                    <button type="button" className="btn btn-sm" onClick={() => setFlavors([...aromas])}>
+                      Same as aroma
+                    </button>
+                  )}
+                  {flavors.length > 0 && (
+                    <button type="button" className="linkish fld-act" onClick={() => setFlavors([])}>
+                      Clear
+                    </button>
+                  )}
+                </span>
+              </div>
+              <FlavorDrawer selected={flavors} onChange={setFlavors} terpenes={selectedBatch.terpenes} />
+            </div>
+          )}
+
+          {innerTab === "effects" && (
+            <div className="rv-tab-pane">
+              <div className="rv-effect-group">
+                <span className="fld-label">Effects felt</span>
+                <TagGroup tags={EFFECT_TAGS} selected={effects} onToggle={(t) => toggle(effects, setEffects, t)} />
+              </div>
+
+              {conditionTags.length > 0 && (
+                <div className="rv-condition-box">
+                  <div className="fld-head-row">
+                    <span className="fld-label">{CONDITION_SECTION_COPY[selectedBatch.category].reviewLabel}</span>
+                    <span className="fld-hint" style={{ margin: 0 }}>
+                      Jar-only cure / trim issues — never blamed on the strain
+                    </span>
+                  </div>
+                  <TagGroup
+                    tags={conditionTags}
+                    selected={negatives}
+                    tone="warn"
+                    onToggle={(t) => toggle(negatives, setNegatives, t)}
+                  />
+                </div>
+              )}
+
+              <div className="rv-effect-group">
+                <span className="fld-label">How it hit · downsides</span>
+                <TagGroup
+                  tags={downsideTags}
+                  selected={negatives}
+                  tone="danger"
+                  onToggle={(t) => toggle(negatives, setNegatives, t)}
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </Dialog>
   );
 }
+

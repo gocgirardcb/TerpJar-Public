@@ -178,7 +178,9 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
             : "Terpenes and THC say about as much as each other so far.";
 
   // Label vs felt: how far each jar's potency score sits from where its label ranks it
-  const felt = reviewed.map((b) => ({ b, thc: b.thc_pct!, score: b.review!.potency_score }));
+  const felt = reviewed
+    .filter((b) => b.review!.potency_score > 0)
+    .map((b) => ({ b, thc: b.thc_pct!, score: b.review!.potency_score }));
   const thcMean = mean(felt.map((f) => f.thc));
   const scoreMean = mean(felt.map((f) => f.score));
   const thcSd = Math.sqrt(mean(felt.map((f) => (f.thc - thcMean) ** 2)));
