@@ -1307,6 +1307,14 @@ test("HTTP smell-words routes handle save, prefix DELETE with slash, and reset",
     const rReset = await reqJson("/api/smell-words/reset", "POST");
     assert.equal(rReset.status, 200);
     assert.deepEqual(db.listSmellWords(), []);
+
+    // A JSON body that is not an object is a client error, never a 500
+    const rNull = await reqJson("/api/calibrate", "POST", null);
+    assert.equal(rNull.status, 400);
+    const rString = await reqJson("/api/strains", "PUT", "nope");
+    assert.equal(rString.status, 400);
+    const rNumber = await reqJson("/api/terpene-layout", "PUT", 7);
+    assert.equal(rNumber.status, 400);
   } finally {
     await srv.stop();
     db.close();
