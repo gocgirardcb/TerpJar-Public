@@ -29,6 +29,7 @@ import {
   type MenuItem,
 } from "../components/JarParts";
 import { noteStamp } from "../components/NotesLog";
+import type { ReviewDialogMode } from "../components/ReviewModal";
 import { usePrefs } from "../prefs";
 
 interface StashViewProps {
@@ -39,7 +40,7 @@ interface StashViewProps {
   onDeleteBatch: (batchId: string) => Promise<void>;
   onPinBatch: (batchId: string) => Promise<void>;
   onQuickHit: (batchId: string) => Promise<void>;
-  onOpenReview: (batch: Batch) => void;
+  onOpenReview: (batch: Batch, opts?: { mode?: ReviewDialogMode; createNew?: boolean }) => void;
   onOpenNotes: (batch: Batch) => void;
   onMarkEmpty: (batchId: string) => Promise<void>;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
@@ -201,6 +202,14 @@ export function StashView({
     items.push({
       label: b.photos.length ? `Add photos (${b.photos.length})…` : "Add photos…",
       onSelect: () => promptAddPhotos(b),
+    });
+    items.push({
+      label: "Live sesh review…",
+      onSelect: () => onOpenReview(b, { mode: "sesh" }),
+    });
+    items.push({
+      label: b.review ? "Add dated batch review…" : "Batch review…",
+      onSelect: () => onOpenReview(b, { mode: "batch", createNew: Boolean(b.review) }),
     });
     items.push({
       label: b.notes_log.length ? `Notes (${b.notes_log.length})…` : "Add note…",
@@ -404,7 +413,7 @@ interface JarCardProps {
   menu: MenuItem[];
   uploading: boolean;
   onQuickHit: (batchId: string) => Promise<void>;
-  onOpenReview: (batch: Batch) => void;
+  onOpenReview: (batch: Batch, opts?: { mode?: ReviewDialogMode; createNew?: boolean }) => void;
   onOpenNotes: (batch: Batch) => void;
   onAddPhotos: (batch: Batch) => void;
   onZoom: (batch: Batch, index?: number) => void;
@@ -479,7 +488,8 @@ function JarCard({
         {!finished && !pooled && b.is_pinned && <span className="stamp on">Pinned</span>}
         {b.review && (
           <span className="rating" title="Your review of this batch">
-            <span className="lbl">Batch</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/5
+            <span className="lbl">Batch</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/10
+            {(b.reviews?.length ?? 1) > 1 ? ` · ${b.reviews!.length} reviews` : ""}
             {b.review.would_buy_again ? " · would buy again" : ""}
           </span>
         )}
@@ -614,8 +624,8 @@ function JarCard({
               +1
             </button>
           )}
-          <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b)}>
-            {b.review ? "Review" : "Rate"}
+          <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b, { mode: "batch" })}>
+            {(b.reviews?.length ?? 0) > 1 ? `Reviews (${b.reviews!.length})` : b.review ? "Review" : "Rate"}
           </button>
           <button
             type="button"
@@ -650,7 +660,7 @@ interface JarTableProps {
   showPhotos: boolean;
   menuFor: (b: Batch) => MenuItem[];
   onQuickHit: (batchId: string) => Promise<void>;
-  onOpenReview: (batch: Batch) => void;
+  onOpenReview: (batch: Batch, opts?: { mode?: ReviewDialogMode; createNew?: boolean }) => void;
   onZoom: (batch: Batch, index?: number) => void;
 }
 
@@ -726,7 +736,13 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                   {finished && <div className="t-sub">{b.status === "archived" ? "archived" : "finished"}</div>}
                 </td>
                 <td className="c-n c-price num">{formatMoney(b.price, currency)}</td>
-                <td className="c-n c-rate num">{b.review ? b.review.overall_rating.toFixed(1) : "—"}</td>
+                <td className="c-n c-rate num">
+                  {b.review
+                    ? (b.reviews?.length ?? 1) > 1
+                      ? `${b.review.overall_rating.toFixed(1)} (${b.reviews!.length})`
+                      : b.review.overall_rating.toFixed(1)
+                    : "—"}
+                </td>
                 <td className="c-act">
                   <span className="jar-actions">
                     {!finished && (
@@ -734,11 +750,21 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                         +1
                       </button>
                     )}
-                    <button type="button" className="btn btn-sm t-rate" onClick={() => onOpenReview(b)}>
-                      {b.review ? "Review" : "Rate"}
+                    <button
+                      type="button"
+                      className="btn btn-sm t-rate"
+                      onClick={() => onOpenReview(b, { mode: "batch" })}
+                    >
+                      {(b.reviews?.length ?? 0) > 1 ? "Reviews" : b.review ? "Review" : "Rate"}
                     </button>
                     <MoreMenu
-                      items={[{ label: b.review ? "Edit review" : "Rate", onSelect: () => onOpenReview(b) }, ...menuFor(b)]}
+                      items={[
+                        {
+                          label: b.review ? "Edit review" : "Rate",
+                          onSelect: () => onOpenReview(b, { mode: "batch" }),
+                        },
+                        ...menuFor(b),
+                      ]}
                       label="…"
                     />
                   </span>

@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { AddCheckInInput, Batch, StrainReviewInput, StrainSummary, StrainType, TerpeneEntry } from "../types/domain";
+import type {
+  AddCheckInInput,
+  AppSettings,
+  Batch,
+  CheckIn,
+  StrainReviewInput,
+  StrainSummary,
+  StrainType,
+  TerpeneEntry,
+  UpdateCheckInInput,
+} from "../types/domain";
 import {
   CATEGORY_LABELS,
   DATE_KIND_LABELS,
+  REBUY_TIER_LABELS,
+  conditionTagsForCategory,
   formatConcentrateKind,
   formatIngestibleKind,
+  formatMethodLabel,
   formatMoney,
   formatStrainTypeLabel,
   isConditionTag,
@@ -13,11 +26,12 @@ import { TerpFingerprint, terpColorVar } from "../components/TerpFingerprint";
 import { PhotoThumb } from "../components/PhotoThumb";
 import { PhotoViewer, type PhotoSlide } from "../components/PhotoViewer";
 import { jarClock, strainClock } from "../clock";
-import { entriesOf, profileOf, type TastingEntry } from "../tasting";
+import { entriesOf, journalOfStrain, profileOf, type JournalEntry } from "../tasting";
 import { CheckInForm, TREND_LABELS } from "../components/CheckInForm";
-import { GroupedTagPills } from "../components/FlavorDrawer";
+import { FlavorDrawer, GroupedTagPills } from "../components/FlavorDrawer";
 import { MoreMenu, shortDate, useAccessionNumbers, useSlashToFocus, type MenuItem } from "../components/JarParts";
-import { NotesLog, noteStamp } from "../components/NotesLog";
+import { noteStamp } from "../components/NotesLog";
+import type { ReviewDialogMode } from "../components/ReviewModal";
 import { MergeStrainModal, RenameStrainModal, StrainReviewModal } from "../components/StrainDialogs";
 import { similarStrains } from "../strainMatch";
 import { usePrefs } from "../prefs";
@@ -29,17 +43,29 @@ export interface StrainActions {
   /** Saves your own review of the strain; null removes it. */
   saveReview: (summary: StrainSummary, review: StrainReviewInput | null) => Promise<void>;
   addNote: (strainId: string, body: string) => Promise<void>;
-  updateNote: (noteId: string, body: string) => Promise<void>;
+  addJarNote: (batchId: string, body: string) => Promise<void>;
+  updateNote: (
+    noteId: string,
+    body: string,
+    target?: { strain_id: string } | { batch_id: string },
+  ) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   addCheckin: (input: AddCheckInInput) => Promise<void>;
+  updateCheckin: (checkinId: string, input: UpdateCheckInInput) => Promise<void>;
   deleteCheckin: (checkinId: string) => Promise<void>;
+  deleteReview: (reviewId: string) => Promise<void>;
+  updateBatchCondition: (batch: Batch, budFlaws: string[]) => Promise<void>;
 }
 
 interface StrainsViewProps {
   strains: StrainSummary[];
   batches: Batch[];
   currency: string;
-  onOpenReview: (batch: Batch) => void;
+  settings?: AppSettings;
+  onOpenReview: (
+    batch: Batch,
+    opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
+  ) => void;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
   actions: StrainActions;
   /** Set when another screen (the fingerprint popup) asks to show a strain. */
@@ -86,6 +112,7 @@ export function StrainsView({
   strains,
   batches,
   currency,
+  settings,
   onOpenReview,
   onAddPhotos,
   actions,
@@ -340,6 +367,7 @@ export function StrainsView({
               onOpenReview={onOpenReview}
               onAddPhotos={onAddPhotos}
               strains={strains}
+              settings={settings}
               actions={actions}
               onRename={() => setRenaming(current)}
               onReview={() => setReviewing(current)}
@@ -393,9 +421,13 @@ interface StrainPageProps {
   profile: TerpeneEntry[];
   currency: string;
   strains: StrainSummary[];
+  settings?: AppSettings;
   actions: StrainActions;
   onBack: () => void;
-  onOpenReview: (batch: Batch) => void;
+  onOpenReview: (
+    batch: Batch,
+    opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
+  ) => void;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
   onRename: () => void;
   /** Opens your own review of the strain. */
@@ -410,6 +442,7 @@ function StrainPage({
   profile,
   currency,
   strains,
+  settings,
   actions,
   onBack,
   onOpenReview,
@@ -446,7 +479,7 @@ function StrainPage({
   const batches = [...s.batches].sort(
     (a, b) => b.purchase_date.localeCompare(a.purchase_date) || b.created_at.localeCompare(a.created_at),
   );
-  const reviews = batches.flatMap((b) => (b.review ? [b.review] : []));
+  const reviews = batches.flatMap((b) => (b.reviews?.length ? b.reviews : b.review ? [b.review] : []));
   const last = lastBought(s);
   const batchNumber = (b: Batch) => b.batch_code.trim() || accession.get(b.id) || "";
   const buyLabel = (b: Batch) => [shortDate(b.purchase_date), b.grower].filter(Boolean).join(" · ");
@@ -460,12 +493,12 @@ function StrainPage({
 
   const entryCount = batches.reduce((n, b) => n + entriesOf(b).length, 0);
   // The newest entry on the most recent buy that has any
-  // First-nose entries carry no score, so they don't count as "rated"
+  // First-impression entries carry no score, so they don't count as "rated"
   const scored = (b: Batch) => entriesOf(b).filter((e) => e.overall != null);
   const latestRated = batches.find((b) => scored(b).length > 0) ?? null;
   const latestOverall = latestRated ? scored(latestRated)[0].overall : null;
 
-  /** One number per batch: its review, or the average of its rated check-ins. */
+  /** One number per batch: its review, or the average of its rated seshes. */
   const batchScore = (b: Batch): number | null => {
     if (b.review) return b.review.overall_rating;
     const rated = b.checkins.filter((c) => c.overall_rating > 0);
@@ -474,20 +507,24 @@ function StrainPage({
   const ratedBatches = batches.filter((b) => batchScore(b) != null);
   /** A batch's downsides, with what was wrong with the batch/hardware itself listed first. */
   const flawsOf = (b: Batch) => {
-    const all = [...new Set([...(b.bud_flaws ?? []), ...(b.review?.negatives ?? [])])];
+    const bRevs = b.reviews?.length ? b.reviews : b.review ? [b.review] : [];
+    const all = [...new Set([...(b.bud_flaws ?? []), ...bRevs.flatMap((r) => r.negatives)])];
     return [...all.filter((n) => isConditionTag(n)), ...all.filter((n) => !isConditionTag(n))];
   };
 
   const scoreBatch = scoped ?? batches.find((b) => b.review) ?? null;
   const scoreEntry = scoped ? scored(scoped)[0] ?? null : latestRated ? scored(latestRated)[0] : null;
   const rv = scoreBatch?.review ?? null;
+  const pos = (v: number | null | undefined) => (v != null && v > 0 ? v : null);
+  const avgPos = (vals: number[]) => avg(vals.filter((v) => v > 0));
   const scores: [string, number | null, number | null][] = [
     ["Overall", scoreEntry?.overall ?? null, s.batch_avg_rating],
-    ["Flavour", rv?.flavor_score ?? null, avg(reviews.map((r) => r.flavor_score))],
-    ["Potency", rv?.potency_score ?? null, avg(reviews.map((r) => r.potency_score))],
-    ["Smoothness", rv?.smoothness_score ?? null, avg(reviews.map((r) => r.smoothness_score))],
-    ["Bag appeal", rv?.bag_appeal_score ?? null, avg(reviews.map((r) => r.bag_appeal_score))],
-    ["Value", rv?.value_score ?? null, avg(reviews.map((r) => r.value_score))],
+    ["Flavour", pos(rv?.flavor_score), avgPos(reviews.map((r) => r.flavor_score))],
+    ["Potency", pos(rv?.potency_score), avgPos(reviews.map((r) => r.potency_score))],
+    ["Smoothness", pos(rv?.smoothness_score), avgPos(reviews.map((r) => r.smoothness_score))],
+    ["Burn", pos(rv?.burn_score), avgPos(reviews.map((r) => r.burn_score ?? 0))],
+    ["Bag appeal", pos(rv?.bag_appeal_score), avgPos(reviews.map((r) => r.bag_appeal_score))],
+    ["Value", pos(rv?.value_score), avgPos(reviews.map((r) => r.value_score))],
   ];
 
   // Terpenes: scoped buy or strain average next to the measured range across buys
@@ -517,36 +554,6 @@ function StrainPage({
   const terpScale = Math.max(0.1, ...terpRows.map((r) => r.hi)) * 1.08;
   const hasAnyRange = terpRows.some((r) => r.hasRange);
   const spread = labelled.length > 1;
-
-  // Quick check-in: for the scoped buy, or the newest one
-  const [quickFor, setQuickFor] = useState<string | null>(null);
-  const quickBatch = quickFor ? batches.find((b) => b.id === quickFor) ?? null : null;
-  const quickWrapRef = useRef<HTMLDivElement>(null);
-  const quickPopRef = useRef<HTMLDivElement>(null);
-  const quickOpen = quickBatch != null;
-  // It opens below the button: bring the whole form into view and close on outside click / Escape
-  useEffect(() => {
-    if (!quickOpen) return;
-    quickPopRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    function onDown(e: MouseEvent) {
-      if (quickWrapRef.current && !quickWrapRef.current.contains(e.target as Node)) {
-        setQuickFor(null);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setQuickFor(null);
-      }
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [quickOpen]);
 
   const [viewer, setViewer] = useState<{ slides: PhotoSlide[]; index: number } | null>(null);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
@@ -677,8 +684,18 @@ function StrainPage({
             <span className={`badge badge-${s.strain.strain_type}`}>
               {formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct)}
             </span>
-            {s.rebuy && <span className="badge badge-accent">Would buy again</span>}
-            {s.strain.review && !s.strain.review.would_buy_again && <span className="badge">Wouldn't rebuy</span>}
+            {s.strain.review?.rebuy_tier && s.strain.review.rebuy_tier in REBUY_TIER_LABELS ? (
+              <span
+                className={`badge ${s.strain.review.rebuy_tier === "staple" || s.strain.review.rebuy_tier === "rebuy" ? "badge-accent" : ""}`}
+              >
+                {REBUY_TIER_LABELS[s.strain.review.rebuy_tier as keyof typeof REBUY_TIER_LABELS].label}
+              </span>
+            ) : (
+              <>
+                {s.rebuy && <span className="badge badge-accent">Would buy again</span>}
+                {s.strain.review && !s.strain.review.would_buy_again && <span className="badge">Wouldn't rebuy</span>}
+              </>
+            )}
           </div>
         </div>
         <div className="lib-head-end">
@@ -712,6 +729,27 @@ function StrainPage({
           <>
             <div className="lib-verdict-text">
               <span className="lbl">Your strain review</span>
+              {(s.strain.review.time_of_day?.length ?? 0) > 0 && (
+                <div className="chips">
+                  {s.strain.review.time_of_day!.map((tod) => (
+                    <span key={tod} className="chip selected">
+                      {tod}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {(s.strain.review.aromas?.length ?? 0) > 0 && (
+                <div className="lib-verdict-palate">
+                  <span className="tn-label">Signature aroma</span>
+                  <GroupedTagPills tags={s.strain.review.aromas!} />
+                </div>
+              )}
+              {(s.strain.review.flavors?.length ?? 0) > 0 && (
+                <div className="lib-verdict-palate">
+                  <span className="tn-label">Signature taste</span>
+                  <GroupedTagPills tags={s.strain.review.flavors!} />
+                </div>
+              )}
               {s.strain.review.effects.length > 0 && (
                 <div className="chips">
                   {s.strain.review.effects.map((e) => (
@@ -733,9 +771,12 @@ function StrainPage({
               {s.strain.review.notes && <p>{s.strain.review.notes}</p>}
               {!s.strain.review.notes &&
                 s.strain.review.effects.length === 0 &&
-                s.strain.review.negatives.length === 0 && (
-                <p className="lib-fine">A score only. Add effects or a few words whenever you like.</p>
-              )}
+                s.strain.review.negatives.length === 0 &&
+                (s.strain.review.aromas?.length ?? 0) === 0 &&
+                (s.strain.review.flavors?.length ?? 0) === 0 &&
+                (s.strain.review.time_of_day?.length ?? 0) === 0 && (
+                  <p className="lib-fine">A score only. Add time of day, palate, effects or notes whenever you like.</p>
+                )}
             </div>
             <button type="button" className="btn btn-sm" onClick={onReview}>
               Edit strain review
@@ -822,72 +863,27 @@ function StrainPage({
         </div>
       </dl>
 
-      {batches.length > 0 && (
+      {batches.length > 1 && (
         <div className="lib-scope">
-          {batches.length > 1 && (
-            <>
-              <span className="lbl">Showing</span>
-              <div className="segmented" role="group" aria-label="Which buy">
-                <button
-                  type="button"
-                  className={`segmented-btn ${effectiveScope === "all" ? "active" : ""}`}
-                  onClick={() => setScope("all")}
-                >
-                  All buys
-                </button>
-                {batches.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={`segmented-btn ${effectiveScope === b.id ? "active" : ""}`}
-                    onClick={() => setScope(b.id)}
-                  >
-                    {buyLabel(b)}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <div className="lib-quick" ref={quickWrapRef}>
+          <span className="lbl">Showing</span>
+          <div className="segmented" role="group" aria-label="Which buy">
             <button
               type="button"
-              className="btn btn-primary"
-              aria-expanded={quickBatch != null}
-              onClick={() => setQuickFor(quickBatch ? null : (scoped ?? batches[0]).id)}
+              className={`segmented-btn ${effectiveScope === "all" ? "active" : ""}`}
+              onClick={() => setScope("all")}
             >
-              + Quick check-in
+              All buys
             </button>
-            {quickBatch && (
-              <div
-                className="lib-quick-pop"
-                role="dialog"
-                aria-label="Quick check-in"
-                ref={quickPopRef}
+            {batches.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                className={`segmented-btn ${effectiveScope === b.id ? "active" : ""}`}
+                onClick={() => setScope(b.id)}
               >
-                {batches.length > 1 && (
-                  <label className="lib-quick-which">
-                    <span className="lbl">Which buy</span>
-                    <select className="select" value={quickBatch.id} onChange={(e) => setQuickFor(e.target.value)}>
-                      {batches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {buyLabel(b)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <CheckInForm
-                  key={quickBatch.id}
-                  batch={quickBatch}
-                  onSave={actions.addCheckin}
-                  onCancel={() => setQuickFor(null)}
-                  onFullReview={() => {
-                    setQuickFor(null);
-                    onOpenReview(quickBatch);
-                  }}
-                />
-              </div>
-            )}
+                {buyLabel(b)}
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -1110,58 +1106,15 @@ function StrainPage({
         </section>
       )}
 
-      <section>
-        <h3 className="lib-h">
-          Tasting &amp; aroma
-          <small>{scoped ? buyLabel(scoped) : entryCount ? "every dated entry, newest first" : ""}</small>
-        </h3>
-        {shown.every((b) => entriesOf(b).length === 0) ? (
-          <p className="lib-fine">
-            {scoped ? "Nothing noted on this buy yet." : "No tasting notes yet."} Add a quick check-in above, or rate a
-            buy in History.
-          </p>
-        ) : (
-          shown
-            .filter((b) => entriesOf(b).length > 0)
-            .map((b) => (
-              <div key={b.id} className="tn-buy">
-                {!scoped && batches.length > 1 && (
-                  <div className="tn-buyhead">
-                    <span>{buyLabel(b)} buy</span>
-                    <span className="muted">
-                      {entriesOf(b).length} {entriesOf(b).length === 1 ? "entry" : "entries"}
-                    </span>
-                  </div>
-                )}
-                {entriesOf(b).map((e) => (
-                  <TastingEntryRow
-                    key={e.id}
-                    entry={e}
-                    onEdit={e.kind === "review" ? () => onOpenReview(b) : undefined}
-                    onDelete={
-                      e.kind !== "review"
-                        ? () => {
-                            if (window.confirm(e.kind === "nose" ? "Delete this first-nose entry?" : "Delete this check-in?")) actions.deleteCheckin(e.id).catch(() => {});
-                          }
-                        : undefined
-                    }
-                  />
-                ))}
-              </div>
-            ))
-        )}
-      </section>
-
-      <section className="lib-own">
-        <h3 className="lib-h">Your notes</h3>
-        <NotesLog
-          notes={s.notes_log}
-          onAdd={(body) => actions.addNote(s.strain.id, body)}
-          onUpdate={actions.updateNote}
-          onDelete={actions.deleteNote}
-          placeholder="What to remember about this strain: where it was best, what to pair it with, what to skip."
-        />
-      </section>
+      <JournalLogSection
+        strain={s}
+        batches={batches}
+        scoped={scoped}
+        buyLabel={buyLabel}
+        settings={settings}
+        actions={actions}
+        onOpenReview={onOpenReview}
+      />
 
       <section>
         <h3 className="lib-h">History</h3>
@@ -1184,7 +1137,7 @@ function StrainPage({
                   key={b.id}
                   batch={b}
                   currency={currency}
-                  onOpenReview={onOpenReview}
+                  onOpenReview={(target) => onOpenReview(target, { mode: "batch" })}
                   onZoomPhotos={openBatchPhotos}
                 />
               ))}
@@ -1201,6 +1154,359 @@ function StrainPage({
         />
       )}
     </article>
+  );
+}
+
+type JournalFilter = "all" | "review" | "sesh" | "nose" | "notes";
+
+function JournalLogSection({
+  strain,
+  batches,
+  scoped,
+  buyLabel,
+  settings,
+  actions,
+  onOpenReview,
+}: {
+  strain: StrainSummary;
+  batches: Batch[];
+  scoped: Batch | null;
+  buyLabel: (b: Batch) => string;
+  settings?: AppSettings;
+  actions: StrainActions;
+  onOpenReview: (
+    batch: Batch,
+    opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
+  ) => void;
+}) {
+  const [filter, setFilter] = useState<JournalFilter>("all");
+  const [composer, setComposer] = useState<"none" | "sesh" | "nose" | "note">("none");
+
+  const defaultBatch = scoped ?? batches[0] ?? null;
+  const [noseBatchId, setNoseBatchId] = useState<string>(defaultBatch?.id ?? "");
+  const [noseAromas, setNoseAromas] = useState<string[]>([]);
+  const [noseFlaws, setNoseFlaws] = useState<string[]>([]);
+  const [noseNote, setNoseNote] = useState("");
+  const [noseBusy, setNoseBusy] = useState(false);
+
+  const [noteBody, setNoteBody] = useState("");
+  const [noteTarget, setNoteTarget] = useState<string>(() => (scoped ? scoped.id : "strain"));
+  const [noteBusy, setNoteBusy] = useState(false);
+
+  useEffect(() => {
+    setNoteTarget(scoped ? scoped.id : "strain");
+    if (scoped) setNoseBatchId(scoped.id);
+  }, [scoped]);
+
+  const entries = useMemo(
+    () => journalOfStrain(strain, scoped?.id ?? null),
+    [strain, scoped],
+  );
+
+  const counts = useMemo(() => {
+    let review = 0;
+    let sesh = 0;
+    let nose = 0;
+    let notes = 0;
+    for (const e of entries) {
+      if (e.kind === "review") review += 1;
+      else if (e.kind === "sesh") sesh += 1;
+      else if (e.kind === "nose") nose += 1;
+      else notes += 1;
+    }
+    return { all: entries.length, review, sesh, nose, notes };
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    if (filter === "all") return entries;
+    if (filter === "notes") return entries.filter((e) => e.kind === "strain_note" || e.kind === "jar_note");
+    return entries.filter((e) => e.kind === filter);
+  }, [entries, filter]);
+
+  const targetNoseBatch = batches.find((b) => b.id === noseBatchId) ?? defaultBatch;
+  const canAddFirstImpression =
+    targetNoseBatch != null && !entries.some((e) => e.kind === "nose" && e.batch?.id === targetNoseBatch.id);
+
+  function openFirstImpressionComposer() {
+    if (!targetNoseBatch) return;
+    setNoseAromas([]);
+    setNoseFlaws([...targetNoseBatch.bud_flaws]);
+    setNoseNote("");
+    setComposer((c) => (c === "nose" ? "none" : "nose"));
+  }
+
+  async function submitNewFirstImpression() {
+    if (!targetNoseBatch || noseBusy) return;
+    setNoseBusy(true);
+    try {
+      const flawsChanged =
+        JSON.stringify([...noseFlaws].sort()) !== JSON.stringify([...targetNoseBatch.bud_flaws].sort());
+      if (flawsChanged) {
+        await actions.updateBatchCondition(targetNoseBatch, noseFlaws);
+      }
+      await actions.addCheckin({
+        batch_id: targetNoseBatch.id,
+        entry_kind: "nose",
+        overall_rating: 0,
+        trend: "",
+        aromas: noseAromas,
+        tastes: [],
+        note: noseNote.trim(),
+      });
+      setComposer("none");
+    } finally {
+      setNoseBusy(false);
+    }
+  }
+
+  async function submitNewNote() {
+    const clean = noteBody.trim();
+    if (!clean || noteBusy) return;
+    setNoteBusy(true);
+    try {
+      if (noteTarget === "strain") {
+        await actions.addNote(strain.strain.id, clean);
+      } else {
+        await actions.addJarNote(noteTarget, clean);
+      }
+      setNoteBody("");
+      setComposer("none");
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
+  const targetReviewBatch = scoped ?? batches[0] ?? null;
+
+  return (
+    <section className="jlog-sec">
+      <div className="jlog-head">
+        <div className="lib-h" style={{ margin: 0 }}>
+          Journal &amp; tasting log{" "}
+          <small>{scoped ? buyLabel(scoped) : counts.all ? "every review, sesh, first impression & note" : ""}</small>
+        </div>
+        <div className="jlog-actions">
+          {defaultBatch && (
+            <button
+              type="button"
+              className={`btn btn-sm ${composer === "sesh" ? "btn-primary" : ""}`}
+              onClick={() => setComposer((c) => (c === "sesh" ? "none" : "sesh"))}
+            >
+              + Live sesh
+            </button>
+          )}
+          {targetReviewBatch && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() =>
+                onOpenReview(targetReviewBatch, {
+                  mode: "batch",
+                  createNew: Boolean(targetReviewBatch.review),
+                })
+              }
+            >
+              + Batch review
+            </button>
+          )}
+          {canAddFirstImpression && (
+            <button
+              type="button"
+              className={`btn btn-sm ${composer === "nose" ? "btn-primary" : ""}`}
+              onClick={openFirstImpressionComposer}
+            >
+              + First impression
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-sm ${composer === "note" ? "btn-primary" : ""}`}
+            onClick={() => setComposer((c) => (c === "note" ? "none" : "note"))}
+          >
+            + Note
+          </button>
+        </div>
+      </div>
+
+      {composer === "sesh" && defaultBatch && (
+        <div className="jlog-composer">
+          <CheckInForm
+            key={`inline-sesh-${defaultBatch.id}`}
+            batch={defaultBatch}
+            batches={batches}
+            settings={settings}
+            onSave={actions.addCheckin}
+            onCancel={() => setComposer("none")}
+            onFullReview={() => {
+              setComposer("none");
+              onOpenReview(defaultBatch, { mode: "batch", createNew: Boolean(defaultBatch.review) });
+            }}
+          />
+        </div>
+      )}
+
+      {composer === "nose" && targetNoseBatch && (
+        <div className="jlog-composer">
+          <div className="jlog-comp-head">
+            <b>Log first impression</b>
+            {batches.length > 1 && (
+              <select
+                className="select"
+                value={targetNoseBatch.id}
+                onChange={(e) => setNoseBatchId(e.target.value)}
+              >
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {buyLabel(b)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <span className="fld-label">Aroma · on crack of jar</span>
+          <FlavorDrawer selected={noseAromas} onChange={setNoseAromas} terpenes={targetNoseBatch.terpenes} />
+          {conditionTagsForCategory(targetNoseBatch.category, settings).length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <span className="fld-label">Condition on arrival</span>
+              <div className="chips">
+                {conditionTagsForCategory(targetNoseBatch.category, settings).map((tag) => {
+                  const on = noseFlaws.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={on}
+                      className={`chip ${on ? "selected-danger" : ""}`}
+                      onClick={() =>
+                        setNoseFlaws(on ? noseFlaws.filter((x) => x !== tag) : [...noseFlaws, tag])
+                      }
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <input
+            type="text"
+            className="input"
+            maxLength={300}
+            style={{ marginTop: 10 }}
+            placeholder="First-impression note on opening the jar…"
+            value={noseNote}
+            onChange={(e) => setNoseNote(e.target.value)}
+          />
+          <div className="ci-foot">
+            <button type="button" className="btn btn-sm" onClick={() => setComposer("none")}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={noseBusy || (noseAromas.length === 0 && noseFlaws.length === 0 && !noseNote.trim())}
+              onClick={() => void submitNewFirstImpression()}
+            >
+              {noseBusy ? "Saving…" : "Save first impression"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {composer === "note" && (
+        <div className="jlog-composer">
+          <div className="jlog-comp-head">
+            <b>Add dated note</b>
+            {batches.length > 0 && (
+              <select
+                className="select"
+                aria-label="Note scope"
+                value={noteTarget}
+                onChange={(e) => setNoteTarget(e.target.value)}
+              >
+                <option value="strain">Whole strain ({strain.strain.name})</option>
+                {batches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Jar: {buyLabel(b)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <textarea
+            className="textarea"
+            rows={2}
+            maxLength={4000}
+            placeholder="Where this works best, cure change, pairing, or reminder…"
+            value={noteBody}
+            onChange={(e) => setNoteBody(e.target.value)}
+          />
+          <div className="ci-foot">
+            <button type="button" className="btn btn-sm" onClick={() => setComposer("none")}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={noteBusy || !noteBody.trim()}
+              onClick={() => void submitNewNote()}
+            >
+              {noteBusy ? "Saving…" : "Save note"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <div className="jlog-filters" role="tablist" aria-label="Filter journal entries">
+          {(
+            [
+              ["all", "All", counts.all],
+              ["review", "Batch reviews", counts.review],
+              ["sesh", "Live sesh", counts.sesh],
+              ["nose", "First impressions", counts.nose],
+              ["notes", "Notes", counts.notes],
+            ] as [JournalFilter, string, number][]
+          ).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={filter === key}
+              className={`jlog-filter-pill ${filter === key ? "active" : ""}`}
+              onClick={() => setFilter(key)}
+            >
+              {label}
+              <span className="num">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {filteredEntries.length === 0 ? (
+        <p className="lib-fine">
+          {entries.length === 0
+            ? "No tasting entries or notes yet. Log a Live sesh, Batch review, First impression, or Note above."
+            : "No entries match this filter."}
+        </p>
+      ) : (
+        <div className="jlog-list">
+          {filteredEntries.map((entry) => (
+            <JournalEntryRow
+              key={`${entry.kind}-${entry.id}`}
+              entry={entry}
+              strain={strain}
+              batches={batches}
+              showBuy={!scoped && batches.length > 1}
+              buyLabel={buyLabel}
+              settings={settings}
+              actions={actions}
+              onOpenReview={onOpenReview}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1230,43 +1536,360 @@ function GroupedTagLine({ label, tags }: { label: string; tags: string[] }) {
   );
 }
 
-/** One dated entry with its own aroma, taste, effects and downsides. */
-function TastingEntryRow({
-  entry: e,
-  onEdit,
-  onDelete,
+function JournalEntryRow({
+  entry,
+  strain,
+  batches,
+  showBuy,
+  buyLabel,
+  settings,
+  actions,
+  onOpenReview,
 }: {
-  entry: TastingEntry;
-  onEdit?: () => void;
-  onDelete?: () => void;
+  entry: JournalEntry;
+  strain: StrainSummary;
+  batches: Batch[];
+  showBuy: boolean;
+  buyLabel: (b: Batch) => string;
+  settings?: AppSettings;
+  actions: StrainActions;
+  onOpenReview: (
+    batch: Batch,
+    opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
+  ) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  // Note inline edit state
+  const [noteDraft, setNoteDraft] = useState(entry.note?.body ?? "");
+  const [noteScope, setNoteScope] = useState<string>(entry.note?.batch_id ?? "strain");
+
+  // First-impression inline edit state
+  const [noseAromas, setNoseAromas] = useState<string[]>(entry.tasting?.aromas ?? []);
+  const [noseFlaws, setNoseFlaws] = useState<string[]>(entry.batch?.bud_flaws ?? entry.tasting?.budFlaws ?? []);
+  const [noseNote, setNoseNote] = useState(entry.tasting?.note ?? "");
+
+  useEffect(() => {
+    setNoteDraft(entry.note?.body ?? "");
+    setNoteScope(entry.note?.batch_id ?? "strain");
+    setNoseAromas(entry.tasting?.aromas ?? []);
+    setNoseFlaws(entry.batch?.bud_flaws ?? entry.tasting?.budFlaws ?? []);
+    setNoseNote(entry.tasting?.note ?? "");
+  }, [entry]);
+
+  async function handleDelete() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (entry.kind === "review") {
+        await actions.deleteReview(entry.id);
+      } else if (entry.kind === "sesh") {
+        await actions.deleteCheckin(entry.id);
+      } else if (entry.kind === "nose") {
+        if (!entry.tasting?.synthetic) {
+          await actions.deleteCheckin(entry.id);
+        }
+        if (entry.batch && entry.batch.bud_flaws.length > 0) {
+          await actions.updateBatchCondition(entry.batch, []);
+        }
+      } else {
+        await actions.deleteNote(entry.id);
+      }
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  }
+
+  async function saveNoteEdit() {
+    const clean = noteDraft.trim();
+    if (!clean || busy) return;
+    setBusy(true);
+    try {
+      const target =
+        noteScope === "strain" ? { strain_id: strain.strain.id } : { batch_id: noteScope };
+      await actions.updateNote(entry.id, clean, target);
+      setEditing(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFirstImpressionEdit() {
+    if (!entry.batch || busy) return;
+    setBusy(true);
+    try {
+      const prevFlaws = entry.batch.bud_flaws;
+      const flawsChanged =
+        JSON.stringify([...noseFlaws].sort()) !== JSON.stringify([...prevFlaws].sort());
+      if (flawsChanged) {
+        await actions.updateBatchCondition(entry.batch, noseFlaws);
+      }
+      if (entry.tasting?.synthetic) {
+        if (noseAromas.length > 0 || noseNote.trim().length > 0) {
+          await actions.addCheckin({
+            batch_id: entry.batch.id,
+            entry_kind: "nose",
+            overall_rating: 0,
+            trend: "",
+            aromas: noseAromas,
+            tastes: [],
+            note: noseNote.trim(),
+          });
+        }
+      } else {
+        await actions.updateCheckin(entry.id, {
+          entry_kind: "nose",
+          overall_rating: 0,
+          aromas: noseAromas,
+          note: noseNote.trim(),
+        });
+      }
+      setEditing(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rawCheckin =
+    entry.kind === "sesh"
+      ? entry.batch?.checkins.find((c) => c.id === entry.id) ?? null
+      : null;
+
+  const kindLabel =
+    entry.kind === "review"
+      ? "Batch review"
+      : entry.kind === "sesh"
+        ? "Live sesh"
+        : entry.kind === "nose"
+          ? "First impression"
+          : entry.kind === "jar_note"
+            ? "Jar note"
+            : "Strain note";
+
+  if (editing && entry.kind === "sesh" && rawCheckin && entry.batch) {
+    return (
+      <div className="tn-entry tn-entry-edit">
+        <CheckInForm
+          batch={entry.batch}
+          batches={batches}
+          settings={settings}
+          existingCheckin={rawCheckin}
+          onSave={actions.addCheckin}
+          onUpdate={actions.updateCheckin}
+          onCancel={() => setEditing(false)}
+        />
+      </div>
+    );
+  }
+
+  if (editing && entry.kind === "nose" && entry.batch) {
+    const condTags = conditionTagsForCategory(entry.batch.category, settings);
+    return (
+      <div className="tn-entry tn-entry-edit">
+        <div className="tn-head">
+          <b>{shortDate(entry.date)}</b>
+          <span className="tn-kind">Edit first impression</span>
+        </div>
+        <span className="fld-label">Aroma · on crack of jar</span>
+        <FlavorDrawer selected={noseAromas} onChange={setNoseAromas} terpenes={entry.batch.terpenes} />
+        {condTags.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <span className="fld-label">Condition on arrival</span>
+            <div className="chips">
+              {condTags.map((tag) => {
+                const on = noseFlaws.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={on}
+                    className={`chip ${on ? "selected-danger" : ""}`}
+                    onClick={() =>
+                      setNoseFlaws(on ? noseFlaws.filter((x) => x !== tag) : [...noseFlaws, tag])
+                    }
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <input
+          type="text"
+          className="input"
+          maxLength={300}
+          style={{ marginTop: 10 }}
+          placeholder="First-impression note…"
+          value={noseNote}
+          onChange={(e) => setNoseNote(e.target.value)}
+        />
+        <div className="ci-foot">
+          <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy}
+            onClick={() => void saveFirstImpressionEdit()}
+          >
+            {busy ? "Saving…" : "Save first impression"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (editing && (entry.kind === "strain_note" || entry.kind === "jar_note")) {
+    return (
+      <div className="tn-entry tn-entry-edit">
+        <div className="tn-head">
+          <b>{noteStamp(entry.date)}</b>
+          <span className="tn-kind">Edit note</span>
+          {batches.length > 0 && (
+            <select
+              className="select"
+              aria-label="Note scope"
+              value={noteScope}
+              onChange={(e) => setNoteScope(e.target.value)}
+            >
+              <option value="strain">Whole strain ({strain.strain.name})</option>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Jar: {buyLabel(b)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <textarea
+          className="textarea"
+          rows={2}
+          maxLength={4000}
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+        />
+        <div className="ci-foot">
+          <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy || !noteDraft.trim()}
+            onClick={() => void saveNoteEdit()}
+          >
+            {busy ? "Saving…" : "Save note"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const t = entry.tasting;
+  const subScores = t?.scores
+    ? ([
+        ["Flavour", t.scores.flavor],
+        ["Potency", t.scores.potency],
+        ["Smoothness", t.scores.smoothness],
+        ["Burn", t.scores.burn],
+        ["Bag appeal", t.scores.bag_appeal],
+        ["Value", t.scores.value],
+      ] as [string, number][]).filter(([, v]) => v > 0)
+    : [];
+
   return (
     <div className="tn-entry">
       <div className="tn-head">
-        <b>{shortDate(e.date)}</b>
-        <span className="tn-kind">
-          {e.kind === "checkin" ? "Quick check-in" : e.kind === "nose" ? "First nose" : "Full review"}
+        <b>{entry.kind === "strain_note" || entry.kind === "jar_note" ? noteStamp(entry.date) : shortDate(entry.date)}</b>
+        <span className={`tn-kind tn-kind-${entry.kind}`}>{kindLabel}</span>
+        {t?.label && <span className="badge">{t.label}</span>}
+        {t?.mixSummary ? (
+          <span className="badge badge-accent">{t.mixSummary}</span>
+        ) : (
+          entry.batch &&
+          (showBuy || entry.kind === "jar_note") && (
+            <span className="muted">{buyLabel(entry.batch)}</span>
+          )
+        )}
+        {t?.method && <span className="badge">{formatMethodLabel(t.method)}</span>}
+        {t?.setupNote && <span className="muted">{t.setupNote}</span>}
+        {t?.trend && <span className="muted">{TREND_LABELS[t.trend]}</span>}
+        {t?.overall != null && <span className="tn-score num">{t.overall.toFixed(1)}</span>}
+        {t?.wouldBuyAgain != null && (
+          <span className={`badge ${t.wouldBuyAgain ? "badge-accent" : ""}`}>
+            {t.wouldBuyAgain ? "Rebuy" : "Pass"}
+          </span>
+        )}
+        <span className="tn-head-actions">
+          {confirmDelete ? (
+            <span className="tn-confirm">
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                Keep
+              </button>
+              <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => void handleDelete()}>
+                {busy ? "…" : "Delete"}
+              </button>
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (entry.kind === "review" && entry.batch) {
+                    onOpenReview(entry.batch, { mode: "batch", reviewId: entry.id });
+                  } else {
+                    setEditing(true);
+                  }
+                }}
+              >
+                Edit
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setConfirmDelete(true)}>
+                Delete
+              </button>
+            </>
+          )}
         </span>
-        {e.trend && <span className="muted">{TREND_LABELS[e.trend]}</span>}
-        {e.overall != null && <span className="tn-score num">{e.overall.toFixed(1)}</span>}
-        {onEdit && (
-          <button type="button" className="btn btn-sm" onClick={onEdit}>
-            Edit
-          </button>
-        )}
-        {onDelete && (
-          <button type="button" className="btn btn-sm" onClick={onDelete}>
-            Delete
-          </button>
-        )}
       </div>
-      {e.note && <q>{e.note}</q>}
-      <div className="tn-grid">
-        <GroupedTagLine label="Aroma" tags={e.aromas} />
-        <GroupedTagLine label="Taste" tags={e.tastes} />
-        <TagLine label="Effects" tags={e.effects} />
-        <TagLine label="Downsides" tags={e.negatives} />
-      </div>
+
+      {subScores.length > 0 && (
+        <div className="tn-scores num">
+          {subScores.map(([lbl, val]) => (
+            <span key={lbl}>
+              {lbl} <b>{val.toFixed(1)}</b>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {entry.note?.body && <q>{entry.note.body}</q>}
+      {t?.note && <q>{t.note}</q>}
+
+      {t?.moments && t.moments.length > 0 && (
+        <div className="tn-moments">
+          {t.moments.map((m, i) => (
+            <span key={`${m.time}-${i}`} className="tn-moment-chip">
+              {m.time && <b className="num">{m.time}</b>} {m.text}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {t && (
+        <div className="tn-grid">
+          <GroupedTagLine label="Aroma" tags={t.aromas} />
+          <GroupedTagLine label="Taste" tags={t.tastes} />
+          <TagLine label="Effects" tags={t.effects} />
+          <TagLine label="Condition" tags={t.budFlaws ?? []} />
+          <TagLine label="Downsides" tags={t.negatives} />
+        </div>
+      )}
     </div>
   );
 }
@@ -1283,85 +1906,68 @@ function HistoryRows({
   onZoomPhotos: (batch: Batch, index?: number) => void;
 }) {
   const r = b.review;
-  const hasNote = b.notes_log.length > 0;
+  const revCount = b.reviews?.length ?? (r ? 1 : 0);
   return (
-    <>
-      <tr className={hasNote ? "has-note" : ""}>
-        <td className="h-date">
-          {shortDate(b.purchase_date)}
-          {b.harvest_date && (
-            <div className="t-sub">
-              {DATE_KIND_LABELS[b.date_kind]} {shortDate(b.harvest_date)}
-            </div>
-          )}
-        </td>
-        <td>
-          <div className="t-strain-cell">
-            {b.photos[0] && (
-              <button
-                type="button"
-                className="jar-photo t-photo"
-                onClick={() => onZoomPhotos(b, 0)}
-                aria-label={`View ${b.photos.length} ${b.photos.length === 1 ? "photo" : "photos"} from this buy`}
-              >
-                <PhotoThumb
-                  filename={b.photos[0]}
-                  alt={b.strain_name}
-                  style={{ width: "100%", height: "100%", display: "block" }}
-                />
-                {b.photos.length > 1 && <span className="num">+{b.photos.length - 1}</span>}
-              </button>
-            )}
-            <div className="t-strain-text">
-              <div className="t-name">{b.grower || "Unknown grower"}</div>
-              {b.dispensary && <div className="t-sub">{b.dispensary}</div>}
-            </div>
+    <tr>
+      <td className="h-date">
+        {shortDate(b.purchase_date)}
+        {b.harvest_date && (
+          <div className="t-sub">
+            {DATE_KIND_LABELS[b.date_kind]} {shortDate(b.harvest_date)}
           </div>
-        </td>
-        <td className="h-form">
-          {b.category === "concentrate" && b.concentrate_kind
-            ? formatConcentrateKind(b.concentrate_kind)
-            : b.category === "cart" && b.concentrate_kind
-              ? `${formatConcentrateKind(b.concentrate_kind)} Cart`
-              : b.category === "edible" && b.ingestible_kind
-                ? formatIngestibleKind(b.ingestible_kind)
-                : CATEGORY_LABELS[b.category]}
-          {b.product_name && b.product_name.toLowerCase() !== b.strain_name.toLowerCase() && (
-            <div className="t-sub">{b.product_name}</div>
+        )}
+      </td>
+      <td>
+        <div className="t-strain-cell">
+          {b.photos[0] && (
+            <button
+              type="button"
+              className="jar-photo t-photo"
+              onClick={() => onZoomPhotos(b, 0)}
+              aria-label={`View ${b.photos.length} ${b.photos.length === 1 ? "photo" : "photos"} from this buy`}
+            >
+              <PhotoThumb
+                filename={b.photos[0]}
+                alt={b.strain_name}
+                style={{ width: "100%", height: "100%", display: "block" }}
+              />
+              {b.photos.length > 1 && <span className="num">+{b.photos.length - 1}</span>}
+            </button>
           )}
-        </td>
-        <td className="h-n h-thc num">
-          {b.thc_pct != null
-            ? `${b.thc_pct.toFixed(1)}%`
-            : b.category === "edible" && b.unit === "mg" && b.initial_amount > 0
-              ? `${Math.round(b.initial_amount)} mg`
-              : "—"}
-        </td>
-        <td className="h-n h-paid num">{formatMoney(b.price, currency)}</td>
-        <td className="h-n num">{r ? r.overall_rating.toFixed(1) : "—"}</td>
-        <td className="h-act">
-          <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b)}>
-            {r ? "Edit" : "Rate"}
-          </button>
-        </td>
-      </tr>
-      {b.notes_log.length > 0 && (
-        <tr className="hist-note hist-jarnotes">
-          <td colSpan={7}>
-            <span className="hist-tags">Jar notes</span>
-            <ul>
-              {b.notes_log.map((n) => (
-                <li key={n.id}>
-                  <time className="num" dateTime={n.created_at}>
-                    {noteStamp(n.created_at)}
-                  </time>{" "}
-                  {n.body}
-                </li>
-              ))}
-            </ul>
-          </td>
-        </tr>
-      )}
-    </>
+          <div className="t-strain-text">
+            <div className="t-name">{b.grower || "Unknown grower"}</div>
+            {b.dispensary && <div className="t-sub">{b.dispensary}</div>}
+          </div>
+        </div>
+      </td>
+      <td className="h-form">
+        {b.category === "concentrate" && b.concentrate_kind
+          ? formatConcentrateKind(b.concentrate_kind)
+          : b.category === "cart" && b.concentrate_kind
+            ? `${formatConcentrateKind(b.concentrate_kind)} Cart`
+            : b.category === "edible" && b.ingestible_kind
+              ? formatIngestibleKind(b.ingestible_kind)
+              : CATEGORY_LABELS[b.category]}
+        {b.product_name && b.product_name.toLowerCase() !== b.strain_name.toLowerCase() && (
+          <div className="t-sub">{b.product_name}</div>
+        )}
+      </td>
+      <td className="h-n h-thc num">
+        {b.thc_pct != null
+          ? `${b.thc_pct.toFixed(1)}%`
+          : b.category === "edible" && b.unit === "mg" && b.initial_amount > 0
+            ? `${Math.round(b.initial_amount)} mg`
+            : "—"}
+      </td>
+      <td className="h-n h-paid num">{formatMoney(b.price, currency)}</td>
+      <td className="h-n num">
+        {r ? (revCount > 1 ? `${r.overall_rating.toFixed(1)} (${revCount})` : r.overall_rating.toFixed(1)) : "—"}
+      </td>
+      <td className="h-act">
+        <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b)}>
+          {revCount > 1 ? "Reviews" : r ? "Edit" : "Rate"}
+        </button>
+      </td>
+    </tr>
   );
 }

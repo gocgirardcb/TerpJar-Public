@@ -103,7 +103,7 @@ function BandTable({ head, rows }: { head: string; rows: BandRow[] }) {
                 {r.buys > 0 ? (
                   <span className="rate">
                     <span className="rate-track" aria-hidden="true">
-                      <i style={{ width: `${(r.rating / 5) * 100}%` }} />
+                      <i style={{ width: `${Math.min(100, (r.rating / 10) * 100)}%` }} />
                     </span>
                     <span className="num">{r.rating.toFixed(1)}</span>
                   </span>
@@ -178,7 +178,9 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
             : "Terpenes and THC say about as much as each other so far.";
 
   // Label vs felt: how far each jar's potency score sits from where its label ranks it
-  const felt = reviewed.map((b) => ({ b, thc: b.thc_pct!, score: b.review!.potency_score }));
+  const felt = reviewed
+    .filter((b) => b.review!.potency_score > 0)
+    .map((b) => ({ b, thc: b.thc_pct!, score: b.review!.potency_score }));
   const thcMean = mean(felt.map((f) => f.thc));
   const scoreMean = mean(felt.map((f) => f.score));
   const thcSd = Math.sqrt(mean(felt.map((f) => (f.thc - thcMean) ** 2)));
@@ -200,11 +202,12 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
   ]);
   const xLo = felt.length > 0 ? Math.floor(Math.min(...felt.map((f) => f.thc)) / 5) * 5 : 15;
   const xHi = Math.max(xLo + 5, felt.length > 0 ? Math.ceil(Math.max(...felt.map((f) => f.thc)) / 5) * 5 : 35);
-  const yLo = Math.max(0, Math.min(3, Math.floor(Math.min(5, ...felt.map((f) => f.score)) - 0.5)));
+  const rawMinScore = felt.length > 0 ? Math.min(10, ...felt.map((f) => f.score)) : 6;
+  const yLo = Math.max(0, Math.min(6, Math.floor((rawMinScore - 1) / 2) * 2));
   const px = (thc: number) => 30 + ((thc - xLo) / (xHi - xLo)) * 360;
-  const py = (score: number) => 10 + ((5 - score) / (5 - yLo)) * 160;
+  const py = (score: number) => 10 + ((10 - score) / (10 - yLo)) * 160;
   const xTicks = Array.from({ length: (xHi - xLo) / 5 + 1 }, (_, i) => xLo + i * 5);
-  const yTicks = Array.from({ length: 5 - yLo + 1 }, (_, i) => 5 - i);
+  const yTicks = Array.from({ length: (10 - yLo) / 2 + 1 }, (_, i) => 10 - i * 2);
 
   // Edibles are bought by the milligram, so price per mg is a fair comparison there
   const edibles = batches

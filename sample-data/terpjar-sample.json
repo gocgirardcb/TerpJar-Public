@@ -1,73 +1,77 @@
 {
   "version": 3,
-  "exported_at": "2026-12-05T20:34:11.915Z",
+  "exported_at": "2026-12-06T19:54:21.230Z",
   "strains": [
     {
-      "id": "505780f7-5f5d-4c7e-84af-dbbe73886dbb",
+      "id": "39cc46a6-cfdb-48aa-ae05-8d80b8049160",
       "name": "Animal Face",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "Face Off OG × Animal Mints",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.845Z",
+      "created_at": "2026-12-06T19:54:21.077Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "684ea72c-554b-4e54-9424-2401d08561f8",
+      "id": "c406c975-2f69-4fdf-bec0-71b09781b0ad",
       "name": "Blue Dream",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "Blueberry × Haze",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.831Z",
+      "created_at": "2026-12-06T19:54:20.997Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "58d16a41-ea56-4808-9de4-ad35291a125b",
+      "id": "e3aa4f8b-f37d-44b8-86e5-68c4488ee631",
       "name": "Cuban Linx",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "TK Skunk × Trigerian",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.840Z",
+      "created_at": "2026-12-06T19:54:21.032Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "0ad2a6a6-a35e-45b2-b56c-887b71a12d6c",
+      "id": "f99e18c6-b247-4b58-a75e-f379fcea867b",
       "name": "Garlic Breath",
       "strain_type": "indica",
       "sativa_pct": null,
       "lineage": "GMO × Mendo Breath",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.791Z",
+      "created_at": "2026-12-06T19:54:20.860Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "00464484-df43-45c0-81a6-d46d78b12451",
+      "id": "ae6ee604-79cf-47a4-91d5-736759c01f39",
       "name": "Ghost Train Haze",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "Ghost OG × Neville's Wreck",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.810Z",
+      "created_at": "2026-12-06T19:54:20.925Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "6b1792d6-e005-40fd-8b43-20a4f8913314",
+      "id": "25c66856-3abe-476d-8ea9-44c262fdf62c",
       "name": "GMO Cookies",
       "strain_type": "indica",
       "sativa_pct": null,
       "lineage": "Chemdawg × GSC",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.780Z",
+      "created_at": "2026-12-06T19:54:20.818Z",
       "review": {
-        "overall_rating": 4.5,
+        "overall_rating": 9,
         "would_buy_again": true,
+        "rebuy_tier": "",
+        "time_of_day": [],
+        "aromas": [],
+        "flavors": [],
         "effects": [
           "Relaxed",
           "Sleepy"
@@ -75,99 +79,103 @@
         "negatives": [
           "Dry Mouth"
         ],
-        "notes": "Don't judge the strain by an old dry jar — fresh BLKMKT cuts are 4.5+.",
-        "updated_at": "2026-12-05T20:34:11.915Z"
+        "notes": "Don't judge the strain by an old dry jar — fresh BLKMKT cuts are 9+.",
+        "updated_at": "2026-12-06T19:54:21.229Z"
       },
       "notes_migrated": true
     },
     {
-      "id": "f506805e-e9b6-4e09-9e6d-f35a63422e9f",
+      "id": "b8737b6f-b278-4fa1-966f-610273d6756c",
       "name": "Jack Herer",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "Haze × Northern Lights #5 × Shiva Skunk",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.804Z",
+      "created_at": "2026-12-06T19:54:20.905Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "5af602c4-bacb-46be-aabf-e2be48570e75",
+      "id": "6cdfafa4-4555-4c2d-9346-dec5f30abcc7",
       "name": "Lavender Jones",
       "strain_type": "hybrid",
       "sativa_pct": 40,
       "lineage": "Purple Urkle × Casey Jones",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.816Z",
+      "created_at": "2026-12-06T19:54:20.947Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "5fa1bd68-656d-462f-a33f-71fe1845c43e",
+      "id": "eb82710f-05e8-44b5-80d3-5e7def4fb58e",
       "name": "Lemon Cherry Gelato",
       "strain_type": "hybrid",
       "sativa_pct": 50,
       "lineage": "Sunset Sherbet × GSC",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.914Z",
+      "created_at": "2026-12-06T19:54:21.225Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "3cd662eb-8f49-402e-ae2f-7031dacd5bd3",
+      "id": "f2fad189-6d33-49b4-9f47-75864a4f524a",
       "name": "Papaya",
       "strain_type": "indica",
       "sativa_pct": null,
       "lineage": "Citral #13 × Ice #2",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.846Z",
+      "created_at": "2026-12-06T19:54:21.079Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "6af0a731-9d65-4712-ae66-b1dcbc7f3c3a",
+      "id": "b1d70b97-c1f5-4c5e-b45e-ee344ff44318",
       "name": "Pink Kush",
       "strain_type": "indica",
       "sativa_pct": null,
       "lineage": "OG Kush pheno",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.821Z",
+      "created_at": "2026-12-06T19:54:20.962Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "457899ff-73a7-40f8-aa2c-cbcf80248fcb",
+      "id": "272501ec-88de-4a62-b374-c1a1f6b2ff5d",
       "name": "Super Lemon Haze",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "Lemon Skunk × Super Silver Haze",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.885Z",
+      "created_at": "2026-12-06T19:54:21.125Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "4bae7305-975a-4de7-8eba-14811315490d",
+      "id": "c98ef9fa-bf58-47d7-97d8-cabd61823c31",
       "name": "Tangie",
       "strain_type": "sativa",
       "sativa_pct": null,
       "lineage": "California Orange × Skunk #1",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.835Z",
+      "created_at": "2026-12-06T19:54:21.010Z",
       "review": null,
       "notes_migrated": true
     },
     {
-      "id": "df8f5bdc-d630-4ac2-85fa-c0d55f365974",
+      "id": "16b31dc1-2884-4007-9ab9-8b1bfc5dbe61",
       "name": "Tropicana Cookies",
       "strain_type": "hybrid",
       "sativa_pct": 70,
       "lineage": "GSC × Tangie",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.760Z",
+      "created_at": "2026-12-06T19:54:20.753Z",
       "review": {
-        "overall_rating": 4.5,
+        "overall_rating": 9,
         "would_buy_again": true,
+        "rebuy_tier": "",
+        "time_of_day": [],
+        "aromas": [],
+        "flavors": [],
         "effects": [
           "Uplifted",
           "Creative"
@@ -176,26 +184,26 @@
           "Dry Mouth"
         ],
         "notes": "Reliable daytime citrus cut when fresh.",
-        "updated_at": "2026-12-05T20:34:11.914Z"
+        "updated_at": "2026-12-06T19:54:21.228Z"
       },
       "notes_migrated": true
     },
     {
-      "id": "927346d7-b6e0-4f69-b552-f0f1c546a047",
+      "id": "934ae464-1e3d-4f10-ab3b-2387ef643ce5",
       "name": "Wedding Cake",
       "strain_type": "hybrid",
       "sativa_pct": 40,
       "lineage": "Triangle Kush × Animal Mints",
       "notes": "",
-      "created_at": "2026-12-05T20:34:11.798Z",
+      "created_at": "2026-12-06T19:54:20.885Z",
       "review": null,
       "notes_migrated": true
     }
   ],
   "batches": [
     {
-      "id": "21aa9d0a-e55c-4b09-b41c-79eb6777192c",
-      "strain_id": "505780f7-5f5d-4c7e-84af-dbbe73886dbb",
+      "id": "863be588-4824-4c3e-92b6-286b96e584cc",
+      "strain_id": "39cc46a6-cfdb-48aa-ae05-8d80b8049160",
       "product_name": "",
       "strain_name": "Animal Face",
       "strain_type": "sativa",
@@ -206,8 +214,8 @@
       "concentrate_kind": "",
       "grower": "Carmel",
       "dispensary": "SQDC",
-      "purchase_date": "2026-12-04",
-      "harvest_date": "2026-11-13",
+      "purchase_date": "2026-12-05",
+      "harvest_date": "2026-11-14",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -242,15 +250,16 @@
       "is_pinned": true,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.845Z",
+      "created_at": "2026-12-06T19:54:21.077Z",
       "hit_count": 0,
       "review": null,
+      "reviews": [],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
-      "strain_id": "6af0a731-9d65-4712-ae66-b1dcbc7f3c3a",
+      "id": "b224358f-7230-4138-9da4-5e63bd10347b",
+      "strain_id": "b1d70b97-c1f5-4c5e-b45e-ee344ff44318",
       "product_name": "",
       "strain_name": "Pink Kush",
       "strain_type": "indica",
@@ -261,8 +270,8 @@
       "concentrate_kind": "",
       "grower": "Pure Sunfarms",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-28",
-      "harvest_date": "2026-11-04",
+      "purchase_date": "2026-11-29",
+      "harvest_date": "2026-11-05",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 7,
@@ -293,17 +302,19 @@
       "is_pinned": true,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.827Z",
+      "created_at": "2026-12-06T19:54:20.983Z",
       "hit_count": 3,
       "review": {
-        "id": "5d7d3ed2-45e5-4a81-bca0-372cf4ec45a2",
-        "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "d2392c98-3e1a-4345-8378-e8260ac62d13",
+        "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Couch-Lock"
@@ -319,24 +330,55 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Top-3 only on the bag, lines right up with the old lab buy.",
-        "created_at": "2026-12-02T01:15:00.000Z",
-        "updated_at": "2026-12-02T01:15:00.000Z"
+        "created_at": "2026-12-02T20:15:00.000Z",
+        "updated_at": "2026-12-02T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "d2392c98-3e1a-4345-8378-e8260ac62d13",
+          "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Couch-Lock"
+          ],
+          "aromas": [
+            "Earthy",
+            "Gassy"
+          ],
+          "flavors": [
+            "Earthy",
+            "Spicy"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Top-3 only on the bag, lines right up with the old lab buy.",
+          "created_at": "2026-12-02T20:15:00.000Z",
+          "updated_at": "2026-12-02T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": [
         {
-          "id": "fa8e6994-dd6d-41c8-acf2-ca67592eb9ea",
+          "id": "1de2d6e4-0fc1-475c-9d0d-ff3f719775f7",
           "strain_id": null,
-          "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
+          "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
           "body": "Same core three as the San Rafael jar, just listed without %.",
-          "created_at": "2026-12-02T01:15:00.000Z",
-          "updated_at": "2026-12-02T01:15:00.000Z"
+          "created_at": "2026-12-02T20:15:00.000Z",
+          "updated_at": "2026-12-02T20:15:00.000Z"
         }
       ]
     },
     {
-      "id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
-      "strain_id": "df8f5bdc-d630-4ac2-85fa-c0d55f365974",
+      "id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+      "strain_id": "16b31dc1-2884-4007-9ab9-8b1bfc5dbe61",
       "product_name": "",
       "strain_name": "Tropicana Cookies",
       "strain_type": "hybrid",
@@ -347,8 +389,8 @@
       "concentrate_kind": "",
       "grower": "Carmel",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-16",
-      "harvest_date": "2026-10-26",
+      "purchase_date": "2026-11-17",
+      "harvest_date": "2026-10-27",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -395,17 +437,19 @@
       "is_pinned": true,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.761Z",
+      "created_at": "2026-12-06T19:54:20.760Z",
       "hit_count": 11,
       "review": {
-        "id": "d6bb3033-450e-459e-a5f4-8e7cc44d046a",
-        "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4.5,
-        "value_score": 3.5,
+        "id": "4b0a6773-13a0-498c-8075-e9bc8d3be93e",
+        "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 9,
+        "bag_appeal_score": 9,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Creative"
@@ -426,15 +470,57 @@
         ],
         "would_buy_again": true,
         "notes": "Loud tangerine the second the lid comes off.",
-        "created_at": "2026-11-19T01:15:00.000Z",
-        "updated_at": "2026-11-19T01:15:00.000Z"
+        "created_at": "2026-11-19T20:15:00.000Z",
+        "updated_at": "2026-11-19T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "4b0a6773-13a0-498c-8075-e9bc8d3be93e",
+          "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 9,
+          "bag_appeal_score": 9,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Creative"
+          ],
+          "aromas": [
+            "Citrus: Tangerine",
+            "Citrus: Zest / Peel",
+            "Sweet",
+            "Gassy"
+          ],
+          "flavors": [
+            "Citrus: Orange",
+            "Sweet",
+            "Creamy"
+          ],
+          "negatives": [
+            "Dry Mouth"
+          ],
+          "would_buy_again": true,
+          "notes": "Loud tangerine the second the lid comes off.",
+          "created_at": "2026-11-19T20:15:00.000Z",
+          "updated_at": "2026-11-19T20:15:00.000Z"
+        }
+      ],
       "checkins": [
         {
-          "id": "88b6e51e-dd20-4ecc-8347-1ccff01fb449",
-          "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
-          "overall_rating": 4,
+          "id": "c05b2413-947d-4894-918b-0c4c393a10c2",
+          "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+          "entry_kind": "sesh",
+          "overall_rating": 8,
           "trend": "faded",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Citrus",
             "Gassy"
@@ -443,14 +529,24 @@
             "Citrus",
             "Sweet"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Orange peel still there, a bit harsher on the exhale.",
-          "created_at": "2026-12-04T01:15:00.000Z"
+          "created_at": "2026-12-04T20:15:00.000Z",
+          "updated_at": null
         },
         {
-          "id": "a9d267c5-e361-466a-bd6d-9d262a1298ea",
-          "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
-          "overall_rating": 4.5,
+          "id": "7fed4f1d-d1f9-42c7-9613-1ea075b3ff17",
+          "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+          "entry_kind": "sesh",
+          "overall_rating": 9,
           "trend": "same",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Citrus",
             "Sweet"
@@ -459,37 +555,51 @@
             "Citrus",
             "Sweet"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Still loud a week in.",
-          "created_at": "2026-11-27T01:15:00.000Z"
+          "created_at": "2026-11-27T20:15:00.000Z",
+          "updated_at": null
         },
         {
-          "id": "11c32946-bed2-4523-a205-f4d3b20ca820",
-          "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+          "id": "af37bc3f-e187-47b9-97c7-44d07548359f",
+          "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
+          "entry_kind": "nose",
           "overall_rating": 0,
           "trend": "",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Citrus: Tangerine",
             "Sweet"
           ],
           "tastes": [],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Orange soda.",
-          "created_at": "2026-11-17T01:15:00.000Z"
+          "created_at": "2026-11-17T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": [
         {
-          "id": "1c986b9f-3435-4509-8be1-ac2335c66a2b",
+          "id": "b6200820-0b4e-4541-bf75-0d14a3b5b881",
           "strain_id": null,
-          "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+          "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
           "body": "Best in the dry herb vape at 185°C. The bong flattens the citrus.",
-          "created_at": "2026-11-24T01:15:00.000Z",
-          "updated_at": "2026-11-24T01:15:00.000Z"
+          "created_at": "2026-11-24T20:15:00.000Z",
+          "updated_at": "2026-11-24T20:15:00.000Z"
         }
       ]
     },
     {
-      "id": "ea41b284-9dda-43d9-8498-0ff3ed955756",
-      "strain_id": "5fa1bd68-656d-462f-a33f-71fe1845c43e",
+      "id": "503f848f-0e9d-4b2b-8bef-0421e18d1e50",
+      "strain_id": "eb82710f-05e8-44b5-80d3-5e7def4fb58e",
       "product_name": "",
       "strain_name": "Lemon Cherry Gelato",
       "strain_type": "hybrid",
@@ -500,8 +610,8 @@
       "concentrate_kind": "",
       "grower": "Carmel",
       "dispensary": "SQDC",
-      "purchase_date": "2026-12-04",
-      "harvest_date": "2026-11-14",
+      "purchase_date": "2026-12-05",
+      "harvest_date": "2026-11-15",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -532,30 +642,41 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.914Z",
+      "created_at": "2026-12-06T19:54:21.225Z",
       "hit_count": 0,
       "review": null,
+      "reviews": [],
       "checkins": [
         {
-          "id": "2bb3a197-7bbe-4b76-a9bc-53785b90f28a",
-          "batch_id": "ea41b284-9dda-43d9-8498-0ff3ed955756",
+          "id": "8ad38d1c-ca67-4dbe-b358-a19699be92ab",
+          "batch_id": "503f848f-0e9d-4b2b-8bef-0421e18d1e50",
+          "entry_kind": "nose",
           "overall_rating": 0,
           "trend": "",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Citrus: Lemon",
             "Berry: Cherry",
             "Creamy"
           ],
           "tastes": [],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Lemon candy and cherry right off the seal.",
-          "created_at": "2026-12-05T01:15:00.000Z"
+          "created_at": "2026-12-05T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": []
     },
     {
-      "id": "0c4faf0f-47a3-45cd-ac01-104cb3ae4d3c",
-      "strain_id": "6af0a731-9d65-4712-ae66-b1dcbc7f3c3a",
+      "id": "2d18b053-5bf2-4fb9-b088-05a1baa0aefc",
+      "strain_id": "b1d70b97-c1f5-4c5e-b45e-ee344ff44318",
       "product_name": "Live Rosin Raspberry Chews",
       "strain_name": "Pink Kush",
       "strain_type": "indica",
@@ -566,8 +687,8 @@
       "concentrate_kind": "",
       "grower": "Simply Bare",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-27",
-      "harvest_date": "2026-10-23",
+      "purchase_date": "2026-11-28",
+      "harvest_date": "2026-10-24",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 10,
@@ -594,17 +715,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.904Z",
+      "created_at": "2026-12-06T19:54:21.191Z",
       "hit_count": 1,
       "review": {
-        "id": "228a1231-55ef-493e-8e8a-bcf3a05039a9",
-        "batch_id": "0c4faf0f-47a3-45cd-ac01-104cb3ae4d3c",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 4.5,
-        "smoothness_score": 4.5,
-        "bag_appeal_score": 4.5,
-        "value_score": 4,
+        "id": "72d70fe4-a52f-44a9-894c-9f51c3bf3693",
+        "batch_id": "2d18b053-5bf2-4fb9-b088-05a1baa0aefc",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 9,
+        "smoothness_score": 9,
+        "burn_score": 0,
+        "bag_appeal_score": 9,
+        "value_score": 8,
         "effects": [
           "Relaxed",
           "Sleepy",
@@ -620,15 +743,46 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Clean solventless chew with real hash depth behind the raspberry.",
-        "created_at": "2026-12-01T01:15:00.000Z",
-        "updated_at": "2026-12-01T01:15:00.000Z"
+        "created_at": "2026-12-01T20:15:00.000Z",
+        "updated_at": "2026-12-01T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "72d70fe4-a52f-44a9-894c-9f51c3bf3693",
+          "batch_id": "2d18b053-5bf2-4fb9-b088-05a1baa0aefc",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 9,
+          "smoothness_score": 9,
+          "burn_score": 0,
+          "bag_appeal_score": 9,
+          "value_score": 8,
+          "effects": [
+            "Relaxed",
+            "Sleepy",
+            "Couch-Lock"
+          ],
+          "aromas": [
+            "Berry: Raspberry"
+          ],
+          "flavors": [
+            "Berry: Raspberry",
+            "Earthy"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Clean solventless chew with real hash depth behind the raspberry.",
+          "created_at": "2026-12-01T20:15:00.000Z",
+          "updated_at": "2026-12-01T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "e23f0c5c-ef47-4f13-bbcf-ee2515fd4227",
-      "strain_id": "684ea72c-554b-4e54-9424-2401d08561f8",
+      "id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
+      "strain_id": "c406c975-2f69-4fdf-bec0-71b09781b0ad",
       "product_name": "",
       "strain_name": "Blue Dream",
       "strain_type": "sativa",
@@ -639,8 +793,8 @@
       "concentrate_kind": "",
       "grower": "Pure Sunfarms",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-21",
-      "harvest_date": "2026-10-27",
+      "purchase_date": "2026-11-22",
+      "harvest_date": "2026-10-28",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -671,17 +825,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.831Z",
+      "created_at": "2026-12-06T19:54:20.997Z",
       "hit_count": 3,
       "review": {
-        "id": "0f982e6e-cef6-45d3-86d4-feb0654f4457",
-        "batch_id": "e23f0c5c-ef47-4f13-bbcf-ee2515fd4227",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "e9eb51cb-8841-411b-b72d-4c94409ed196",
+        "batch_id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Creative"
@@ -698,14 +854,46 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Classic blueberry pine daytime jar.",
-        "created_at": "2026-11-25T01:15:00.000Z",
-        "updated_at": "2026-11-25T01:15:00.000Z"
+        "created_at": "2026-11-25T20:15:00.000Z",
+        "updated_at": "2026-11-25T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "e9eb51cb-8841-411b-b72d-4c94409ed196",
+          "batch_id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Creative"
+          ],
+          "aromas": [
+            "Berry",
+            "Sweet",
+            "Pine"
+          ],
+          "flavors": [
+            "Berry",
+            "Sweet"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Classic blueberry pine daytime jar.",
+          "created_at": "2026-11-25T20:15:00.000Z",
+          "updated_at": "2026-11-25T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "1e39daf9-bc09-4270-818b-b25735039d45",
+      "id": "eaab012d-5270-4447-97b9-c54fc029e169",
       "strain_id": null,
       "product_name": "Sour Cherry Gummies",
       "strain_name": "",
@@ -717,8 +905,8 @@
       "concentrate_kind": "",
       "grower": "Wana",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-20",
-      "harvest_date": "2026-10-16",
+      "purchase_date": "2026-11-21",
+      "harvest_date": "2026-10-17",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 20,
@@ -738,17 +926,19 @@
       "bud_flaws": [
         "Melted / Stuck"
       ],
-      "created_at": "2026-12-05T20:34:11.901Z",
+      "created_at": "2026-12-06T19:54:21.179Z",
       "hit_count": 2,
       "review": {
-        "id": "d41253de-bc37-4ec6-a166-c0a772caadef",
-        "batch_id": "1e39daf9-bc09-4270-818b-b25735039d45",
-        "overall_rating": 3.5,
-        "flavor_score": 4,
-        "potency_score": 3.5,
-        "smoothness_score": 4,
-        "bag_appeal_score": 3,
-        "value_score": 3.5,
+        "id": "b88cc3c4-1e1c-4735-a340-cb699e057fd6",
+        "batch_id": "eaab012d-5270-4447-97b9-c54fc029e169",
+        "label": "",
+        "overall_rating": 7,
+        "flavor_score": 8,
+        "potency_score": 7,
+        "smoothness_score": 8,
+        "burn_score": 0,
+        "bag_appeal_score": 6,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Uplifted"
@@ -763,15 +953,45 @@
         ],
         "would_buy_again": true,
         "notes": "Good tart cherry taste and steady 45-minute onset, though two pieces fused together in the pouch.",
-        "created_at": "2026-11-26T01:15:00.000Z",
-        "updated_at": "2026-11-26T01:15:00.000Z"
+        "created_at": "2026-11-26T20:15:00.000Z",
+        "updated_at": "2026-11-26T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "b88cc3c4-1e1c-4735-a340-cb699e057fd6",
+          "batch_id": "eaab012d-5270-4447-97b9-c54fc029e169",
+          "label": "",
+          "overall_rating": 7,
+          "flavor_score": 8,
+          "potency_score": 7,
+          "smoothness_score": 8,
+          "burn_score": 0,
+          "bag_appeal_score": 6,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Uplifted"
+          ],
+          "aromas": [],
+          "flavors": [
+            "Berry: Cherry",
+            "Sour: Tart"
+          ],
+          "negatives": [
+            "Melted / Stuck"
+          ],
+          "would_buy_again": true,
+          "notes": "Good tart cherry taste and steady 45-minute onset, though two pieces fused together in the pouch.",
+          "created_at": "2026-11-26T20:15:00.000Z",
+          "updated_at": "2026-11-26T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
-      "strain_id": "58d16a41-ea56-4808-9de4-ad35291a125b",
+      "id": "89185c65-81be-4ce7-bfa4-147891de886e",
+      "strain_id": "e3aa4f8b-f37d-44b8-86e5-68c4488ee631",
       "product_name": "",
       "strain_name": "Cuban Linx",
       "strain_type": "sativa",
@@ -782,8 +1002,8 @@
       "concentrate_kind": "live_rosin",
       "grower": "Tribal",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-19",
-      "harvest_date": "2026-11-01",
+      "purchase_date": "2026-11-20",
+      "harvest_date": "2026-11-02",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 1,
@@ -818,17 +1038,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.895Z",
+      "created_at": "2026-12-06T19:54:21.158Z",
       "hit_count": 5,
       "review": {
-        "id": "3c2a856c-3f1e-4271-97b0-9c1c68ddeed0",
-        "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
-        "overall_rating": 4.5,
-        "flavor_score": 5,
-        "potency_score": 4,
-        "smoothness_score": 4.5,
-        "bag_appeal_score": 4.5,
-        "value_score": 4,
+        "id": "477c1e4c-1e13-4527-914c-753f41ba5081",
+        "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 10,
+        "potency_score": 8,
+        "smoothness_score": 9,
+        "burn_score": 9,
+        "bag_appeal_score": 9,
+        "value_score": 8,
         "effects": [
           "Focused",
           "Euphoric",
@@ -846,15 +1068,48 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Ceramic hardware pulls clean at 2.2V, tastes just like the flower.",
-        "created_at": "2026-11-23T01:15:00.000Z",
-        "updated_at": "2026-11-23T01:15:00.000Z"
+        "created_at": "2026-11-23T20:15:00.000Z",
+        "updated_at": "2026-11-23T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "477c1e4c-1e13-4527-914c-753f41ba5081",
+          "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 10,
+          "potency_score": 8,
+          "smoothness_score": 9,
+          "burn_score": 9,
+          "bag_appeal_score": 9,
+          "value_score": 8,
+          "effects": [
+            "Focused",
+            "Euphoric",
+            "Clear-Headed"
+          ],
+          "aromas": [
+            "Citrus: Lemon",
+            "Pine"
+          ],
+          "flavors": [
+            "Citrus: Lemon",
+            "Pine",
+            "Sweet"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Ceramic hardware pulls clean at 2.2V, tastes just like the flower.",
+          "created_at": "2026-11-23T20:15:00.000Z",
+          "updated_at": "2026-11-23T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
-      "strain_id": "58d16a41-ea56-4808-9de4-ad35291a125b",
+      "id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
+      "strain_id": "e3aa4f8b-f37d-44b8-86e5-68c4488ee631",
       "product_name": "",
       "strain_name": "Cuban Linx",
       "strain_type": "sativa",
@@ -865,8 +1120,8 @@
       "concentrate_kind": "",
       "grower": "Tribal",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-14",
-      "harvest_date": "2026-10-17",
+      "purchase_date": "2026-11-15",
+      "harvest_date": "2026-10-18",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -897,17 +1152,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.840Z",
+      "created_at": "2026-12-06T19:54:21.032Z",
       "hit_count": 4,
       "review": {
-        "id": "d6af88e4-6278-4ecf-9d7c-41c319118f01",
-        "batch_id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "6a5bcc7c-4fdc-400a-aa96-71f023008e3f",
+        "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 9,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Focused",
           "Euphoric"
@@ -924,14 +1181,46 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Sharp lemon-pine Haze nose, no % printed.",
-        "created_at": "2026-11-18T01:15:00.000Z",
-        "updated_at": "2026-11-18T01:15:00.000Z"
+        "created_at": "2026-11-18T20:15:00.000Z",
+        "updated_at": "2026-11-18T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "6a5bcc7c-4fdc-400a-aa96-71f023008e3f",
+          "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 9,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Focused",
+            "Euphoric"
+          ],
+          "aromas": [
+            "Citrus",
+            "Pine",
+            "Floral"
+          ],
+          "flavors": [
+            "Citrus",
+            "Pine"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Sharp lemon-pine Haze nose, no % printed.",
+          "created_at": "2026-11-18T20:15:00.000Z",
+          "updated_at": "2026-11-18T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "ed3041e2-b56e-4242-8f02-681fe31aa6c3",
+      "id": "9c3af6aa-b51b-44f9-9b8b-501728b4baf5",
       "strain_id": null,
       "product_name": "Reign Drops 30:0",
       "strain_name": "",
@@ -943,8 +1232,8 @@
       "concentrate_kind": "",
       "grower": "Redecan",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-10",
-      "harvest_date": "2026-10-06",
+      "purchase_date": "2026-11-11",
+      "harvest_date": "2026-10-07",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 30,
@@ -962,15 +1251,16 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.906Z",
+      "created_at": "2026-12-06T19:54:21.199Z",
       "hit_count": 4,
       "review": null,
+      "reviews": [],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
-      "strain_id": "5af602c4-bacb-46be-aabf-e2be48570e75",
+      "id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
+      "strain_id": "6cdfafa4-4555-4c2d-9346-dec5f30abcc7",
       "product_name": "",
       "strain_name": "Lavender Jones",
       "strain_type": "hybrid",
@@ -981,8 +1271,8 @@
       "concentrate_kind": "",
       "grower": "Simply Bare",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-09",
-      "harvest_date": "2026-10-05",
+      "purchase_date": "2026-11-10",
+      "harvest_date": "2026-10-06",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1025,17 +1315,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.816Z",
+      "created_at": "2026-12-06T19:54:20.947Z",
       "hit_count": 4,
       "review": {
-        "id": "8c4d3226-48fb-42ca-be7f-356ea6d5a505",
-        "batch_id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4.5,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "896f7212-5c5c-4d46-8863-f76c4bb1d156",
+        "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 9,
+        "burn_score": 8.5,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Sleepy"
@@ -1052,15 +1344,47 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Actually smells like lavender. Very easy on the throat.",
-        "created_at": "2026-11-13T01:15:00.000Z",
-        "updated_at": "2026-11-13T01:15:00.000Z"
+        "created_at": "2026-11-13T20:15:00.000Z",
+        "updated_at": "2026-11-13T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "896f7212-5c5c-4d46-8863-f76c4bb1d156",
+          "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 9,
+          "burn_score": 8.5,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Sleepy"
+          ],
+          "aromas": [
+            "Floral: Lavender",
+            "Sweet",
+            "Berry"
+          ],
+          "flavors": [
+            "Floral: Lavender",
+            "Berry"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Actually smells like lavender. Very easy on the throat.",
+          "created_at": "2026-11-13T20:15:00.000Z",
+          "updated_at": "2026-11-13T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
-      "strain_id": "6b1792d6-e005-40fd-8b43-20a4f8913314",
+      "id": "ca192617-d792-4bbf-9c2f-35257cd89901",
+      "strain_id": "25c66856-3abe-476d-8ea9-44c262fdf62c",
       "product_name": "",
       "strain_name": "GMO Cookies",
       "strain_type": "indica",
@@ -1071,8 +1395,8 @@
       "concentrate_kind": "",
       "grower": "BLKMKT",
       "dispensary": "SQDC",
-      "purchase_date": "2026-11-02",
-      "harvest_date": "2026-08-06",
+      "purchase_date": "2026-11-03",
+      "harvest_date": "2026-08-07",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1114,17 +1438,19 @@
         "Too Dry",
         "Old / Stale"
       ],
-      "created_at": "2026-12-05T20:34:11.780Z",
+      "created_at": "2026-12-06T19:54:20.820Z",
       "hit_count": 5,
       "review": {
-        "id": "4ec02d03-c987-4b9f-868c-94448457e527",
-        "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
-        "overall_rating": 3.5,
-        "flavor_score": 3,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 2.5,
+        "id": "5d5e9c25-40d8-40cf-973c-cc73d9302d46",
+        "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
+        "label": "",
+        "overall_rating": 7,
+        "flavor_score": 6,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 6.5,
+        "bag_appeal_score": 8,
+        "value_score": 5,
         "effects": [
           "Relaxed",
           "Sleepy"
@@ -1143,15 +1469,55 @@
         ],
         "would_buy_again": false,
         "notes": "Packed almost three months before I bought it. The funk is mostly gone.",
-        "created_at": "2026-11-06T01:15:00.000Z",
-        "updated_at": "2026-11-06T01:15:00.000Z"
+        "created_at": "2026-11-06T20:15:00.000Z",
+        "updated_at": "2026-11-06T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "5d5e9c25-40d8-40cf-973c-cc73d9302d46",
+          "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
+          "label": "",
+          "overall_rating": 7,
+          "flavor_score": 6,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 6.5,
+          "bag_appeal_score": 8,
+          "value_score": 5,
+          "effects": [
+            "Relaxed",
+            "Sleepy"
+          ],
+          "aromas": [
+            "Earthy",
+            "Gassy"
+          ],
+          "flavors": [
+            "Earthy",
+            "Spicy"
+          ],
+          "negatives": [
+            "Muted Terps",
+            "Harsh Smoke"
+          ],
+          "would_buy_again": false,
+          "notes": "Packed almost three months before I bought it. The funk is mostly gone.",
+          "created_at": "2026-11-06T20:15:00.000Z",
+          "updated_at": "2026-11-06T20:15:00.000Z"
+        }
+      ],
       "checkins": [
         {
-          "id": "dcabcce5-da48-4f3f-872a-75bee6d0dc79",
-          "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
-          "overall_rating": 3,
+          "id": "40c1e754-e011-4e8f-9788-b02b30d22cb7",
+          "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
+          "entry_kind": "sesh",
+          "overall_rating": 6,
           "trend": "faded",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Earthy"
           ],
@@ -1159,15 +1525,19 @@
             "Earthy",
             "Spicy"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Dry. Finishing it in joints.",
-          "created_at": "2026-11-22T01:15:00.000Z"
+          "created_at": "2026-11-22T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": []
     },
     {
-      "id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
-      "strain_id": "3cd662eb-8f49-402e-ae2f-7031dacd5bd3",
+      "id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
+      "strain_id": "f2fad189-6d33-49b4-9f47-75864a4f524a",
       "product_name": "",
       "strain_name": "Papaya",
       "strain_type": "indica",
@@ -1178,8 +1548,8 @@
       "concentrate_kind": "live_rosin",
       "grower": "Nugz",
       "dispensary": "SQDC",
-      "purchase_date": "2026-10-29",
-      "harvest_date": "2026-10-08",
+      "purchase_date": "2026-10-30",
+      "harvest_date": "2026-10-09",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 1,
@@ -1218,17 +1588,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.846Z",
+      "created_at": "2026-12-06T19:54:21.080Z",
       "hit_count": 8,
       "review": {
-        "id": "f6b00c52-873f-48e0-8f5f-45138048cc6d",
-        "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
-        "overall_rating": 4.5,
-        "flavor_score": 5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "6c35dfa8-fa52-4418-90a6-14ba0312c63f",
+        "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 10,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 9,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Euphoric",
           "Relaxed"
@@ -1245,15 +1617,47 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Ripe mango and papaya. Low-temp dabs only.",
-        "created_at": "2026-11-02T01:15:00.000Z",
-        "updated_at": "2026-11-02T01:15:00.000Z"
+        "created_at": "2026-11-02T20:15:00.000Z",
+        "updated_at": "2026-11-02T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "6c35dfa8-fa52-4418-90a6-14ba0312c63f",
+          "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 10,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 9,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Euphoric",
+            "Relaxed"
+          ],
+          "aromas": [
+            "Tropical",
+            "Sweet"
+          ],
+          "flavors": [
+            "Tropical",
+            "Sweet",
+            "Creamy"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Ripe mango and papaya. Low-temp dabs only.",
+          "created_at": "2026-11-02T20:15:00.000Z",
+          "updated_at": "2026-11-02T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
-      "strain_id": "00464484-df43-45c0-81a6-d46d78b12451",
+      "id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
+      "strain_id": "ae6ee604-79cf-47a4-91d5-736759c01f39",
       "product_name": "",
       "strain_name": "Ghost Train Haze",
       "strain_type": "sativa",
@@ -1264,8 +1668,8 @@
       "concentrate_kind": "",
       "grower": "Tribal",
       "dispensary": "SQDC",
-      "purchase_date": "2026-10-19",
-      "harvest_date": "2026-09-14",
+      "purchase_date": "2026-10-20",
+      "harvest_date": "2026-09-15",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1308,17 +1712,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.810Z",
+      "created_at": "2026-12-06T19:54:20.925Z",
       "hit_count": 6,
       "review": {
-        "id": "70946073-fc3c-4fdb-a601-0e8e7772579d",
-        "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "6fb5dfbc-e3f9-407d-bfcd-af4cf44921bf",
+        "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Creative",
@@ -1338,15 +1744,56 @@
         ],
         "would_buy_again": true,
         "notes": "Racy. Great before a walk, not before bed.",
-        "created_at": "2026-10-23T00:15:00.000Z",
-        "updated_at": "2026-10-23T00:15:00.000Z"
+        "created_at": "2026-10-23T20:15:00.000Z",
+        "updated_at": "2026-10-23T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "6fb5dfbc-e3f9-407d-bfcd-af4cf44921bf",
+          "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Creative",
+            "Focused"
+          ],
+          "aromas": [
+            "Pine",
+            "Citrus",
+            "Floral"
+          ],
+          "flavors": [
+            "Pine",
+            "Citrus"
+          ],
+          "negatives": [
+            "Anxious"
+          ],
+          "would_buy_again": true,
+          "notes": "Racy. Great before a walk, not before bed.",
+          "created_at": "2026-10-23T20:15:00.000Z",
+          "updated_at": "2026-10-23T20:15:00.000Z"
+        }
+      ],
       "checkins": [
         {
-          "id": "716f3e40-7f23-4944-9115-d912009b3635",
-          "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
-          "overall_rating": 4,
+          "id": "7d01ba50-8340-49b4-8aab-7672d21c4974",
+          "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
+          "entry_kind": "sesh",
+          "overall_rating": 8,
           "trend": "same",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Pine",
             "Citrus"
@@ -1355,15 +1802,19 @@
             "Pine",
             "Citrus"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "",
-          "created_at": "2026-11-16T01:15:00.000Z"
+          "created_at": "2026-11-16T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": []
     },
     {
-      "id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
-      "strain_id": "457899ff-73a7-40f8-aa2c-cbcf80248fcb",
+      "id": "aebb080b-d724-41c3-9343-4e871ff2f553",
+      "strain_id": "272501ec-88de-4a62-b374-c1a1f6b2ff5d",
       "product_name": "",
       "strain_name": "Super Lemon Haze",
       "strain_type": "sativa",
@@ -1374,8 +1825,8 @@
       "concentrate_kind": "distillate",
       "grower": "General Admission",
       "dispensary": "SQDC",
-      "purchase_date": "2026-10-12",
-      "harvest_date": "2026-09-07",
+      "purchase_date": "2026-10-13",
+      "harvest_date": "2026-09-08",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 1,
@@ -1413,17 +1864,19 @@
         "Air Bubbles",
         "Too Thick"
       ],
-      "created_at": "2026-12-05T20:34:11.885Z",
+      "created_at": "2026-12-06T19:54:21.125Z",
       "hit_count": 9,
       "review": {
-        "id": "c429158d-7d7d-46ec-958c-acdf22897db5",
-        "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
-        "overall_rating": 3.5,
-        "flavor_score": 3.5,
-        "potency_score": 4,
-        "smoothness_score": 3,
-        "bag_appeal_score": 3,
-        "value_score": 3.5,
+        "id": "e6620607-7693-4230-b4aa-3c3af1c6bd24",
+        "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
+        "label": "",
+        "overall_rating": 7,
+        "flavor_score": 7,
+        "potency_score": 8,
+        "smoothness_score": 6,
+        "burn_score": 6,
+        "bag_appeal_score": 6,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Focused"
@@ -1442,15 +1895,49 @@
         ],
         "would_buy_again": false,
         "notes": "Tastes like lemon candy, a bit artificial, and needs pre-heat to clear bubbles near the intake.",
-        "created_at": "2026-10-17T00:15:00.000Z",
-        "updated_at": "2026-10-17T00:15:00.000Z"
+        "created_at": "2026-10-17T20:15:00.000Z",
+        "updated_at": "2026-10-17T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "e6620607-7693-4230-b4aa-3c3af1c6bd24",
+          "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
+          "label": "",
+          "overall_rating": 7,
+          "flavor_score": 7,
+          "potency_score": 8,
+          "smoothness_score": 6,
+          "burn_score": 6,
+          "bag_appeal_score": 6,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Focused"
+          ],
+          "aromas": [
+            "Citrus"
+          ],
+          "flavors": [
+            "Citrus",
+            "Sweet"
+          ],
+          "negatives": [
+            "Air Bubbles",
+            "Too Thick",
+            "Short-Lived"
+          ],
+          "would_buy_again": false,
+          "notes": "Tastes like lemon candy, a bit artificial, and needs pre-heat to clear bubbles near the intake.",
+          "created_at": "2026-10-17T20:15:00.000Z",
+          "updated_at": "2026-10-17T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "bdc27f08-f318-4374-be68-a5324eff6eec",
-      "strain_id": "0ad2a6a6-a35e-45b2-b56c-887b71a12d6c",
+      "id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
+      "strain_id": "f99e18c6-b247-4b58-a75e-f379fcea867b",
       "product_name": "",
       "strain_name": "Garlic Breath",
       "strain_type": "indica",
@@ -1461,8 +1948,8 @@
       "concentrate_kind": "",
       "grower": "Pure Sunfarms",
       "dispensary": "SQDC",
-      "purchase_date": "2026-10-05",
-      "harvest_date": "2026-08-31",
+      "purchase_date": "2026-10-06",
+      "harvest_date": "2026-09-01",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1497,17 +1984,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.791Z",
+      "created_at": "2026-12-06T19:54:20.860Z",
       "hit_count": 7,
       "review": {
-        "id": "f494903b-2a5a-4fa0-96c1-6746842bf981",
-        "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 4.5,
+        "id": "78976a13-ebf2-412e-8d9e-a1d96dcc2a3a",
+        "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8.5,
+        "bag_appeal_score": 8,
+        "value_score": 9,
         "effects": [
           "Relaxed",
           "Euphoric"
@@ -1525,15 +2014,54 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Close to the good GMO for fifteen dollars less.",
-        "created_at": "2026-10-09T00:15:00.000Z",
-        "updated_at": "2026-10-09T00:15:00.000Z"
+        "created_at": "2026-10-09T20:15:00.000Z",
+        "updated_at": "2026-10-09T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "78976a13-ebf2-412e-8d9e-a1d96dcc2a3a",
+          "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8.5,
+          "bag_appeal_score": 8,
+          "value_score": 9,
+          "effects": [
+            "Relaxed",
+            "Euphoric"
+          ],
+          "aromas": [
+            "Gassy",
+            "Spicy",
+            "Garlic / Funk"
+          ],
+          "flavors": [
+            "Gassy",
+            "Spicy",
+            "Earthy"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Close to the good GMO for fifteen dollars less.",
+          "created_at": "2026-10-09T20:15:00.000Z",
+          "updated_at": "2026-10-09T20:15:00.000Z"
+        }
+      ],
       "checkins": [
         {
-          "id": "4e5bb128-fbbe-49e8-9f23-637cf16e0e4a",
-          "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
-          "overall_rating": 4.5,
+          "id": "afdab10e-190e-44d9-a9a8-6a603d975e11",
+          "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
+          "entry_kind": "sesh",
+          "overall_rating": 9,
           "trend": "same",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Gassy",
             "Spicy"
@@ -1542,15 +2070,19 @@
             "Gassy",
             "Spicy"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "",
-          "created_at": "2026-10-27T00:15:00.000Z"
+          "created_at": "2026-10-27T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": []
     },
     {
-      "id": "f2c91085-3689-4279-9441-605d8398db37",
-      "strain_id": "927346d7-b6e0-4f69-b552-f0f1c546a047",
+      "id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
+      "strain_id": "934ae464-1e3d-4f10-ab3b-2387ef643ce5",
       "product_name": "",
       "strain_name": "Wedding Cake",
       "strain_type": "hybrid",
@@ -1561,8 +2093,8 @@
       "concentrate_kind": "",
       "grower": "Carmel",
       "dispensary": "SQDC",
-      "purchase_date": "2026-09-14",
-      "harvest_date": "2026-08-10",
+      "purchase_date": "2026-09-15",
+      "harvest_date": "2026-08-11",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1593,17 +2125,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.798Z",
+      "created_at": "2026-12-06T19:54:20.885Z",
       "hit_count": 6,
       "review": {
-        "id": "038d6629-cc75-44ac-b768-44ce47224546",
-        "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "0fac4b0e-71d6-4346-b8b4-9525b450fdda",
+        "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Euphoric",
@@ -1624,15 +2158,51 @@
         ],
         "would_buy_again": true,
         "notes": "Vanilla frosting nose with a peppery bite.",
-        "created_at": "2026-09-18T00:15:00.000Z",
-        "updated_at": "2026-09-18T00:15:00.000Z"
+        "created_at": "2026-09-18T20:15:00.000Z",
+        "updated_at": "2026-09-18T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "0fac4b0e-71d6-4346-b8b4-9525b450fdda",
+          "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Euphoric",
+            "Giggly"
+          ],
+          "aromas": [
+            "Sweet",
+            "Creamy",
+            "Gassy"
+          ],
+          "flavors": [
+            "Sweet",
+            "Creamy",
+            "Spicy"
+          ],
+          "negatives": [
+            "Dry Eyes"
+          ],
+          "would_buy_again": true,
+          "notes": "Vanilla frosting nose with a peppery bite.",
+          "created_at": "2026-09-18T20:15:00.000Z",
+          "updated_at": "2026-09-18T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
-      "strain_id": "4bae7305-975a-4de7-8eba-14811315490d",
+      "id": "49883af8-1b7b-4676-a18b-74eec782ae69",
+      "strain_id": "c98ef9fa-bf58-47d7-97d8-cabd61823c31",
       "product_name": "",
       "strain_name": "Tangie",
       "strain_type": "sativa",
@@ -1643,8 +2213,8 @@
       "concentrate_kind": "",
       "grower": "Tribal",
       "dispensary": "SQDC",
-      "purchase_date": "2026-10-28",
-      "harvest_date": "2026-10-04",
+      "purchase_date": "2026-10-29",
+      "harvest_date": "2026-10-05",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1675,17 +2245,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.835Z",
+      "created_at": "2026-12-06T19:54:21.011Z",
       "hit_count": 4,
       "review": {
-        "id": "54f78c90-1a50-4f4c-a708-a600f2fcf944",
-        "batch_id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "2c1b0eba-38a6-4492-b09f-1e3a5924be13",
+        "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Focused"
@@ -1702,15 +2274,47 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Loud orange zest right when the seal cracks.",
-        "created_at": "2026-11-01T00:15:00.000Z",
-        "updated_at": "2026-11-01T00:15:00.000Z"
+        "created_at": "2026-11-01T20:15:00.000Z",
+        "updated_at": "2026-11-01T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "2c1b0eba-38a6-4492-b09f-1e3a5924be13",
+          "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Focused"
+          ],
+          "aromas": [
+            "Citrus",
+            "Sweet",
+            "Tropical"
+          ],
+          "flavors": [
+            "Citrus",
+            "Sweet"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Loud orange zest right when the seal cracks.",
+          "created_at": "2026-11-01T20:15:00.000Z",
+          "updated_at": "2026-11-01T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
-      "strain_id": "6b1792d6-e005-40fd-8b43-20a4f8913314",
+      "id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
+      "strain_id": "25c66856-3abe-476d-8ea9-44c262fdf62c",
       "product_name": "",
       "strain_name": "GMO Cookies",
       "strain_type": "indica",
@@ -1721,8 +2325,8 @@
       "concentrate_kind": "badder",
       "grower": "Greybeard",
       "dispensary": "SQDC",
-      "purchase_date": "2026-09-28",
-      "harvest_date": "2026-07-13",
+      "purchase_date": "2026-09-29",
+      "harvest_date": "2026-07-14",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 1,
@@ -1760,17 +2364,19 @@
         "Runny",
         "Muted Terps"
       ],
-      "created_at": "2026-12-05T20:34:11.879Z",
+      "created_at": "2026-12-06T19:54:21.106Z",
       "hit_count": 4,
       "review": {
-        "id": "912c8b79-0c46-46ac-ac22-ab5fe1920960",
-        "batch_id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
-        "overall_rating": 3,
-        "flavor_score": 2.5,
-        "potency_score": 4,
-        "smoothness_score": 3.5,
-        "bag_appeal_score": 2.5,
-        "value_score": 3,
+        "id": "9fcb6395-9041-4c45-a511-ad4e5a37f485",
+        "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
+        "label": "",
+        "overall_rating": 6,
+        "flavor_score": 5,
+        "potency_score": 8,
+        "smoothness_score": 7,
+        "burn_score": 6,
+        "bag_appeal_score": 5,
+        "value_score": 6,
         "effects": [
           "Relaxed",
           "Sleepy"
@@ -1790,15 +2396,50 @@
         ],
         "would_buy_again": false,
         "notes": "Warm-stored somewhere before pickup — soupy lid and quieter funk than expected.",
-        "created_at": "2026-10-03T00:15:00.000Z",
-        "updated_at": "2026-10-03T00:15:00.000Z"
+        "created_at": "2026-10-03T20:15:00.000Z",
+        "updated_at": "2026-10-03T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "9fcb6395-9041-4c45-a511-ad4e5a37f485",
+          "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
+          "label": "",
+          "overall_rating": 6,
+          "flavor_score": 5,
+          "potency_score": 8,
+          "smoothness_score": 7,
+          "burn_score": 6,
+          "bag_appeal_score": 5,
+          "value_score": 6,
+          "effects": [
+            "Relaxed",
+            "Sleepy"
+          ],
+          "aromas": [
+            "Earthy",
+            "Gassy"
+          ],
+          "flavors": [
+            "Earthy",
+            "Spicy"
+          ],
+          "negatives": [
+            "Runny",
+            "Muted Terps",
+            "Dry Mouth"
+          ],
+          "would_buy_again": false,
+          "notes": "Warm-stored somewhere before pickup — soupy lid and quieter funk than expected.",
+          "created_at": "2026-10-03T20:15:00.000Z",
+          "updated_at": "2026-10-03T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
-      "strain_id": "6af0a731-9d65-4712-ae66-b1dcbc7f3c3a",
+      "id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
+      "strain_id": "b1d70b97-c1f5-4c5e-b45e-ee344ff44318",
       "product_name": "",
       "strain_name": "Pink Kush",
       "strain_type": "indica",
@@ -1809,8 +2450,8 @@
       "concentrate_kind": "",
       "grower": "San Rafael '71",
       "dispensary": "SQDC",
-      "purchase_date": "2026-08-19",
-      "harvest_date": "2026-07-23",
+      "purchase_date": "2026-08-20",
+      "harvest_date": "2026-07-24",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1853,17 +2494,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.821Z",
+      "created_at": "2026-12-06T19:54:20.962Z",
       "hit_count": 5,
       "review": {
-        "id": "017ce660-1a17-4b6a-a687-c9cd005a5bf0",
-        "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "f59e177b-5520-4bb7-bf8d-7f91c8386a5a",
+        "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 9,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Sleepy"
@@ -1880,15 +2523,47 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Heavy gassy kush. Put the lid back on and you can still smell it.",
-        "created_at": "2026-08-24T00:15:00.000Z",
-        "updated_at": "2026-08-24T00:15:00.000Z"
+        "created_at": "2026-08-24T20:15:00.000Z",
+        "updated_at": "2026-08-24T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "f59e177b-5520-4bb7-bf8d-7f91c8386a5a",
+          "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 9,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Sleepy"
+          ],
+          "aromas": [
+            "Gassy",
+            "Earthy",
+            "Sweet"
+          ],
+          "flavors": [
+            "Earthy",
+            "Gassy"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Heavy gassy kush. Put the lid back on and you can still smell it.",
+          "created_at": "2026-08-24T20:15:00.000Z",
+          "updated_at": "2026-08-24T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
-      "strain_id": "df8f5bdc-d630-4ac2-85fa-c0d55f365974",
+      "id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
+      "strain_id": "16b31dc1-2884-4007-9ab9-8b1bfc5dbe61",
       "product_name": "",
       "strain_name": "Tropicana Cookies",
       "strain_type": "hybrid",
@@ -1899,8 +2574,8 @@
       "concentrate_kind": "",
       "grower": "Carmel",
       "dispensary": "SQDC",
-      "purchase_date": "2026-08-04",
-      "harvest_date": "2026-06-30",
+      "purchase_date": "2026-08-05",
+      "harvest_date": "2026-07-01",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -1943,17 +2618,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.761Z",
+      "created_at": "2026-12-06T19:54:20.757Z",
       "hit_count": 6,
       "review": {
-        "id": "3b432fd0-b5e9-4cd8-ba90-fe353b4353ab",
-        "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
-        "overall_rating": 4,
-        "flavor_score": 4,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "bff34426-6392-4dd9-9911-6d7abe7eafe0",
+        "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 8,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Uplifted",
           "Focused"
@@ -1971,15 +2648,54 @@
         ],
         "would_buy_again": true,
         "notes": "Good orange nose, peppery finish.",
-        "created_at": "2026-08-08T00:15:00.000Z",
-        "updated_at": "2026-08-08T00:15:00.000Z"
+        "created_at": "2026-08-08T20:15:00.000Z",
+        "updated_at": "2026-08-08T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "bff34426-6392-4dd9-9911-6d7abe7eafe0",
+          "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 8,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Uplifted",
+            "Focused"
+          ],
+          "aromas": [
+            "Citrus",
+            "Gassy"
+          ],
+          "flavors": [
+            "Citrus",
+            "Spicy"
+          ],
+          "negatives": [
+            "Dry Mouth"
+          ],
+          "would_buy_again": true,
+          "notes": "Good orange nose, peppery finish.",
+          "created_at": "2026-08-08T20:15:00.000Z",
+          "updated_at": "2026-08-08T20:15:00.000Z"
+        }
+      ],
       "checkins": [
         {
-          "id": "14b1a2d4-9891-4cbb-b0bb-8593dbdea95f",
-          "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
-          "overall_rating": 3.5,
+          "id": "3a12b73b-1a61-45fd-b2d1-958541b23b25",
+          "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
+          "entry_kind": "sesh",
+          "overall_rating": 7,
           "trend": "faded",
+          "method": "",
+          "setup_note": "",
+          "partner_batch_id": null,
+          "mix_summary": "",
+          "hit_id": null,
           "aromas": [
             "Citrus"
           ],
@@ -1987,15 +2703,19 @@
             "Spicy",
             "Earthy"
           ],
+          "effects": [],
+          "negatives": [],
+          "moments": [],
           "note": "Nose is going, should have used a humidity pack.",
-          "created_at": "2026-09-01T00:15:00.000Z"
+          "created_at": "2026-09-01T20:15:00.000Z",
+          "updated_at": null
         }
       ],
       "notes_log": []
     },
     {
-      "id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
-      "strain_id": "f506805e-e9b6-4e09-9e6d-f35a63422e9f",
+      "id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
+      "strain_id": "b8737b6f-b278-4fa1-966f-610273d6756c",
       "product_name": "",
       "strain_name": "Jack Herer",
       "strain_type": "sativa",
@@ -2006,8 +2726,8 @@
       "concentrate_kind": "",
       "grower": "Spinach",
       "dispensary": "SQDC",
-      "purchase_date": "2026-07-04",
-      "harvest_date": "2026-05-30",
+      "purchase_date": "2026-07-05",
+      "harvest_date": "2026-05-31",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -2042,17 +2762,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.804Z",
+      "created_at": "2026-12-06T19:54:20.905Z",
       "hit_count": 5,
       "review": {
-        "id": "39821f2f-b312-4325-9a9d-9907dc8b53a0",
-        "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
-        "overall_rating": 3.5,
-        "flavor_score": 3.5,
-        "potency_score": 3,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 4,
+        "id": "f08845f4-ecbd-49c1-ba19-1f663d517dbb",
+        "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
+        "label": "",
+        "overall_rating": 7,
+        "flavor_score": 7,
+        "potency_score": 6,
+        "smoothness_score": 8,
+        "burn_score": 7.5,
+        "bag_appeal_score": 8,
+        "value_score": 8,
         "effects": [
           "Focused",
           "Clear-Headed",
@@ -2072,15 +2794,50 @@
         ],
         "would_buy_again": false,
         "notes": "Clean daytime smoke. Not much staying power.",
-        "created_at": "2026-07-09T00:15:00.000Z",
-        "updated_at": "2026-07-09T00:15:00.000Z"
+        "created_at": "2026-07-09T20:15:00.000Z",
+        "updated_at": "2026-07-09T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "f08845f4-ecbd-49c1-ba19-1f663d517dbb",
+          "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
+          "label": "",
+          "overall_rating": 7,
+          "flavor_score": 7,
+          "potency_score": 6,
+          "smoothness_score": 8,
+          "burn_score": 7.5,
+          "bag_appeal_score": 8,
+          "value_score": 8,
+          "effects": [
+            "Focused",
+            "Clear-Headed",
+            "Talkative"
+          ],
+          "aromas": [
+            "Pine",
+            "Citrus",
+            "Spicy"
+          ],
+          "flavors": [
+            "Pine",
+            "Citrus"
+          ],
+          "negatives": [
+            "Short-Lived"
+          ],
+          "would_buy_again": false,
+          "notes": "Clean daytime smoke. Not much staying power.",
+          "created_at": "2026-07-09T20:15:00.000Z",
+          "updated_at": "2026-07-09T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
-      "strain_id": "6b1792d6-e005-40fd-8b43-20a4f8913314",
+      "id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
+      "strain_id": "25c66856-3abe-476d-8ea9-44c262fdf62c",
       "product_name": "",
       "strain_name": "GMO Cookies",
       "strain_type": "indica",
@@ -2091,8 +2848,8 @@
       "concentrate_kind": "",
       "grower": "BLKMKT",
       "dispensary": "SQDC",
-      "purchase_date": "2026-06-24",
-      "harvest_date": "2026-05-20",
+      "purchase_date": "2026-06-25",
+      "harvest_date": "2026-05-21",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -2135,17 +2892,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.780Z",
+      "created_at": "2026-12-06T19:54:20.818Z",
       "hit_count": 7,
       "review": {
-        "id": "30ebb29b-e38c-4601-9a1c-dcd81aa0695c",
-        "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
-        "overall_rating": 4.5,
-        "flavor_score": 4.5,
-        "potency_score": 5,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "e1f3ea87-6de3-4271-8457-66ffe8186d47",
+        "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
+        "label": "",
+        "overall_rating": 9,
+        "flavor_score": 9,
+        "potency_score": 10,
+        "smoothness_score": 8,
+        "burn_score": 9,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Sleepy",
@@ -2163,15 +2922,48 @@
         "negatives": [],
         "would_buy_again": true,
         "notes": "Garlic and diesel out of the jar, peppery on the exhale.",
-        "created_at": "2026-06-29T00:15:00.000Z",
-        "updated_at": "2026-06-29T00:15:00.000Z"
+        "created_at": "2026-06-29T20:15:00.000Z",
+        "updated_at": "2026-06-29T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "e1f3ea87-6de3-4271-8457-66ffe8186d47",
+          "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
+          "label": "",
+          "overall_rating": 9,
+          "flavor_score": 9,
+          "potency_score": 10,
+          "smoothness_score": 8,
+          "burn_score": 9,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Sleepy",
+            "Hungry"
+          ],
+          "aromas": [
+            "Garlic / Funk: Garlic / GMO",
+            "Gassy: Diesel",
+            "Earthy"
+          ],
+          "flavors": [
+            "Gassy",
+            "Spicy: Black Pepper"
+          ],
+          "negatives": [],
+          "would_buy_again": true,
+          "notes": "Garlic and diesel out of the jar, peppery on the exhale.",
+          "created_at": "2026-06-29T20:15:00.000Z",
+          "updated_at": "2026-06-29T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     },
     {
-      "id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
-      "strain_id": "df8f5bdc-d630-4ac2-85fa-c0d55f365974",
+      "id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
+      "strain_id": "16b31dc1-2884-4007-9ab9-8b1bfc5dbe61",
       "product_name": "",
       "strain_name": "Tropicana Cookies",
       "strain_type": "hybrid",
@@ -2182,8 +2974,8 @@
       "concentrate_kind": "",
       "grower": "Simply Bare",
       "dispensary": "SQDC",
-      "purchase_date": "2026-04-21",
-      "harvest_date": "2026-03-17",
+      "purchase_date": "2026-04-22",
+      "harvest_date": "2026-03-18",
       "date_kind": "packaged",
       "batch_code": "",
       "initial_amount": 3.5,
@@ -2226,17 +3018,19 @@
       "is_pinned": false,
       "photos": [],
       "bud_flaws": [],
-      "created_at": "2026-12-05T20:34:11.760Z",
+      "created_at": "2026-12-06T19:54:20.753Z",
       "hit_count": 6,
       "review": {
-        "id": "5dc169d8-b02d-4635-846c-27a74a44377d",
-        "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
-        "overall_rating": 4,
-        "flavor_score": 3.5,
-        "potency_score": 4,
-        "smoothness_score": 4,
-        "bag_appeal_score": 4,
-        "value_score": 3.5,
+        "id": "849e840f-1303-4d92-8ab8-d01a081f6c9c",
+        "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
+        "label": "",
+        "overall_rating": 8,
+        "flavor_score": 7,
+        "potency_score": 8,
+        "smoothness_score": 8,
+        "burn_score": 8,
+        "bag_appeal_score": 8,
+        "value_score": 7,
         "effects": [
           "Relaxed",
           "Uplifted"
@@ -2254,51 +3048,84 @@
         ],
         "would_buy_again": true,
         "notes": "Smooth, but smells better than it tastes.",
-        "created_at": "2026-04-26T00:15:00.000Z",
-        "updated_at": "2026-04-26T00:15:00.000Z"
+        "created_at": "2026-04-26T20:15:00.000Z",
+        "updated_at": "2026-04-26T20:15:00.000Z"
       },
+      "reviews": [
+        {
+          "id": "849e840f-1303-4d92-8ab8-d01a081f6c9c",
+          "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
+          "label": "",
+          "overall_rating": 8,
+          "flavor_score": 7,
+          "potency_score": 8,
+          "smoothness_score": 8,
+          "burn_score": 8,
+          "bag_appeal_score": 8,
+          "value_score": 7,
+          "effects": [
+            "Relaxed",
+            "Uplifted"
+          ],
+          "aromas": [
+            "Earthy",
+            "Citrus"
+          ],
+          "flavors": [
+            "Spicy",
+            "Earthy"
+          ],
+          "negatives": [
+            "Muted Terps"
+          ],
+          "would_buy_again": true,
+          "notes": "Smooth, but smells better than it tastes.",
+          "created_at": "2026-04-26T20:15:00.000Z",
+          "updated_at": "2026-04-26T20:15:00.000Z"
+        }
+      ],
       "checkins": [],
       "notes_log": []
     }
   ],
   "notes": [
     {
-      "id": "fa8e6994-dd6d-41c8-acf2-ca67592eb9ea",
+      "id": "1de2d6e4-0fc1-475c-9d0d-ff3f719775f7",
       "strain_id": null,
-      "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
+      "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
       "body": "Same core three as the San Rafael jar, just listed without %.",
-      "created_at": "2026-12-02T01:15:00.000Z",
-      "updated_at": "2026-12-02T01:15:00.000Z"
+      "created_at": "2026-12-02T20:15:00.000Z",
+      "updated_at": "2026-12-02T20:15:00.000Z"
     },
     {
-      "id": "1c986b9f-3435-4509-8be1-ac2335c66a2b",
+      "id": "b6200820-0b4e-4541-bf75-0d14a3b5b881",
       "strain_id": null,
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "body": "Best in the dry herb vape at 185°C. The bong flattens the citrus.",
-      "created_at": "2026-11-24T01:15:00.000Z",
-      "updated_at": "2026-11-24T01:15:00.000Z"
+      "created_at": "2026-11-24T20:15:00.000Z",
+      "updated_at": "2026-11-24T20:15:00.000Z"
     },
     {
-      "id": "38b51817-77de-40d9-a8ae-7fcab81ac1a4",
-      "strain_id": "6b1792d6-e005-40fd-8b43-20a4f8913314",
+      "id": "bfc64bc8-ea8b-40bd-9d81-239a11617e21",
+      "strain_id": "25c66856-3abe-476d-8ea9-44c262fdf62c",
       "batch_id": null,
       "body": "Check the pack date before buying this one again.",
-      "created_at": "2026-11-07T01:15:00.000Z",
-      "updated_at": "2026-11-07T01:15:00.000Z"
+      "created_at": "2026-11-07T20:15:00.000Z",
+      "updated_at": "2026-11-07T20:15:00.000Z"
     },
     {
-      "id": "1d4210b4-ad59-43b0-8fd0-4c11b1ae9f3f",
-      "strain_id": "df8f5bdc-d630-4ac2-85fa-c0d55f365974",
+      "id": "63a7936c-3820-4419-9bcd-2d5690c9ab5c",
+      "strain_id": "16b31dc1-2884-4007-9ab9-8b1bfc5dbe61",
       "batch_id": null,
       "body": "Carmel's cut is the one to buy. The Simply Bare batch was much earthier.",
-      "created_at": "2026-08-10T00:15:00.000Z",
-      "updated_at": "2026-08-10T00:15:00.000Z"
+      "created_at": "2026-08-10T20:15:00.000Z",
+      "updated_at": "2026-08-10T20:15:00.000Z"
     }
   ],
   "hits": [
     {
-      "id": "65094d29-5cd9-4ca5-870c-2987e4e6fc51",
-      "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
+      "id": "633f5fea-40cc-4f35-8057-4bcd8b9abc6a",
+      "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
       "strain_name": "Cuban Linx",
       "category": "cart",
       "concentrate_kind": "live_rosin",
@@ -2310,12 +3137,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.23495000000000002,
-      "logged_at": "2026-12-05T02:15:00.000Z",
+      "logged_at": "2026-12-05T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "16339000-bf6d-48c2-957e-9b81659f369b",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "f7f543fd-e319-4687-9af9-b62f685dc3fe",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2327,46 +3154,46 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-12-05T00:15:00.000Z",
+      "logged_at": "2026-12-05T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "00a527c8-0953-4bdd-87c0-60e7a0af9027",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "47eae981-8c04-49bc-a3b5-da8d93b999b2",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
       "ingestible_kind": "",
-      "mix_group_id": "f21fda56-a4e1-4741-8f54-571f244874b3",
+      "mix_group_id": "8bef21aa-4268-4b43-9c61-27752236d517",
       "grower": "Carmel",
       "method": "dry_herb_vape",
       "amount": 0.14,
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3996000000000002,
-      "logged_at": "2026-12-04T02:15:00.000Z",
+      "logged_at": "2026-12-04T21:15:00.000Z",
       "note": "Fruit bomb vape bowl"
     },
     {
-      "id": "29fa0a08-64d5-496c-af67-6eeb7b7a03b4",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "f9468b6c-f4c9-4efc-bad4-da37b9e2d1b4",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
       "ingestible_kind": "",
-      "mix_group_id": "f21fda56-a4e1-4741-8f54-571f244874b3",
+      "mix_group_id": "8bef21aa-4268-4b43-9c61-27752236d517",
       "grower": "Nugz",
       "method": "dry_herb_vape",
       "amount": 0.04,
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9996,
-      "logged_at": "2026-12-04T02:15:00.000Z",
+      "logged_at": "2026-12-04T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "89c62c25-9005-4051-a0e1-b4dec1a9012e",
-      "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
+      "id": "037e1129-30a3-4ed7-9439-96e78757047b",
+      "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -2378,12 +3205,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.8568571428571429,
-      "logged_at": "2026-12-04T00:15:00.000Z",
+      "logged_at": "2026-12-04T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "12360e30-ca4e-4367-8d79-35fd90d026bb",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "d67b9048-2147-4150-a763-9b94c8cfee0e",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2395,12 +3222,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-12-03T23:15:00.000Z",
+      "logged_at": "2026-12-04T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "a4e00656-7161-46fd-a6d9-cb4f0c4e3f34",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "1e5d9656-673b-4c00-b5a5-63d844b78a40",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -2412,12 +3239,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-12-03T03:15:00.000Z",
+      "logged_at": "2026-12-03T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "74a175d5-23a2-4c5f-8e37-00ae19d54270",
-      "batch_id": "ed3041e2-b56e-4242-8f02-681fe31aa6c3",
+      "id": "237b1e8c-c795-4e0b-b447-a2cf6bb0d6db",
+      "batch_id": "9c3af6aa-b51b-44f9-9b8b-501728b4baf5",
       "strain_name": "Reign Drops 30:0",
       "category": "edible",
       "concentrate_kind": "",
@@ -2429,12 +3256,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 1.1663333333333334,
-      "logged_at": "2026-12-03T01:15:00.000Z",
+      "logged_at": "2026-12-03T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "2d92830f-704f-4a56-8d58-a77ac59098ca",
-      "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
+      "id": "3991d76b-1575-4ac0-84c5-78d0059e2de0",
+      "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -2446,12 +3273,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.8568571428571429,
-      "logged_at": "2026-12-01T23:15:00.000Z",
+      "logged_at": "2026-12-02T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "5a39ddd1-7219-457c-80e4-8a70c262cbd0",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "b8f3b5e2-7a9f-4ef1-8a62-c9de2cc5ae36",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2463,12 +3290,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-12-01T22:15:00.000Z",
+      "logged_at": "2026-12-02T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "958e407e-262d-450e-8c9b-fec8d201d1aa",
-      "batch_id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
+      "id": "10a72587-1d2b-4673-962d-80022c5ce456",
+      "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
       "strain_name": "Lavender Jones",
       "category": "flower",
       "concentrate_kind": "",
@@ -2480,12 +3307,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3368000000000002,
-      "logged_at": "2026-12-01T01:15:00.000Z",
+      "logged_at": "2026-12-01T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "85f0a85a-304e-4e38-b776-2abb6b77079b",
-      "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
+      "id": "e5b7cbb7-1091-4e76-b1ba-8becea3d03fa",
+      "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
       "strain_name": "Cuban Linx",
       "category": "cart",
       "concentrate_kind": "live_rosin",
@@ -2497,12 +3324,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.23495000000000002,
-      "logged_at": "2026-12-01T01:15:00.000Z",
+      "logged_at": "2026-12-01T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "292d25dc-9aad-4d8d-84ef-06a5d5872a1d",
-      "batch_id": "e23f0c5c-ef47-4f13-bbcf-ee2515fd4227",
+      "id": "9911b94c-26af-440c-a97d-6136eda2feb2",
+      "batch_id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
       "strain_name": "Blue Dream",
       "category": "flower",
       "concentrate_kind": "",
@@ -2514,12 +3341,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.9253714285714285,
-      "logged_at": "2026-12-01T00:15:00.000Z",
+      "logged_at": "2026-12-01T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "03bc8128-84db-422c-8ac9-a2685262316f",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "c5e0af99-dbd3-4640-b083-93af4da03736",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2531,12 +3358,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-30T03:15:00.000Z",
+      "logged_at": "2026-11-30T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "11bb860e-2fc7-465d-8ca7-fb91830eba23",
-      "batch_id": "1e39daf9-bc09-4270-818b-b25735039d45",
+      "id": "28a20746-60b4-4ba0-b083-b6a5f16acaad",
+      "batch_id": "eaab012d-5270-4447-97b9-c54fc029e169",
       "strain_name": "Sour Cherry Gummies",
       "category": "edible",
       "concentrate_kind": "",
@@ -2548,12 +3375,12 @@
       "unit": "mg",
       "count": 1,
       "cost_estimate": 2.4975,
-      "logged_at": "2026-11-29T23:15:00.000Z",
+      "logged_at": "2026-11-30T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "86c60bf2-df75-455d-b0fa-c7a137927016",
-      "batch_id": "206b4d0e-b9d5-460a-a775-2ffcb46e8351",
+      "id": "09195ef9-7660-4227-9b00-7ddaf89a3cae",
+      "batch_id": "b224358f-7230-4138-9da4-5e63bd10347b",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -2565,12 +3392,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.8568571428571429,
-      "logged_at": "2026-11-29T22:15:00.000Z",
+      "logged_at": "2026-11-30T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "e935e3fc-b8f0-45f3-ae31-d6a22aa4617b",
-      "batch_id": "0c4faf0f-47a3-45cd-ac01-104cb3ae4d3c",
+      "id": "7298bba1-200b-4e81-847a-b33dc222f5d3",
+      "batch_id": "2d18b053-5bf2-4fb9-b088-05a1baa0aefc",
       "strain_name": "Live Rosin Raspberry Chews (Pink Kush)",
       "category": "edible",
       "concentrate_kind": "",
@@ -2582,46 +3409,46 @@
       "unit": "mg",
       "count": 1,
       "cost_estimate": 4.495,
-      "logged_at": "2026-11-29T22:15:00.000Z",
+      "logged_at": "2026-11-30T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "fdf76049-36ab-4180-bb2a-038eeeeac1b6",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "e7944634-5a0e-4111-a7a7-10047d9ba181",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
       "ingestible_kind": "",
-      "mix_group_id": "b4debe73-a519-4574-bc67-ef9090f2803f",
+      "mix_group_id": "52b03ce4-298e-4fbf-9065-a44d9dc543f2",
       "grower": "Carmel",
       "method": "dry_herb_vape",
       "amount": 0.14,
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3996000000000002,
-      "logged_at": "2026-11-29T02:15:00.000Z",
+      "logged_at": "2026-11-29T21:15:00.000Z",
       "note": "Tropicana + Papaya sandwich chamber at 195°C"
     },
     {
-      "id": "7db6063e-a32d-49e9-9020-cef3555109a8",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "dc562bc2-48a1-4888-9742-f7a493a45d8d",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
       "ingestible_kind": "",
-      "mix_group_id": "b4debe73-a519-4574-bc67-ef9090f2803f",
+      "mix_group_id": "52b03ce4-298e-4fbf-9065-a44d9dc543f2",
       "grower": "Nugz",
       "method": "dry_herb_vape",
       "amount": 0.04,
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9996,
-      "logged_at": "2026-11-29T02:15:00.000Z",
+      "logged_at": "2026-11-29T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "907b6513-3b93-4b43-8522-3ced5a80701f",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "a89ef42f-9858-4b1c-a475-9fc6bd443c0f",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -2633,12 +3460,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-11-29T00:15:00.000Z",
+      "logged_at": "2026-11-29T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "2cce135a-fc57-40fa-b145-a3b8568e4891",
-      "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
+      "id": "b40430be-fda8-40ea-8141-adec8ae924e8",
+      "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2650,12 +3477,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 6.427142857142857,
-      "logged_at": "2026-11-28T02:15:00.000Z",
+      "logged_at": "2026-11-28T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "6b84baf4-a5f2-4b19-bf83-cc6c220a5ddb",
-      "batch_id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
+      "id": "d7249e84-7cc4-43dd-bd30-5f718a9c7150",
+      "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
       "strain_name": "Cuban Linx",
       "category": "flower",
       "concentrate_kind": "",
@@ -2667,12 +3494,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-28T01:15:00.000Z",
+      "logged_at": "2026-11-28T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "96ee3ea8-67aa-4611-b014-91c5758e07b8",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "baaf9a03-c214-4ead-b3a6-dec88345f948",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2684,12 +3511,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-27T02:15:00.000Z",
+      "logged_at": "2026-11-27T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "5cafd512-b764-4445-a1a2-ab1337e9a06f",
-      "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
+      "id": "b4fe8276-e8a1-4fc1-a1ec-d929e442cbd2",
+      "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
       "strain_name": "Cuban Linx",
       "category": "cart",
       "concentrate_kind": "live_rosin",
@@ -2701,12 +3528,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.23495000000000002,
-      "logged_at": "2026-11-27T00:15:00.000Z",
+      "logged_at": "2026-11-27T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "642afe3b-b678-425d-91fa-a3f34562d47d",
-      "batch_id": "e23f0c5c-ef47-4f13-bbcf-ee2515fd4227",
+      "id": "ce870147-abd1-46dd-889d-33929a75ed37",
+      "batch_id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
       "strain_name": "Blue Dream",
       "category": "flower",
       "concentrate_kind": "",
@@ -2718,12 +3545,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.9253714285714285,
-      "logged_at": "2026-11-26T23:15:00.000Z",
+      "logged_at": "2026-11-27T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "90ab7855-715f-4e82-8e88-8525e84e5c22",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "69834bda-17bb-419a-a01b-dcf479e57621",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -2735,12 +3562,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-11-26T02:15:00.000Z",
+      "logged_at": "2026-11-26T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "459f9965-6b2d-4e1d-92f9-48c366453fc6",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "6bd131f2-0978-4973-a03e-6fbc047a43af",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -2752,12 +3579,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-11-25T03:15:00.000Z",
+      "logged_at": "2026-11-25T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "0011f70c-4d4b-49ff-9b04-aa1258f5602c",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "f5bbcd69-2c16-4cf4-a9cb-03ed0f66e4b1",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2769,12 +3596,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-25T01:15:00.000Z",
+      "logged_at": "2026-11-25T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "145b4c68-b0a7-4627-a6b7-7602c4a98bc9",
-      "batch_id": "ed3041e2-b56e-4242-8f02-681fe31aa6c3",
+      "id": "b8d34fa6-9d30-49d9-ae0b-f74140c2796f",
+      "batch_id": "9c3af6aa-b51b-44f9-9b8b-501728b4baf5",
       "strain_name": "Reign Drops 30:0",
       "category": "edible",
       "concentrate_kind": "",
@@ -2786,12 +3613,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 1.1663333333333334,
-      "logged_at": "2026-11-25T00:15:00.000Z",
+      "logged_at": "2026-11-25T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "95c5e308-4a0c-4226-a970-6c19b87970ac",
-      "batch_id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
+      "id": "4df60b1b-37bb-416d-841f-004fb40f8122",
+      "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
       "strain_name": "Lavender Jones",
       "category": "flower",
       "concentrate_kind": "",
@@ -2803,12 +3630,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3368000000000002,
-      "logged_at": "2026-11-24T00:15:00.000Z",
+      "logged_at": "2026-11-24T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d3f86cf5-37c9-4f08-8a1f-0606b8530908",
-      "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
+      "id": "7ee44f57-deba-4a99-b6a1-ff346f6ad1bf",
+      "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
       "strain_name": "Cuban Linx",
       "category": "cart",
       "concentrate_kind": "live_rosin",
@@ -2820,12 +3647,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.23495000000000002,
-      "logged_at": "2026-11-23T23:15:00.000Z",
+      "logged_at": "2026-11-24T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "a51982d7-0d6a-496b-b88e-9981496c1bd7",
-      "batch_id": "e23f0c5c-ef47-4f13-bbcf-ee2515fd4227",
+      "id": "397ad001-5323-4b4d-997b-f453728c1eaa",
+      "batch_id": "250395cc-a1d0-4ea2-ac45-f8b9ae4c9dc6",
       "strain_name": "Blue Dream",
       "category": "flower",
       "concentrate_kind": "",
@@ -2837,12 +3664,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 0.9253714285714285,
-      "logged_at": "2026-11-23T22:15:00.000Z",
+      "logged_at": "2026-11-24T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c25d2ed4-bcf2-4c7a-b4a4-c27abf11d8f4",
-      "batch_id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
+      "id": "14cd2836-70db-44b9-9016-cfcf6d11f533",
+      "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
       "strain_name": "Cuban Linx",
       "category": "flower",
       "concentrate_kind": "",
@@ -2854,12 +3681,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-23T00:15:00.000Z",
+      "logged_at": "2026-11-23T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "898285e7-1eee-4b9e-940b-05f39a3e4d3a",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "7facbc75-1eb6-485a-8084-854802f4ad1a",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2871,12 +3698,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-23T00:15:00.000Z",
+      "logged_at": "2026-11-23T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "89d057e0-7213-47a0-b3f7-79ce72ec890d",
-      "batch_id": "1e39daf9-bc09-4270-818b-b25735039d45",
+      "id": "bb90bbe5-9802-417b-b950-473f589e7a34",
+      "batch_id": "eaab012d-5270-4447-97b9-c54fc029e169",
       "strain_name": "Sour Cherry Gummies",
       "category": "edible",
       "concentrate_kind": "",
@@ -2888,12 +3715,12 @@
       "unit": "mg",
       "count": 1,
       "cost_estimate": 2.4975,
-      "logged_at": "2026-11-22T22:15:00.000Z",
+      "logged_at": "2026-11-23T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "aacdc4bc-6fd5-41a5-9580-e8cf135928bc",
-      "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
+      "id": "f22ba945-a520-48a1-9362-891aa6714b2e",
+      "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2905,12 +3732,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 6.427142857142857,
-      "logged_at": "2026-11-21T01:15:00.000Z",
+      "logged_at": "2026-11-21T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d9c9a9d3-af39-409d-b5ac-7de0fd27ff55",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "fcde843f-dace-492d-b049-7f1840fee269",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -2922,12 +3749,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-11-20T23:15:00.000Z",
+      "logged_at": "2026-11-21T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "b60d82e7-96ec-48cf-8942-b5b770ea2f4f",
-      "batch_id": "ef0d7642-3e9c-4b58-9fd0-d11849c926fc",
+      "id": "98aac655-d38a-4931-be42-b361d3c013d3",
+      "batch_id": "89185c65-81be-4ce7-bfa4-147891de886e",
       "strain_name": "Cuban Linx",
       "category": "cart",
       "concentrate_kind": "live_rosin",
@@ -2939,12 +3766,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.23495000000000002,
-      "logged_at": "2026-11-20T22:15:00.000Z",
+      "logged_at": "2026-11-21T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "fa123cb4-92f4-4e01-8d3d-e05d5ff8b25c",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "575839db-56a5-4572-837c-73426dfba9e1",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -2956,12 +3783,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-19T23:15:00.000Z",
+      "logged_at": "2026-11-20T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "53dceb4e-436c-4568-9423-595072e2a8fc",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "b8674990-a4fe-41c7-9344-4fc9bef1d677",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -2973,12 +3800,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-11-19T01:15:00.000Z",
+      "logged_at": "2026-11-19T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "3d9ee046-5cc0-4b90-a561-f73317300a2e",
-      "batch_id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
+      "id": "f351d341-1d8d-47ad-a6df-9414337f2d7e",
+      "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
       "strain_name": "Cuban Linx",
       "category": "flower",
       "concentrate_kind": "",
@@ -2990,12 +3817,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-18T23:15:00.000Z",
+      "logged_at": "2026-11-19T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "84ac8d83-8897-4b06-ab36-39e497bab845",
-      "batch_id": "ed3041e2-b56e-4242-8f02-681fe31aa6c3",
+      "id": "ad6154b7-50ca-4725-a1ff-36613f0e4270",
+      "batch_id": "9c3af6aa-b51b-44f9-9b8b-501728b4baf5",
       "strain_name": "Reign Drops 30:0",
       "category": "edible",
       "concentrate_kind": "",
@@ -3007,12 +3834,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 1.1663333333333334,
-      "logged_at": "2026-11-17T23:15:00.000Z",
+      "logged_at": "2026-11-18T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "207e379f-5f57-4f0e-9fed-99a356aed3c2",
-      "batch_id": "d85b849c-6c90-41ea-ba10-e19f913c1ef8",
+      "id": "65c91aca-7520-48dd-aaac-19eec17bb051",
+      "batch_id": "1487605f-e143-456a-8e2e-e994d5e3dd89",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3024,12 +3851,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-17T22:15:00.000Z",
+      "logged_at": "2026-11-18T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "4edaab86-dbb6-46f9-9fc7-d08e05e9336b",
-      "batch_id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
+      "id": "a3702802-438d-4caa-aff2-3df29a431d24",
+      "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
       "strain_name": "Lavender Jones",
       "category": "flower",
       "concentrate_kind": "",
@@ -3041,12 +3868,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3368000000000002,
-      "logged_at": "2026-11-16T23:15:00.000Z",
+      "logged_at": "2026-11-17T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "b6baab93-e2bf-4bfd-a6a5-0ef80b6c7eda",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "8d928b13-cc93-4b36-8e08-4fb74fe8c32a",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -3058,12 +3885,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-11-16T02:15:00.000Z",
+      "logged_at": "2026-11-16T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d9239306-6e59-4c52-b14d-809ca3d859e0",
-      "batch_id": "94514a50-59ef-4330-93d4-f6e3f1267ba1",
+      "id": "3891a95b-102b-42e8-a3e2-ed900f5bfae6",
+      "batch_id": "953c9b20-3241-4b34-a07e-891c5ccc9144",
       "strain_name": "Cuban Linx",
       "category": "flower",
       "concentrate_kind": "",
@@ -3075,12 +3902,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-11-15T22:15:00.000Z",
+      "logged_at": "2026-11-16T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "86818573-6466-4188-bf4a-68acac405266",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "c5d296b9-0d1c-40bc-a3ea-39453ef2ad19",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3092,12 +3919,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-11-14T22:15:00.000Z",
+      "logged_at": "2026-11-15T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "e8812579-0391-479b-b3e1-c8fc998bc9b9",
-      "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
+      "id": "1a427692-ef3c-4692-909a-38ac4507d117",
+      "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3109,12 +3936,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 6.427142857142857,
-      "logged_at": "2026-11-14T00:15:00.000Z",
+      "logged_at": "2026-11-14T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "618fc60c-acbd-44ec-ae74-ba4a1d1c5af0",
-      "batch_id": "ed3041e2-b56e-4242-8f02-681fe31aa6c3",
+      "id": "b9125e18-d2d9-4aa4-8f26-a34c91b02550",
+      "batch_id": "9c3af6aa-b51b-44f9-9b8b-501728b4baf5",
       "strain_name": "Reign Drops 30:0",
       "category": "edible",
       "concentrate_kind": "",
@@ -3126,12 +3953,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 1.1663333333333334,
-      "logged_at": "2026-11-12T22:15:00.000Z",
+      "logged_at": "2026-11-13T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "8094cae0-1bd7-4ba9-9155-147dd4123568",
-      "batch_id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
+      "id": "55d5fd35-4859-4a30-bedb-fdb5442929ae",
+      "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
       "strain_name": "Tangie",
       "category": "flower",
       "concentrate_kind": "",
@@ -3143,12 +3970,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1310857142857145,
-      "logged_at": "2026-11-12T01:15:00.000Z",
+      "logged_at": "2026-11-12T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "f153d185-f8c3-481f-842f-b0f733ec7193",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "473359be-8455-4dee-b9b5-0770ecbdb519",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -3160,12 +3987,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-11-12T00:15:00.000Z",
+      "logged_at": "2026-11-12T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "306f2433-d803-4236-98a3-38eb5b23c738",
-      "batch_id": "915e531e-dfbc-4c19-8c4a-1a6bbf0d3ef2",
+      "id": "89daf2e4-5252-453c-98f2-4b851083eb61",
+      "batch_id": "67345792-1bcc-41e3-93fc-78e5fd54b737",
       "strain_name": "Lavender Jones",
       "category": "flower",
       "concentrate_kind": "",
@@ -3177,12 +4004,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.3368000000000002,
-      "logged_at": "2026-11-11T22:15:00.000Z",
+      "logged_at": "2026-11-12T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "066e63df-5d0d-4cf0-a02c-c1de2ef16494",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "524b88b8-408c-415f-9c5c-73f2b86afef8",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3194,29 +4021,29 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
+      "logged_at": "2026-11-10T17:15:00.000Z",
+      "note": ""
+    },
+    {
+      "id": "217763fc-3e48-4e27-81fb-8b87ad2b1480",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
+      "strain_name": "Super Lemon Haze",
+      "category": "cart",
+      "concentrate_kind": "distillate",
+      "ingestible_kind": "",
+      "mix_group_id": null,
+      "grower": "General Admission",
+      "method": "cart",
+      "amount": 0.005,
+      "unit": "mL",
+      "count": 1,
+      "cost_estimate": 0.17495000000000002,
       "logged_at": "2026-11-09T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "54396a2b-40ca-42f9-a279-93afd54fd414",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
-      "strain_name": "Super Lemon Haze",
-      "category": "cart",
-      "concentrate_kind": "distillate",
-      "ingestible_kind": "",
-      "mix_group_id": null,
-      "grower": "General Admission",
-      "method": "cart",
-      "amount": 0.005,
-      "unit": "mL",
-      "count": 1,
-      "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-11-09T03:15:00.000Z",
-      "note": ""
-    },
-    {
-      "id": "2ac0400e-6416-4718-9749-1a50c0e892ca",
-      "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
+      "id": "d2ebb66d-a77b-4156-afcf-c2a8eb32aaca",
+      "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3228,12 +4055,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 6.427142857142857,
-      "logged_at": "2026-11-08T23:15:00.000Z",
+      "logged_at": "2026-11-09T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "ed0d3317-e511-4887-8b0c-681a9448299f",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "4f2ec85e-633b-4d29-a54d-3e8e9658f37a",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -3245,12 +4072,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-11-07T01:15:00.000Z",
+      "logged_at": "2026-11-07T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "295c6d49-3a44-4443-8b7e-73c7b1da677f",
-      "batch_id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
+      "id": "5a903913-2121-4bff-a421-bd3b87e988f2",
+      "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
       "strain_name": "Tangie",
       "category": "flower",
       "concentrate_kind": "",
@@ -3262,12 +4089,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1310857142857145,
-      "logged_at": "2026-11-07T00:15:00.000Z",
+      "logged_at": "2026-11-07T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "ff72fedb-bf9c-40d5-a9b7-a46343380668",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "e5b62995-68ee-45e1-91ba-40708188500a",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -3279,12 +4106,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-11-05T23:15:00.000Z",
+      "logged_at": "2026-11-06T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "0b9031b7-dc9d-4711-ba8c-01f37425926f",
-      "batch_id": "f206f2d7-428a-436c-9d2a-8a38efeed96a",
+      "id": "7d0756d4-604f-4de8-b683-4ec4c0309bc7",
+      "batch_id": "ca192617-d792-4bbf-9c2f-35257cd89901",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3296,12 +4123,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 6.427142857142857,
-      "logged_at": "2026-11-04T22:15:00.000Z",
+      "logged_at": "2026-11-05T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "1d7a12ba-51e4-46da-8750-0a7bade0349a",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "9b59b9a0-c62f-4272-acc3-3e6783a4dce3",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3313,12 +4140,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-11-03T02:15:00.000Z",
+      "logged_at": "2026-11-03T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "f8b75127-bb3f-41c9-a6b9-b36afd508b66",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "04b4f05b-5eba-4d27-8789-4f5be4647e05",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3330,12 +4157,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
-      "logged_at": "2026-11-02T03:15:00.000Z",
+      "logged_at": "2026-11-02T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "6df7c51f-889e-47f4-93a9-141fef46b4a1",
-      "batch_id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
+      "id": "41f3a16d-57b7-41ea-9293-0f0702b8bf83",
+      "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
       "strain_name": "Tangie",
       "category": "flower",
       "concentrate_kind": "",
@@ -3347,12 +4174,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1310857142857145,
-      "logged_at": "2026-11-01T23:15:00.000Z",
+      "logged_at": "2026-11-02T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c46f71b9-02fd-4e64-9fb9-ff6484f7d69d",
-      "batch_id": "453cbc6c-2e4e-4acd-b0dd-338ec30a5ff2",
+      "id": "655f40ec-21b0-4574-94a4-240f84bb118e",
+      "batch_id": "0ca590dc-b855-4fbd-aff5-3e87eff73da7",
       "strain_name": "Papaya",
       "category": "concentrate",
       "concentrate_kind": "live_rosin",
@@ -3364,12 +4191,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.4995000000000003,
-      "logged_at": "2026-10-31T21:15:00.000Z",
+      "logged_at": "2026-11-01T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d69aca83-40b6-46d7-a297-6e3beabce657",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "2b7f597c-4e1d-49db-b80f-e0ae8e81f613",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -3381,12 +4208,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-10-30T23:15:00.000Z",
+      "logged_at": "2026-10-31T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "592de25b-a952-4c96-86d1-c92011d2f61b",
-      "batch_id": "f307072f-96cf-4fd7-89dc-34c3825ae3c8",
+      "id": "002f0a35-aefd-4183-aa9e-bfb5595db5b5",
+      "batch_id": "49883af8-1b7b-4676-a18b-74eec782ae69",
       "strain_name": "Tangie",
       "category": "flower",
       "concentrate_kind": "",
@@ -3398,12 +4225,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1310857142857145,
-      "logged_at": "2026-10-29T21:15:00.000Z",
+      "logged_at": "2026-10-30T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "4e9f8b38-f5fb-4aa2-b901-67dbb92d40ef",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "cbb22c96-518c-49ca-b815-caa136c8c3e2",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3415,12 +4242,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-10-28T00:15:00.000Z",
+      "logged_at": "2026-10-28T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c401dbe0-926b-46c5-a5b6-03eacdf32b23",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "9aec6b00-7c06-49dd-8d47-e1e2d0340009",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3432,12 +4259,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
-      "logged_at": "2026-10-27T01:15:00.000Z",
+      "logged_at": "2026-10-27T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "946a094a-c33b-4b0d-bb6c-913b12983c77",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "b2f0a00b-292f-4f74-a551-5488211b44a4",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -3449,12 +4276,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-10-25T22:15:00.000Z",
+      "logged_at": "2026-10-26T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "8a44463d-3c0f-49b2-84dc-cdf8745f30a0",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "c1833617-b319-4084-931c-48ac633060b9",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3466,12 +4293,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-10-23T23:15:00.000Z",
+      "logged_at": "2026-10-24T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "51b4eaec-5aa8-4742-b2a4-07043745e3d8",
-      "batch_id": "d6ddb677-dee9-42e9-9ab7-cff24c8b9980",
+      "id": "75b29121-333e-41b1-9837-1158cb0db075",
+      "batch_id": "d64b43be-527d-4927-952f-66bc84e6c7a8",
       "strain_name": "Ghost Train Haze",
       "category": "flower",
       "concentrate_kind": "",
@@ -3483,12 +4310,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.2682285714285715,
-      "logged_at": "2026-10-21T21:15:00.000Z",
+      "logged_at": "2026-10-22T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "ea1b2835-519c-4db2-a97b-5effebd44602",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "760db51b-c2ab-4860-91da-a6ce0f12b0f1",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3500,12 +4327,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
-      "logged_at": "2026-10-21T00:15:00.000Z",
+      "logged_at": "2026-10-21T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "cea38f29-1281-41da-b431-fc9114c885ee",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "5e4a1058-2d7e-488d-90be-7a5c614086ed",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3517,12 +4344,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-10-18T22:15:00.000Z",
+      "logged_at": "2026-10-19T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "9e51c6dd-6769-4db5-aa17-377adbe2666f",
-      "batch_id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
+      "id": "3b2a88ef-cba2-4af9-89d0-7ff6389e8343",
+      "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
       "strain_name": "GMO Cookies",
       "category": "concentrate",
       "concentrate_kind": "badder",
@@ -3534,12 +4361,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9995000000000003,
-      "logged_at": "2026-10-18T00:15:00.000Z",
+      "logged_at": "2026-10-18T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "1d29f3ed-86c5-467d-9a1a-764b10561001",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "98df7f62-8132-41ad-8237-bb4e95bca221",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3551,12 +4378,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
-      "logged_at": "2026-10-15T23:15:00.000Z",
+      "logged_at": "2026-10-16T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "ac5f412d-b983-485a-ad4f-070544012bf1",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
+      "id": "2f9be990-9523-4653-ab96-ed047f99bcf9",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
       "strain_name": "Wedding Cake",
       "category": "flower",
       "concentrate_kind": "",
@@ -3568,12 +4395,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-10-15T02:15:00.000Z",
+      "logged_at": "2026-10-15T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c1277865-7e64-4809-b037-1755cbe87048",
-      "batch_id": "f941eae8-aeea-4285-8c1a-e185dee12f7b",
+      "id": "25044986-fad3-413c-b8f8-55ec7389f0c7",
+      "batch_id": "aebb080b-d724-41c3-9343-4e871ff2f553",
       "strain_name": "Super Lemon Haze",
       "category": "cart",
       "concentrate_kind": "distillate",
@@ -3585,12 +4412,12 @@
       "unit": "mL",
       "count": 1,
       "cost_estimate": 0.17495000000000002,
-      "logged_at": "2026-10-14T21:15:00.000Z",
+      "logged_at": "2026-10-15T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "df1e8c46-90ee-4f58-8d73-b21579e234c5",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "fe3f6566-9460-426e-ac92-2ffee923417b",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3602,12 +4429,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
-      "logged_at": "2026-10-11T22:15:00.000Z",
+      "logged_at": "2026-10-12T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "9ca57639-722e-4c33-9dfd-2880592f219d",
-      "batch_id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
+      "id": "91f9fe11-d63e-4575-a85a-16dfe6dab6c7",
+      "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
       "strain_name": "GMO Cookies",
       "category": "concentrate",
       "concentrate_kind": "badder",
@@ -3619,12 +4446,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9995000000000003,
-      "logged_at": "2026-10-10T23:15:00.000Z",
+      "logged_at": "2026-10-11T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "8cb1283a-a7da-4d60-888d-2b82e7c03b08",
-      "batch_id": "bdc27f08-f318-4374-be68-a5324eff6eec",
+      "id": "9656a44a-d2c2-4986-9329-f10c8c212ccf",
+      "batch_id": "fe7f690a-d27b-4e05-a614-b0c45af195ba",
       "strain_name": "Garlic Breath",
       "category": "flower",
       "concentrate_kind": "",
@@ -3636,29 +4463,29 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.7137142857142857,
+      "logged_at": "2026-10-08T17:15:00.000Z",
+      "note": ""
+    },
+    {
+      "id": "5b7864c8-6eff-4364-b0f9-b0b3d56a832e",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
+      "strain_name": "Wedding Cake",
+      "category": "flower",
+      "concentrate_kind": "",
+      "ingestible_kind": "",
+      "mix_group_id": null,
+      "grower": "Carmel",
+      "method": "joint",
+      "amount": 0.5,
+      "unit": "g",
+      "count": 1,
+      "cost_estimate": 5.712857142857143,
       "logged_at": "2026-10-07T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "86de8c76-c4f3-4f65-b9bc-36db4ee810ef",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
-      "strain_name": "Wedding Cake",
-      "category": "flower",
-      "concentrate_kind": "",
-      "ingestible_kind": "",
-      "mix_group_id": null,
-      "grower": "Carmel",
-      "method": "joint",
-      "amount": 0.5,
-      "unit": "g",
-      "count": 1,
-      "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-10-07T01:15:00.000Z",
-      "note": ""
-    },
-    {
-      "id": "cf1b5595-7c16-47fd-8073-eac74c60b759",
-      "batch_id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
+      "id": "82c802a1-955c-44dc-a976-a95a0e95cf34",
+      "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
       "strain_name": "GMO Cookies",
       "category": "concentrate",
       "concentrate_kind": "badder",
@@ -3670,12 +4497,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9995000000000003,
-      "logged_at": "2026-10-05T22:15:00.000Z",
+      "logged_at": "2026-10-06T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "539f6a08-ccfd-448a-a18c-28d3f2c4fc01",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
+      "id": "84ebc91d-c7c7-4904-9c1e-ffae99a7e5bc",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
       "strain_name": "Wedding Cake",
       "category": "flower",
       "concentrate_kind": "",
@@ -3687,12 +4514,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-10-01T00:15:00.000Z",
+      "logged_at": "2026-10-01T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "7b384e8d-4583-431e-9187-fcdc758c66e3",
-      "batch_id": "d00266f4-51f2-425c-a955-d237a5fc0a9d",
+      "id": "ee6cc5ec-4f35-494a-b265-3dd1db97bb4b",
+      "batch_id": "62a94d49-aff9-402e-9fba-b02723e45e8c",
       "strain_name": "GMO Cookies",
       "category": "concentrate",
       "concentrate_kind": "badder",
@@ -3704,12 +4531,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.9995000000000003,
-      "logged_at": "2026-09-30T21:15:00.000Z",
+      "logged_at": "2026-10-01T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "0591ad52-1df1-4602-9585-b5c5ec71b5e8",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
+      "id": "8bd03c0e-7e0c-4a95-87bb-bf537ee28596",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
       "strain_name": "Wedding Cake",
       "category": "flower",
       "concentrate_kind": "",
@@ -3721,12 +4548,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-09-25T23:15:00.000Z",
+      "logged_at": "2026-09-26T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "413e60ea-0d68-4e28-9976-5aeda0b50ca8",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
+      "id": "7b326977-f2bb-46e1-bc7e-e694f39e355e",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
       "strain_name": "Wedding Cake",
       "category": "flower",
       "concentrate_kind": "",
@@ -3738,12 +4565,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-09-20T22:15:00.000Z",
+      "logged_at": "2026-09-21T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "3e8119a7-1ef2-4dae-84e3-a2242c7b03c0",
-      "batch_id": "f2c91085-3689-4279-9441-605d8398db37",
+      "id": "db124d38-3cf8-46b2-8ce8-5a25af024a34",
+      "batch_id": "6f379c58-ac65-461c-bb3c-e717bebfcaf6",
       "strain_name": "Wedding Cake",
       "category": "flower",
       "concentrate_kind": "",
@@ -3755,12 +4582,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 5.712857142857143,
-      "logged_at": "2026-09-16T21:15:00.000Z",
+      "logged_at": "2026-09-17T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "0693ba9d-406f-4592-8673-f63e8b75db22",
-      "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
+      "id": "07e82fa6-34c9-41b0-9e38-4826fd76ec74",
+      "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -3772,12 +4599,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.828,
-      "logged_at": "2026-09-09T01:15:00.000Z",
+      "logged_at": "2026-09-09T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "9b637d2d-4c43-41f7-8544-fd3943ed519d",
-      "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
+      "id": "d883feb2-6810-4cea-bd01-697224f16b58",
+      "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -3789,12 +4616,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.828,
-      "logged_at": "2026-09-03T00:15:00.000Z",
+      "logged_at": "2026-09-03T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "6db2c063-347b-4816-afdd-2d000cd834c5",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "48e8c241-eebd-453c-aa9b-ae53dd446706",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3806,12 +4633,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-29T02:15:00.000Z",
+      "logged_at": "2026-08-29T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "509927ee-fec0-42ad-ac08-1da451c9a6ac",
-      "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
+      "id": "ce4f81c6-65a2-480e-9fd8-e7083ea7dc00",
+      "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -3823,12 +4650,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.828,
-      "logged_at": "2026-08-28T23:15:00.000Z",
+      "logged_at": "2026-08-29T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d25fca15-7d83-4e18-bd04-e337a06e3e9f",
-      "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
+      "id": "e656166f-5349-4cfe-b2fd-59f3f3bdd10d",
+      "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -3840,12 +4667,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.828,
-      "logged_at": "2026-08-24T22:15:00.000Z",
+      "logged_at": "2026-08-25T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "894a4eab-7f23-45e4-9b8b-07f0d3ef1861",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "4e32fce2-16f7-4ed2-83ce-38eed4e13d73",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3857,12 +4684,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-24T01:15:00.000Z",
+      "logged_at": "2026-08-24T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "6fd8a5cf-6685-4035-a464-a2d6e6ed7384",
-      "batch_id": "55f0ba03-f0ae-45e3-af10-250d357dd873",
+      "id": "007bd831-5661-4799-ac21-6d42a7e069dc",
+      "batch_id": "30ed0424-26cd-41ad-ac07-68dac7838b73",
       "strain_name": "Pink Kush",
       "category": "flower",
       "concentrate_kind": "",
@@ -3874,12 +4701,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.828,
-      "logged_at": "2026-08-21T21:15:00.000Z",
+      "logged_at": "2026-08-22T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "9a4dc639-74f3-4d33-bd39-a4698ed40fd8",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "932404e7-6ab8-48ef-b8b7-582ed42da792",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3891,12 +4718,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-18T00:15:00.000Z",
+      "logged_at": "2026-08-18T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "7c6a1fc8-79a6-45ac-91b6-b1bba4a0980a",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "b551c027-1023-4c96-9ff7-e0f52a672199",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3908,12 +4735,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-12T23:15:00.000Z",
+      "logged_at": "2026-08-13T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "25a60557-1d13-48e8-a271-4bad438e4615",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "cea0e527-46be-4173-8632-a7bc481f6693",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3925,12 +4752,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-09T22:15:00.000Z",
+      "logged_at": "2026-08-10T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "666f2a7b-4d0b-48a5-a1d3-215e7cf313b2",
-      "batch_id": "5e7908ab-e48b-4ea1-ae80-9db5d88c2a8b",
+      "id": "756d0356-5fe2-4fc0-a801-aa5173b26472",
+      "batch_id": "e1237eb9-3ba4-495b-bb10-a3f3ef8032ff",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3942,12 +4769,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.199657142857143,
-      "logged_at": "2026-08-06T21:15:00.000Z",
+      "logged_at": "2026-08-07T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "b0edfd3f-141a-4195-b133-81e579244014",
-      "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
+      "id": "1a0ce90e-6382-44bf-b0c4-0cd679b37d9d",
+      "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
       "strain_name": "Jack Herer",
       "category": "flower",
       "concentrate_kind": "",
@@ -3959,12 +4786,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1995714285714285,
-      "logged_at": "2026-07-26T01:15:00.000Z",
+      "logged_at": "2026-07-26T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "f3a9a84a-98ad-4ca5-8c4a-d2585c40a0bf",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "9755c003-b298-405b-9202-33621a5be747",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -3976,12 +4803,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-07-21T21:15:00.000Z",
+      "logged_at": "2026-07-22T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "110461ac-2252-4bd3-9708-06e3df9d71d7",
-      "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
+      "id": "7bad6825-1377-4943-b8ce-f6738356aae0",
+      "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
       "strain_name": "Jack Herer",
       "category": "flower",
       "concentrate_kind": "",
@@ -3993,12 +4820,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1995714285714285,
-      "logged_at": "2026-07-20T00:15:00.000Z",
+      "logged_at": "2026-07-20T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "300f2a78-fd39-4ae5-a46f-9d05facd9636",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "1a26a36e-8d07-470c-aac9-fee7011e88cd",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4010,12 +4837,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-07-18T02:15:00.000Z",
+      "logged_at": "2026-07-18T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "74ebf85b-6153-493b-a939-eb6e5318f866",
-      "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
+      "id": "885faf5e-05d2-4aa7-91f4-9673c0c5b6c2",
+      "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
       "strain_name": "Jack Herer",
       "category": "flower",
       "concentrate_kind": "",
@@ -4027,12 +4854,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1995714285714285,
-      "logged_at": "2026-07-14T23:15:00.000Z",
+      "logged_at": "2026-07-15T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "afdf8118-4916-4bd4-8228-a8bf88fe0acf",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "849f3347-9dd2-4184-8058-d0c333478180",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4044,12 +4871,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-07-13T01:15:00.000Z",
+      "logged_at": "2026-07-13T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "0d962f1b-5ca4-4705-9607-5e23332e1dd7",
-      "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
+      "id": "9f01d0e6-a282-4f54-9f6e-86eab23f1c92",
+      "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
       "strain_name": "Jack Herer",
       "category": "flower",
       "concentrate_kind": "",
@@ -4061,12 +4888,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1995714285714285,
-      "logged_at": "2026-07-09T22:15:00.000Z",
+      "logged_at": "2026-07-10T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "e1bc98c2-afab-4200-bca6-0e97ff6ccf71",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "d94f4cfd-1205-4537-aa4f-3d5dd8c64cc8",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4078,12 +4905,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-07-09T00:15:00.000Z",
+      "logged_at": "2026-07-09T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c3f3216f-506a-4e93-a570-51cb94047759",
-      "batch_id": "5766b68f-a49a-4301-821b-6aa3a00289f4",
+      "id": "c18f49bd-7900-4035-bece-f724a094a321",
+      "batch_id": "d208dbb9-9c13-4008-b9cc-3e1129db41f4",
       "strain_name": "Jack Herer",
       "category": "flower",
       "concentrate_kind": "",
@@ -4095,12 +4922,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 1.1995714285714285,
-      "logged_at": "2026-07-06T21:15:00.000Z",
+      "logged_at": "2026-07-07T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "c9230f71-4f6b-42ef-aa84-afd631b64692",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "7597fc42-9338-46ea-b523-d25b6f7772d6",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4112,12 +4939,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-07-03T23:15:00.000Z",
+      "logged_at": "2026-07-04T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "8c7e2d1e-4876-49e6-8ca6-62b5b604ce79",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "f0ffce45-e24e-4db0-8846-40bc256b729d",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4129,12 +4956,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-06-30T22:15:00.000Z",
+      "logged_at": "2026-07-01T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "1b11f4e5-cd8b-46aa-8df5-b3e5bc231112",
-      "batch_id": "59c78d61-551f-490d-8e7c-39ebfa0c0c7f",
+      "id": "68e5c091-bf85-4ff0-945e-9ceca57d4083",
+      "batch_id": "4f0b28f6-0026-4ba7-bc26-ef0e09f6a591",
       "strain_name": "GMO Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4146,12 +4973,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.570857142857143,
-      "logged_at": "2026-06-26T21:15:00.000Z",
+      "logged_at": "2026-06-27T17:15:00.000Z",
       "note": ""
     },
     {
-      "id": "3eb284c6-fb97-4a21-9ca6-73456083d010",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "2f4abf8d-e130-44c0-ac3e-7e8ad70c1a52",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4163,12 +4990,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-05-14T02:15:00.000Z",
+      "logged_at": "2026-05-14T22:15:00.000Z",
       "note": ""
     },
     {
-      "id": "f28025b5-29b6-4a3d-a858-0abc1dad126c",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "794a95e0-af64-4db7-a702-9ca46b2890f5",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4180,12 +5007,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-05-09T01:15:00.000Z",
+      "logged_at": "2026-05-09T21:15:00.000Z",
       "note": ""
     },
     {
-      "id": "4b186b4e-a72b-4b83-8e46-adc28e57d911",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "880d876f-22d4-4f16-8ee5-1c3248cdd5af",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4197,12 +5024,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-05-05T00:15:00.000Z",
+      "logged_at": "2026-05-05T20:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d040420f-b404-4a0c-8c71-59387a0dbcff",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "7681f1e1-eb7a-4c6b-a2fd-7dd4b432dd74",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4214,12 +5041,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-04-30T23:15:00.000Z",
+      "logged_at": "2026-05-01T19:15:00.000Z",
       "note": ""
     },
     {
-      "id": "7516937e-177e-4a22-b556-022bb9bdf721",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "5576a8fb-e5af-4df6-928b-32a9ad9d356e",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4231,12 +5058,12 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-04-27T22:15:00.000Z",
+      "logged_at": "2026-04-28T18:15:00.000Z",
       "note": ""
     },
     {
-      "id": "d4ed96dd-f194-469e-8f0f-b5ee01b626b5",
-      "batch_id": "b74a7d8f-2c65-4626-a619-96f41338e8bc",
+      "id": "4e6a4e00-9496-470f-acac-9a8adced34b7",
+      "batch_id": "7a1c544a-808e-41f6-9f1f-9e2f19913d1c",
       "strain_name": "Tropicana Cookies",
       "category": "flower",
       "concentrate_kind": "",
@@ -4248,7 +5075,7 @@
       "unit": "g",
       "count": 1,
       "cost_estimate": 2.2851428571428576,
-      "logged_at": "2026-04-23T21:15:00.000Z",
+      "logged_at": "2026-04-24T17:15:00.000Z",
       "note": ""
     }
   ],
@@ -4262,7 +5089,7 @@
       "active_initial_total": 42,
       "avg_price_per_unit": 9.473571428571429,
       "unit": "g",
-      "updated_at": "2026-12-05T20:34:11.915Z"
+      "updated_at": "2026-12-06T19:54:21.229Z"
     },
     "concentrate": {
       "category": "concentrate",
@@ -4273,7 +5100,7 @@
       "active_initial_total": 1,
       "avg_price_per_unit": 49.99,
       "unit": "g",
-      "updated_at": "2026-12-05T20:34:11.915Z"
+      "updated_at": "2026-12-06T19:54:21.230Z"
     }
   },
   "terpenes": [],
@@ -4285,37 +5112,44 @@
     "default_doses": {
       "bong": 0.2,
       "joint": 0.5,
+      "blunt": 0.75,
       "pipe": 0.15,
       "dry_herb_vape": 0.12,
       "dab": 0.05,
-      "capsules": 0.05,
-      "tincture": 0.05,
-      "rso": 0.05,
+      "dab_pen": 0.03,
       "hash": 0.1,
+      "conc_vape": 0.05,
       "cart": 0.005,
-      "edible": 10
+      "disposable": 0.005,
+      "cart_bubbler": 0.008,
+      "edible": 10,
+      "drink": 10,
+      "capsules": 10,
+      "tincture": 1,
+      "rso": 0.05
     },
     "custom_methods": [],
     "methods_by_category": {
       "flower": [
         "bong",
         "joint",
+        "blunt",
         "pipe",
         "dry_herb_vape"
       ],
       "concentrate": [
         "dab",
+        "dab_pen",
         "hash",
-        "dry_herb_vape",
-        "bong",
-        "pipe",
-        "joint"
+        "conc_vape"
       ],
       "cart": [
-        "cart"
+        "cart",
+        "disposable"
       ],
       "edible": [
         "edible",
+        "drink",
         "capsules",
         "tincture",
         "rso"

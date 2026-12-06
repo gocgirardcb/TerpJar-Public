@@ -7,6 +7,7 @@ import type {
   BatchCategory,
   BootstrapPayload,
   CalibrationResult,
+  CheckIn,
   CreateBatchInput,
   LogHitInput,
   PooledCategory,
@@ -15,6 +16,7 @@ import type {
   SaveTerpeneInput,
   StrainSummary,
   UpdateBatchInput,
+  UpdateCheckInInput,
   UpsertReviewInput,
 } from "./types/domain";
 import {
@@ -36,14 +38,15 @@ import {
   type Prefs,
 } from "./prefs";
 import { PairingGate } from "./components/PairingGate";
-import { BatchModal, type FirstNoseInput } from "./components/BatchModal";
+import { BatchModal, type FirstNoseEdit, type FirstNoseInput } from "./components/BatchModal";
 import {
   MAX_BATCH_PHOTOS,
   backfillDesktopThumbnails,
   batchWithPhotosInput,
   uploadPhotoFiles,
 } from "./photoUpload";
-import { ReviewModal } from "./components/ReviewModal";
+import { ReviewModal, type ReviewDialogMode } from "./components/ReviewModal";
+import type { SeshMixDraft } from "./components/CheckInForm";
 import { clearLegacyCustomSubNotes, loadLegacyCustomSubNotes } from "./prefs";
 import { strongestSmell } from "./nose";
 import { NoseBatchesContext } from "./noseContext";
@@ -93,7 +96,18 @@ export function App() {
   // Modals
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
-  const [reviewBatch, setReviewBatch] = useState<Batch | null>(null);
+  const [reviewDialog, setReviewDialog] = useState<{
+    mode: ReviewDialogMode;
+    batchId?: string | null;
+    strainId?: string | null;
+    reviewId?: string | null;
+    createNew?: boolean;
+    editingCheckin?: CheckIn | null;
+    initialMix?: SeshMixDraft | null;
+    initialMethod?: string;
+    linkedHitId?: string | null;
+    linkedHitLabel?: string;
+  } | null>(null);
   const [quickLogOpen, setQuickLogOpen] = useState<{
     batchId: string | null;
     category?: BatchCategory;
@@ -255,10 +269,17 @@ export function App() {
           : { count: 1, ...(input ?? {}) };
       const { hit } = await api.logHit(payload);
       await loadData();
-      pushToast(
-        "success",
-        `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
-      );
+      pushToast("success", `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`, {
+        label: "Review sesh",
+        run: () =>
+          setReviewDialog({
+            mode: "sesh",
+            batchId: hit.batch_id,
+            initialMethod: hit.method,
+            linkedHitId: hit.id,
+            linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+          }),
+      });
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not log hit.");
     }
@@ -271,6 +292,17 @@ export function App() {
       pushToast(
         "success",
         `Logged ${hit.count}× ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+        {
+          label: "Review sesh",
+          run: () =>
+            setReviewDialog({
+              mode: "sesh",
+              batchId: hit.batch_id,
+              initialMethod: hit.method,
+              linkedHitId: hit.id,
+              linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+            }),
+        },
       );
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not log session.");
@@ -314,8 +346,19 @@ export function App() {
     pushToast("success", `Added ${batchTitle(b)} to your stash${clockSuffix}.`);
   }
 
-  async function handleUpdateBatch(input: UpdateBatchInput) {
+  async function handleUpdateBatch(input: UpdateBatchInput, firstNose?: FirstNoseEdit) {
     const b = await api.updateBatch(input);
+    if (firstNose) {
+      if (firstNose.data) {
+        if (firstNose.existingId) {
+          await api.updateCheckin(firstNose.existingId, firstNose.data);
+        } else {
+          await api.addCheckin({ batch_id: b.id, ...firstNose.data });
+        }
+      } else if (firstNose.existingId) {
+        await api.deleteCheckin(firstNose.existingId);
+      }
+    }
     await loadData();
     pushToast("success", `Updated ${batchTitle(b)}.`);
   }
@@ -397,10 +440,12 @@ export function App() {
     if (strain && !strain.strain.review) {
       pushToast("success", `Batch review saved${clockSuffix}. ${strain.strain.name} has no strain review yet.`, {
         label: "Rate the strain",
-        run: () => {
-          setLibraryFocusId(strain.strain.id);
-          setActiveTab("strains");
-        },
+        run: () =>
+          setReviewDialog({
+            mode: "strain",
+            strainId: strain.strain.id,
+            batchId: input.batch_id,
+          }),
       });
     } else {
       pushToast(
@@ -410,6 +455,20 @@ export function App() {
           : `Batch review saved${clockSuffix}.`,
       );
     }
+  }
+
+  async function handleDeleteReview(reviewId: string) {
+    await mutate(() => api.deleteReview(reviewId), "Batch review deleted.", "Couldn't delete batch review.");
+  }
+
+  async function handleLogHitAndCheckin(
+    hitInput: LogHitInput,
+    buildCheckin: (hitId?: string | null) => AddCheckInInput,
+  ) {
+    const { hit } = await api.logHit(hitInput);
+    await api.addCheckin(buildCheckin(hit.id));
+    await loadData();
+    pushToast("success", `Logged hit + saved live sesh · ${hit.strain_name}.`);
   }
 
   /** Runs a change, reloads, and shows a toast either way; rethrows so dialogs can stay open. */
@@ -455,14 +514,37 @@ export function App() {
       ),
     addNote: (strainId: string, body: string) =>
       mutate(() => api.addNote({ strain_id: strainId }, body), "Note added.", "Couldn't add the note."),
-    updateNote: (noteId: string, body: string) =>
-      mutate(() => api.updateNote(noteId, body), "Note updated.", "Couldn't save the note."),
+    addJarNote: (batchId: string, body: string) =>
+      mutate(() => api.addNote({ batch_id: batchId }, body), "Jar note added.", "Couldn't add the note."),
+    updateNote: (
+      noteId: string,
+      body: string,
+      target?: { strain_id: string } | { batch_id: string },
+    ) =>
+      mutate(() => api.updateNote(noteId, body, target), "Note updated.", "Couldn't save the note."),
     deleteNote: (noteId: string) =>
       mutate(() => api.deleteNote(noteId), "Note deleted.", "Couldn't delete the note."),
     addCheckin: (input: AddCheckInInput) =>
-      mutate(() => api.addCheckin(input), "Check-in saved.", "Couldn't save the check-in."),
+      mutate(
+        () => api.addCheckin(input),
+        input.entry_kind === "nose" ? "First impression saved." : "Live sesh saved.",
+        "Couldn't save the entry.",
+      ),
+    updateCheckin: (checkinId: string, input: UpdateCheckInInput) =>
+      mutate(
+        () => api.updateCheckin(checkinId, input),
+        input.entry_kind === "nose" ? "First impression updated." : "Live sesh updated.",
+        "Couldn't update the entry.",
+      ),
     deleteCheckin: (checkinId: string) =>
-      mutate(() => api.deleteCheckin(checkinId), "Check-in deleted.", "Couldn't delete the check-in."),
+      mutate(() => api.deleteCheckin(checkinId), "Entry deleted.", "Couldn't delete the entry."),
+    deleteReview: handleDeleteReview,
+    updateBatchCondition: (b: Batch, budFlaws: string[]) =>
+      mutate(
+        () => api.updateBatch({ ...batchWithPhotosInput(b, b.photos), bud_flaws: budFlaws }),
+        "Condition updated.",
+        "Couldn't update condition.",
+      ),
   };
 
   const terpeneActions = {
@@ -522,7 +604,9 @@ export function App() {
 
   const notesBatch = notesBatchId ? data?.batches.find((b) => b.id === notesBatchId) ?? null : null;
   const liveEditingBatch = editingBatch ? data?.batches.find((b) => b.id === editingBatch.id) ?? editingBatch : null;
-  const liveReviewBatch = reviewBatch ? data?.batches.find((b) => b.id === reviewBatch.id) ?? reviewBatch : null;
+  const liveReviewBatch = reviewDialog?.batchId
+    ? data?.batches.find((b) => b.id === reviewDialog.batchId) ?? null
+    : null;
   const noseBatches = useMemo(() => (data ? data.batches : []), [data]);
   const strainScores = useMemo(
     () =>
@@ -624,7 +708,19 @@ export function App() {
                   setEditingBatch(null);
                   setBatchModalOpen(true);
                 }}
-                onOpenReview={(b) => setReviewBatch(b)}
+                onOpenReview={(b) =>
+                  setReviewDialog({ mode: "batch", batchId: b.id, strainId: b.strain_id })
+                }
+                onOpenSeshReview={(opts) =>
+                  setReviewDialog({
+                    mode: "sesh",
+                    batchId: opts?.batchId ?? null,
+                    initialMethod: opts?.method,
+                    linkedHitId: opts?.hitId ?? null,
+                    linkedHitLabel: opts?.hitLabel,
+                    initialMix: opts?.mix ?? null,
+                  })
+                }
                 onUndoHit={handleUndoHit}
                 onSaveSettings={handleSaveSettings}
               />
@@ -650,7 +746,14 @@ export function App() {
                 onDeleteBatch={handleDeleteBatch}
                 onPinBatch={handlePinBatch}
                 onQuickHit={handleQuickHit}
-                onOpenReview={(b) => setReviewBatch(b)}
+                onOpenReview={(b, opts) =>
+                  setReviewDialog({
+                    mode: opts?.mode ?? "batch",
+                    batchId: b.id,
+                    strainId: b.strain_id,
+                    createNew: opts?.createNew,
+                  })
+                }
                 onOpenNotes={(b) => setNotesBatchId(b.id)}
                 onMarkEmpty={handleMarkEmpty}
                 onAddPhotos={handleAddBatchPhotos}
@@ -682,7 +785,17 @@ export function App() {
                 strains={data.strains}
                 batches={data.batches}
                 currency={data.settings.currency_symbol}
-                onOpenReview={(b) => setReviewBatch(b)}
+                settings={data.settings}
+                onOpenReview={(b, opts) =>
+                  setReviewDialog({
+                    mode: opts?.mode ?? "batch",
+                    batchId: b.id,
+                    strainId: b.strain_id,
+                    reviewId: opts?.reviewId,
+                    createNew: opts?.createNew,
+                    editingCheckin: opts?.editingCheckin ?? null,
+                  })
+                }
                 onAddPhotos={handleAddBatchPhotos}
                 actions={strainActions}
                 focusStrainId={libraryFocusId}
@@ -749,12 +862,28 @@ export function App() {
           />
         )}
 
-        {liveReviewBatch && (
+        {reviewDialog && data && (
           <ReviewModal
+            initialMode={reviewDialog.mode}
             batch={liveReviewBatch}
-            settings={data?.settings}
-            onClose={() => setReviewBatch(null)}
-            onSave={handleSaveReview}
+            batches={data.batches}
+            strains={data.strains}
+            initialStrainId={reviewDialog.strainId}
+            initialReviewId={reviewDialog.reviewId}
+            initialCreateNew={reviewDialog.createNew}
+            editingCheckin={reviewDialog.editingCheckin}
+            initialMix={reviewDialog.initialMix}
+            initialMethod={reviewDialog.initialMethod}
+            linkedHitId={reviewDialog.linkedHitId}
+            linkedHitLabel={reviewDialog.linkedHitLabel}
+            settings={data.settings}
+            onClose={() => setReviewDialog(null)}
+            onSaveReview={handleSaveReview}
+            onDeleteReview={handleDeleteReview}
+            onAddCheckin={strainActions.addCheckin}
+            onUpdateCheckin={strainActions.updateCheckin}
+            onLogHitAndCheckin={handleLogHitAndCheckin}
+            onSaveStrainReview={(summary, review) => strainActions.saveReview(summary, review)}
           />
         )}
 
@@ -801,7 +930,7 @@ export function App() {
             onAddCheckin={strainActions.addCheckin}
             onOpenReview={(b) => {
               setFpDetail(null);
-              setReviewBatch(b);
+              setReviewDialog({ mode: "batch", batchId: b.id, strainId: b.strain_id });
             }}
           />
         )}

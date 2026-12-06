@@ -213,9 +213,30 @@ export interface Strain {
   review: StrainReview | null;
 }
 
+export type RebuyTier = "" | "staple" | "rebuy" | "grower" | "pass";
+
+export const REBUY_TIER_LABELS: Record<Exclude<RebuyTier, "">, { label: string; hint: string }> = {
+  staple: { label: "Staple — keep stocked", hint: "Always want a jar around" },
+  rebuy: { label: "Would buy again", hint: "Glad to grab another batch" },
+  grower: { label: "Try a different grower", hint: "Like the cut, want better execution" },
+  pass: { label: "Pass for now", hint: "Not rushing back to it" },
+};
+
+export const TIME_OF_DAY_TAGS = [
+  "Morning",
+  "Daytime",
+  "Afternoon",
+  "Evening",
+  "Nightcap",
+] as const;
+
 export interface StrainReview {
   overall_rating: number;
   would_buy_again: boolean;
+  rebuy_tier?: RebuyTier;
+  time_of_day?: string[];
+  aromas?: string[];
+  flavors?: string[];
   effects: string[];
   /** Downsides of the strain itself, not of one batch. */
   negatives: string[];
@@ -223,15 +244,27 @@ export interface StrainReview {
   updated_at: string;
 }
 
-export type StrainReviewInput = Omit<StrainReview, "updated_at">;
+export interface StrainReviewInput {
+  overall_rating: number;
+  would_buy_again: boolean;
+  rebuy_tier?: RebuyTier;
+  time_of_day?: string[];
+  aromas?: string[];
+  flavors?: string[];
+  effects: string[];
+  negatives: string[];
+  notes: string;
+}
 
 export interface Review {
   id: string;
   batch_id: string;
+  label?: string;
   overall_rating: number;
   flavor_score: number;
   potency_score: number;
   smoothness_score: number;
+  burn_score: number;
   bag_appeal_score: number;
   value_score: number;
   effects: string[];
@@ -247,27 +280,56 @@ export interface Review {
 }
 
 export type CheckInTrend = "better" | "same" | "faded" | "";
+export type CheckInKind = "sesh" | "nose";
 
-/** A quick dated re-review of one jar: a score, aroma and taste tags, and a line. */
+export interface SeshMoment {
+  time: string;
+  text: string;
+}
+
+/** A live sesh review or first-impression nose entry on one jar (or Mix). */
 export interface CheckIn {
   id: string;
   batch_id: string;
+  entry_kind?: CheckInKind;
   overall_rating: number;
   trend: CheckInTrend;
   aromas: string[];
   tastes: string[];
+  effects?: string[];
+  negatives?: string[];
+  method?: string;
+  setup_note?: string;
+  partner_batch_id?: string | null;
+  mix_summary?: string;
+  hit_id?: string | null;
+  moments?: SeshMoment[];
   note: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface AddCheckInInput {
   batch_id: string;
+  entry_kind?: CheckInKind;
   overall_rating: number;
   trend: CheckInTrend;
   aromas: string[];
   tastes: string[];
+  effects?: string[];
+  negatives?: string[];
+  method?: string;
+  setup_note?: string;
+  partner_batch_id?: string | null;
+  mix_summary?: string;
+  hit_id?: string | null;
+  moments?: SeshMoment[];
   note: string;
 }
+
+export type UpdateCheckInInput = Partial<Omit<AddCheckInInput, "batch_id">> & {
+  batch_id?: string;
+};
 
 export interface Batch {
   id: string;
@@ -305,7 +367,8 @@ export interface Batch {
   created_at: string;
   hit_count: number;
   review: Review | null;
-  /** Quick check-ins, newest first. */
+  reviews?: Review[];
+  /** Live seshes and first impressions, newest first. */
   checkins: CheckIn[];
   notes_log: NoteEntry[];
 }
@@ -412,11 +475,15 @@ export interface UpdateBatchInput {
 }
 
 export interface UpsertReviewInput {
+  id?: string;
+  create_new?: boolean;
   batch_id: string;
+  label?: string;
   overall_rating: number;
   flavor_score: number;
   potency_score: number;
   smoothness_score: number;
+  burn_score?: number;
   bag_appeal_score: number;
   value_score: number;
   effects: string[];

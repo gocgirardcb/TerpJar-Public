@@ -1,4 +1,11 @@
-import type { Batch, CheckInTrend, StrainSummary, TerpeneEntry } from "./types/domain";
+import type {
+  Batch,
+  CheckInTrend,
+  NoteEntry,
+  SeshMoment,
+  StrainSummary,
+  TerpeneEntry,
+} from "./types/domain";
 import { parseTagSelection } from "./types/domain";
 import { strainClock } from "./clock";
 
@@ -10,54 +17,189 @@ export function profileOf(batches: Batch[]): TerpeneEntry[] {
     .map((s) => ({ name: s.name, pct: s.kind === "measured" ? (s.pct ?? 0) : 0 }));
 }
 
-/** One dated tasting entry on a jar: its full review, or a quick check-in. */
+export type TastingKind = "review" | "sesh" | "nose";
+
+/** One dated tasting entry on a jar: a batch review, live sesh review, or first impression. */
 export interface TastingEntry {
   id: string;
-  /** "nose" is the first-nose entry from opening the bag: aroma and a note, no score. */
-  kind: "review" | "checkin" | "nose";
+  /** "nose" is the first impression from opening the jar: aroma, condition, and a note, no score. */
+  kind: TastingKind;
   batchId: string;
   date: string;
-  /** Null on a first-nose entry, which is logged before smoking and carries no score. */
+  label?: string;
+  /** Null on a first-impression entry, which carries no numeric score. */
   overall: number | null;
+  scores?: {
+    flavor: number;
+    potency: number;
+    smoothness: number;
+    burn: number;
+    bag_appeal: number;
+    value: number;
+  };
   aromas: string[];
   tastes: string[];
   effects: string[];
   negatives: string[];
+  wouldBuyAgain?: boolean;
+  budFlaws?: string[];
+  method?: string;
+  setupNote?: string;
+  partnerBatchId?: string | null;
+  mixSummary?: string;
+  hitId?: string | null;
+  moments?: SeshMoment[];
   note: string;
   trend: CheckInTrend;
+  /** True when synthesized from batch.bud_flaws because no nose check-in row exists yet. */
+  synthetic?: boolean;
 }
 
-/** Every dated entry on one jar, newest first. */
+export type JournalKind = TastingKind | "strain_note" | "jar_note";
+
+export interface JournalEntry {
+  id: string;
+  kind: JournalKind;
+  date: string;
+  batch: Batch | null;
+  strainId: string;
+  tasting?: TastingEntry;
+  note?: NoteEntry;
+}
+
+/** Every dated tasting entry on one jar, newest first. */
 export function entriesOf(batch: Batch): TastingEntry[] {
-  const out: TastingEntry[] = batch.checkins.map((c) => ({
-    id: c.id,
-    kind: c.overall_rating > 0 ? "checkin" : "nose",
-    batchId: batch.id,
-    date: c.created_at,
-    overall: c.overall_rating > 0 ? c.overall_rating : null,
-    aromas: c.aromas,
-    tastes: c.tastes,
-    effects: [],
-    negatives: [],
-    note: c.note,
-    trend: c.trend,
-  }));
-  const r = batch.review;
-  if (r) {
+  const out: TastingEntry[] = batch.checkins.map((c) => {
+    const isNose = c.entry_kind ? c.entry_kind === "nose" : c.overall_rating <= 0;
+    const kind: TastingKind = isNose ? "nose" : "sesh";
+    return {
+      id: c.id,
+      kind,
+      batchId: c.batch_id || batch.id,
+      date: c.created_at,
+      overall: !isNose && c.overall_rating > 0 ? c.overall_rating : null,
+      aromas: c.aromas,
+      tastes: c.tastes,
+      effects: c.effects ?? [],
+      negatives: c.negatives ?? [],
+      method: c.method || "",
+      setupNote: c.setup_note || "",
+      partnerBatchId: c.partner_batch_id || null,
+      mixSummary: c.mix_summary || "",
+      hitId: c.hit_id || null,
+      moments: c.moments ?? [],
+      note: c.note,
+      trend: c.trend,
+    };
+  });
+
+  const noseRows = out.filter((e) => e.kind === "nose");
+  if (noseRows.length > 0) {
+    if (batch.bud_flaws.length > 0) {
+      noseRows[0].budFlaws = [...batch.bud_flaws];
+    }
+  } else if (batch.bud_flaws.length > 0) {
+    out.push({
+      id: `nose:${batch.id}`,
+      kind: "nose",
+      batchId: batch.id,
+      date: batch.created_at,
+      overall: null,
+      aromas: [],
+      tastes: [],
+      effects: [],
+      negatives: [],
+      budFlaws: [...batch.bud_flaws],
+      note: "",
+      trend: "",
+      synthetic: true,
+    });
+  }
+
+  const reviews = batch.reviews?.length ? batch.reviews : batch.review ? [batch.review] : [];
+  for (const r of reviews) {
     out.push({
       id: r.id,
       kind: "review",
       batchId: batch.id,
       date: r.created_at || r.updated_at,
+      label: r.label || "",
       overall: r.overall_rating,
+      scores: {
+        flavor: r.flavor_score,
+        potency: r.potency_score,
+        smoothness: r.smoothness_score,
+        burn: r.burn_score ?? 0,
+        bag_appeal: r.bag_appeal_score,
+        value: r.value_score,
+      },
       aromas: r.aromas ?? [],
       tastes: r.flavors,
       effects: r.effects,
       negatives: r.negatives,
+      wouldBuyAgain: r.would_buy_again,
       note: r.notes,
       trend: "",
     });
   }
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Unified chronological journal for a strain (optionally scoped to one batch), newest first. */
+export function journalOfStrain(
+  summary: StrainSummary,
+  scopedBatchId?: string | null,
+): JournalEntry[] {
+  const out: JournalEntry[] = [];
+  const batchesById = new Map(summary.batches.map((b) => [b.id, b]));
+  const batches = scopedBatchId
+    ? summary.batches.filter((b) => b.id === scopedBatchId)
+    : summary.batches;
+
+  if (!scopedBatchId) {
+    for (const n of summary.notes_log) {
+      out.push({
+        id: n.id,
+        kind: "strain_note",
+        date: n.created_at,
+        batch: null,
+        strainId: summary.strain.id,
+        note: n,
+      });
+    }
+  }
+
+  const seenKeys = new Set<string>();
+  for (const b of batches) {
+    for (const n of b.notes_log) {
+      const key = `jar_note:${n.id}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      out.push({
+        id: n.id,
+        kind: "jar_note",
+        date: n.created_at,
+        batch: b,
+        strainId: summary.strain.id,
+        note: n,
+      });
+    }
+    for (const t of entriesOf(b)) {
+      const key = `${t.kind}:${t.id}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      const displayBatch = (t.kind === "sesh" && batchesById.get(t.batchId)) || b;
+      out.push({
+        id: t.id,
+        kind: t.kind,
+        date: t.date,
+        batch: displayBatch,
+        strainId: summary.strain.id,
+        tasting: t,
+      });
+    }
+  }
+
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 

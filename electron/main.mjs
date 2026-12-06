@@ -565,8 +565,19 @@ function registerIpc() {
     return r;
   });
 
+  handleIpc("cmd_delete_review", (_e, reviewId) => {
+    db.deleteReview(reviewId);
+    emitSyncAndRefreshTray();
+  });
+
   handleIpc("cmd_add_checkin", (_e, input) => {
     const c = db.addCheckin(input);
+    emitSyncAndRefreshTray();
+    return c;
+  });
+
+  handleIpc("cmd_update_checkin", (_e, checkinId, input) => {
+    const c = db.updateCheckin(checkinId, input);
     emitSyncAndRefreshTray();
     return c;
   });
@@ -638,8 +649,8 @@ function registerIpc() {
     return n;
   });
 
-  handleIpc("cmd_update_note", (_e, noteId, body) => {
-    const n = db.updateNote(noteId, body);
+  handleIpc("cmd_update_note", (_e, noteId, body, target = null) => {
+    const n = db.updateNote(noteId, body, target);
     emitSyncAndRefreshTray();
     return n;
   });
@@ -747,7 +758,14 @@ function registerIpc() {
             b.review.created_at = shiftIso(b.review.created_at);
             b.review.updated_at = shiftIso(b.review.updated_at);
           }
-          for (const c of b.checkins ?? []) c.created_at = shiftIso(c.created_at);
+          for (const r of b.reviews ?? []) {
+            r.created_at = shiftIso(r.created_at);
+            r.updated_at = shiftIso(r.updated_at);
+          }
+          for (const c of b.checkins ?? []) {
+            c.created_at = shiftIso(c.created_at);
+            if (c.updated_at) c.updated_at = shiftIso(c.updated_at);
+          }
         }
         for (const n of bundle.notes ?? []) {
           n.created_at = shiftIso(n.created_at);

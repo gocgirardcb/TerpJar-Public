@@ -31,6 +31,7 @@ import {
 } from "../types/domain";
 import { TerpFingerprint } from "../components/TerpFingerprint";
 import { PotencyLine, TopTerps, useAccessionNumbers } from "../components/JarParts";
+import type { SeshMixDraft } from "../components/CheckInForm";
 import { clockTime, usePrefs } from "../prefs";
 
 interface DashboardViewProps {
@@ -45,6 +46,13 @@ interface DashboardViewProps {
   onOpenCustomLog: (batchId?: string, category?: BatchCategory) => void;
   onOpenNewBatch: () => void;
   onOpenReview: (batch: Batch) => void;
+  onOpenSeshReview: (opts?: {
+    batchId?: string | null;
+    method?: HitMethod;
+    hitId?: string | null;
+    hitLabel?: string;
+    mix?: SeshMixDraft | null;
+  }) => void;
   onUndoHit: (hitId: string) => Promise<void>;
   onSaveSettings?: (next: AppSettings) => Promise<void>;
 }
@@ -142,6 +150,8 @@ interface TimelineEntry {
   note: string;
   dotKind: "flower" | "conc" | "mix";
   label: string;
+  batch_id?: string | null;
+  partner_batch_id?: string | null;
 }
 
 function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
@@ -165,8 +175,10 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
         if (!existing.note && h.note) existing.note = h.note;
         if (h.category === "concentrate") {
           existing.label = `${existing.label} + ${partLabel}`;
+          if (h.batch_id) existing.partner_batch_id = h.batch_id;
         } else {
           existing.label = `${partLabel} + ${existing.label}`;
+          if (h.batch_id) existing.batch_id = h.batch_id;
         }
         continue;
       }
@@ -189,6 +201,8 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
         note: h.note,
         dotKind: "mix",
         label: firstLabel,
+        batch_id: h.category === "flower" ? h.batch_id : null,
+        partner_batch_id: h.category === "concentrate" ? h.batch_id : null,
       };
       byMixGroup.set(h.mix_group_id, entry);
       out.push(entry);
@@ -222,6 +236,7 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
       note: h.note,
       dotKind: isConc ? "conc" : "flower",
       label: singleLabel,
+      batch_id: h.batch_id,
     });
   }
 
@@ -279,6 +294,7 @@ export function DashboardView({
   onOpenCustomLog,
   onOpenNewBatch,
   onOpenReview,
+  onOpenSeshReview,
   onUndoHit,
   onSaveSettings,
 }: DashboardViewProps) {
@@ -768,7 +784,7 @@ export function DashboardView({
                   )}
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="rip-col">
                   <button
                     type="button"
                     className="rip"
@@ -782,13 +798,32 @@ export function DashboardView({
                     }
                   >
                     <b>Rip</b>
-                    <span className="num">
-                      {heroDose} g · {heroMethodLabel}
+                    <span className="rip-sub">
+                      {taggedBatch && <span className="rip-strain">{batchTitle(taggedBatch)}</span>}
+                      <span className="num">
+                        {heroDose} g · {heroMethodLabel}
+                      </span>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onOpenSeshReview({
+                        batchId: taggedBatch?.id ?? poolJars[0]?.id ?? null,
+                        method: heroMethod,
+                      })
+                    }
+                  >
+                    Live sesh
+                  </button>
                   {taggedBatch ? (
-                    <button type="button" className="btn btn-sm" onClick={() => onOpenReview(taggedBatch)}>
-                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}` : "Rate this jar"}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenReview(taggedBatch)}
+                    >
+                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
                     </button>
                   ) : (
                     <button
@@ -826,31 +861,83 @@ export function DashboardView({
                     </button>
                   ))}
                 </div>
-                {taggedBatch && (
-                  <div style={{ flexBasis: "100%", display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12.5 }}>
-                    {taggedBatch.strain_type && (
-                      <span className={`badge badge-${taggedBatch.strain_type}`}>
-                        {formatStrainTypeLabel(taggedBatch.strain_type, taggedBatch.sativa_pct)}
-                      </span>
-                    )}
-                    {taggedBatch.thc_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.thc_pct.toFixed(1)}%</b> THC
-                      </span>
-                    )}
-                    {taggedBatch.cbd_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.cbd_pct.toFixed(1)}%</b> CBD
-                      </span>
-                    )}
-                    {taggedBatch.cbg_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.cbg_pct.toFixed(1)}%</b> CBG
-                      </span>
+              </div>
+
+              {taggedBatch && (
+                <article className="chosen-jar-card" aria-label="Active chosen jar">
+                  <div className="chosen-jar-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="chosen-jar-kicker">
+                        <span className="lbl">Active next rip</span>
+                        {taggedBatch.strain_type && (
+                          <span className={`badge badge-${taggedBatch.strain_type}`}>
+                            {formatStrainTypeLabel(taggedBatch.strain_type, taggedBatch.sativa_pct)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="chosen-jar-title">{batchTitle(taggedBatch)}</h3>
+                      <div className="chosen-jar-sub">
+                        {accession.get(taggedBatch.id)}
+                        {taggedBatch.grower ? ` · ${taggedBatch.grower}` : ""}
+                        {batchSubtitle(taggedBatch) ? ` · ${batchSubtitle(taggedBatch)}` : ""}
+                      </div>
+                    </div>
+                    {taggedBatch.terpenes.length > 0 && (
+                      <TerpFingerprint
+                        terpenes={taggedBatch.terpenes}
+                        size={46}
+                        detail={{
+                          title: batchTitle(taggedBatch),
+                          subtitle: [
+                            accession.get(taggedBatch.id),
+                            taggedBatch.product_name && taggedBatch.strain_name ? taggedBatch.strain_name : "",
+                            taggedBatch.grower,
+                            CATEGORY_LABELS[taggedBatch.category],
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                          totalTerpsPct: taggedBatch.total_terps_pct,
+                          strainId: taggedBatch.strain_id ?? undefined,
+                          batchId: taggedBatch.id,
+                        }}
+                      />
                     )}
                   </div>
-                )}
-              </div>
+
+                  <PotencyLine batch={taggedBatch} />
+                  <TopTerps terpenes={taggedBatch.terpenes} limit={prefs.jarTerpCount} />
+
+                  <div className="chosen-jar-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        onOpenSeshReview({
+                          batchId: taggedBatch.id,
+                          method: heroMethod,
+                        })
+                      }
+                    >
+                      Live sesh
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenReview(taggedBatch)}
+                    >
+                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
+                    </button>
+                    <button
+                      type="button"
+                      className="linkish"
+                      style={{ marginLeft: "auto", fontSize: 12 }}
+                      onClick={() => setTaggedBatchId(null)}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </article>
+              )}
             </>
           ) : (
             /* ---- MIX TAB: Presets + Dual-Pool Hero + 2-Lane Tweakable Workbench ---- */
@@ -1016,7 +1103,7 @@ export function DashboardView({
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="rip-col">
                   <button
                     type="button"
                     className="rip rip-mix"
@@ -1041,6 +1128,27 @@ export function DashboardView({
                       </span>
                       <span>{formatMethodLabel(effectiveMixMethod)}</span>
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onOpenSeshReview({
+                        batchId: mixHerbBatch?.id ?? mixConcBatch?.id ?? null,
+                        method: effectiveMixMethod,
+                        mix: {
+                          flowerBatchId: mixHerbBatch?.id ?? null,
+                          flowerAmount: mixDraft.flowerAmount,
+                          concentrateBatchId: mixConcBatch?.id ?? null,
+                          concentrateKind: effectiveConcKind || null,
+                          concentrateAmount: mixDraft.concentrateAmount,
+                          method: effectiveMixMethod,
+                          summary: `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${concLegendLabel}`,
+                        },
+                      })
+                    }
+                  >
+                    Live sesh
                   </button>
                   <button
                     type="button"
@@ -1395,16 +1503,43 @@ export function DashboardView({
                       </b>{" "}
                       <span>· {details}</span>
                     </span>
-                    <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
-                    <button
-                      type="button"
-                      className="undo"
-                      title="Undo and restore stash"
-                      aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
-                      onClick={() => onUndoHit(entry.id)}
-                    >
-                      <Undo2 size={13} />
-                    </button>
+                    <span className="timeline-right">
+                      <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm timeline-review"
+                        title="Log a live sesh review for this session"
+                        onClick={() =>
+                          onOpenSeshReview({
+                            batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
+                            method: entry.method as HitMethod,
+                            hitId: entry.id,
+                            hitLabel: `${formatMethodLabel(entry.method)} · ${entry.label}`,
+                            mix:
+                              entry.dotKind === "mix"
+                                ? {
+                                    flowerBatchId: entry.batch_id ?? null,
+                                    concentrateBatchId: entry.partner_batch_id ?? null,
+                                    method: entry.method as HitMethod,
+                                    hitId: entry.id,
+                                    summary: entry.label,
+                                  }
+                                : null,
+                          })
+                        }
+                      >
+                        Review
+                      </button>
+                      <button
+                        type="button"
+                        className="undo"
+                        title="Undo and restore stash"
+                        aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
+                        onClick={() => onUndoHit(entry.id)}
+                      >
+                        <Undo2 size={13} />
+                      </button>
+                    </span>
                   </li>
                 );
               })}

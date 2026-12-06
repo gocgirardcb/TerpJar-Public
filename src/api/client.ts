@@ -23,6 +23,7 @@ import type {
   StrainReviewInput,
   TailscaleStatus,
   UpdateBatchInput,
+  UpdateCheckInInput,
   UpsertReviewInput,
 } from "../types/domain";
 
@@ -205,9 +206,25 @@ export const api = {
     });
   },
 
+  async deleteReview(reviewId: string): Promise<void> {
+    if (isDesktopApp()) {
+      await desktop().invoke("cmd_delete_review", reviewId);
+      return;
+    }
+    await httpJson(`/api/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" });
+  },
+
   async addCheckin(input: AddCheckInInput): Promise<CheckIn> {
     if (isDesktopApp()) return desktop().invoke("cmd_add_checkin", input);
     return httpJson("/api/checkins", { method: "POST", body: JSON.stringify(input) });
+  },
+
+  async updateCheckin(checkinId: string, input: UpdateCheckInInput): Promise<CheckIn> {
+    if (isDesktopApp()) return desktop().invoke("cmd_update_checkin", checkinId, input);
+    return httpJson(`/api/checkins/${encodeURIComponent(checkinId)}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
   },
 
   async deleteCheckin(checkinId: string): Promise<void> {
@@ -322,11 +339,15 @@ export const api = {
     return httpJson("/api/notes", { method: "POST", body: JSON.stringify(input) });
   },
 
-  async updateNote(noteId: string, body: string): Promise<NoteEntry> {
-    if (isDesktopApp()) return desktop().invoke("cmd_update_note", noteId, body);
+  async updateNote(
+    noteId: string,
+    body: string,
+    target?: { strain_id: string } | { batch_id: string },
+  ): Promise<NoteEntry> {
+    if (isDesktopApp()) return desktop().invoke("cmd_update_note", noteId, body, target ?? null);
     return httpJson(`/api/notes/${encodeURIComponent(noteId)}`, {
       method: "PUT",
-      body: JSON.stringify({ body }),
+      body: JSON.stringify(target ? { body, ...target } : { body }),
     });
   },
 

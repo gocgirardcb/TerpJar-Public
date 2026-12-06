@@ -75,11 +75,11 @@
       <h3>1. Download for Windows (10 / 11 x64)</h3>
       <ul>
         <li>
-          <strong><a href="https://github.com/gocgirardcb/TerpJar-Public/releases/download/v0.1.4/TerpJar.Setup.0.1.4.exe">Download Installer (<code>TerpJar.Setup.0.1.4.exe</code>)</a></strong><br />
+          <strong><a href="https://github.com/gocgirardcb/TerpJar-Public/releases/download/v0.1.5/TerpJar.Setup.0.1.5.exe">Download Installer (<code>TerpJar.Setup.0.1.5.exe</code>)</a></strong><br />
           <sub>Recommended — installs with Desktop &amp; Start Menu shortcuts.</sub>
         </li>
         <li>
-          <strong><a href="https://github.com/gocgirardcb/TerpJar-Public/releases/download/v0.1.4/TerpJar.0.1.4.exe">Download Portable (<code>TerpJar.0.1.4.exe</code>)</a></strong><br />
+          <strong><a href="https://github.com/gocgirardcb/TerpJar-Public/releases/download/v0.1.5/TerpJar.0.1.5.exe">Download Portable (<code>TerpJar.0.1.5.exe</code>)</a></strong><br />
           <sub>Single-file executable — drop anywhere and run with zero installation.</sub>
         </li>
       </ul>
