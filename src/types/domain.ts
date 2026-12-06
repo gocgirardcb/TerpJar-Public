@@ -264,6 +264,7 @@ export interface Review {
   flavor_score: number;
   potency_score: number;
   smoothness_score: number;
+  burn_score: number;
   bag_appeal_score: number;
   value_score: number;
   effects: string[];
@@ -482,6 +483,7 @@ export interface UpsertReviewInput {
   flavor_score: number;
   potency_score: number;
   smoothness_score: number;
+  burn_score?: number;
   bag_appeal_score: number;
   value_score: number;
   effects: string[];

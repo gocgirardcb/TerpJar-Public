@@ -33,6 +33,7 @@ export interface TastingEntry {
     flavor: number;
     potency: number;
     smoothness: number;
+    burn: number;
     bag_appeal: number;
     value: number;
   };
@@ -128,6 +129,7 @@ export function entriesOf(batch: Batch): TastingEntry[] {
         flavor: r.flavor_score,
         potency: r.potency_score,
         smoothness: r.smoothness_score,
+        burn: r.burn_score ?? 0,
         bag_appeal: r.bag_appeal_score,
         value: r.value_score,
       },

@@ -784,7 +784,7 @@ export function DashboardView({
                   )}
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="rip-col">
                   <button
                     type="button"
                     className="rip"
@@ -798,44 +798,42 @@ export function DashboardView({
                     }
                   >
                     <b>Rip</b>
-                    <span className="num">
-                      {heroDose} g · {heroMethodLabel}
+                    <span className="rip-sub">
+                      {taggedBatch && <span className="rip-strain">{batchTitle(taggedBatch)}</span>}
+                      <span className="num">
+                        {heroDose} g · {heroMethodLabel}
+                      </span>
                     </span>
                   </button>
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onOpenSeshReview({
+                        batchId: taggedBatch?.id ?? poolJars[0]?.id ?? null,
+                        method: heroMethod,
+                      })
+                    }
+                  >
+                    Live sesh
+                  </button>
+                  {taggedBatch ? (
                     <button
                       type="button"
                       className="btn btn-sm"
-                      style={{ flex: 1 }}
-                      onClick={() =>
-                        onOpenSeshReview({
-                          batchId: taggedBatch?.id ?? poolJars[0]?.id ?? null,
-                          method: heroMethod,
-                        })
-                      }
+                      onClick={() => onOpenReview(taggedBatch)}
                     >
-                      Live sesh
+                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
                     </button>
-                    {taggedBatch ? (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ flex: 1 }}
-                        onClick={() => onOpenReview(taggedBatch)}
-                      >
-                        {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}` : "Rate jar"}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ flex: 1 }}
-                        onClick={() => onOpenCustomLog(undefined, activePoolCat)}
-                      >
-                        Multi-hit log
-                      </button>
-                    )}
-                  </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenCustomLog(undefined, activePoolCat)}
+                    >
+                      Multi-hit log
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -863,31 +861,83 @@ export function DashboardView({
                     </button>
                   ))}
                 </div>
-                {taggedBatch && (
-                  <div style={{ flexBasis: "100%", display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12.5 }}>
-                    {taggedBatch.strain_type && (
-                      <span className={`badge badge-${taggedBatch.strain_type}`}>
-                        {formatStrainTypeLabel(taggedBatch.strain_type, taggedBatch.sativa_pct)}
-                      </span>
-                    )}
-                    {taggedBatch.thc_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.thc_pct.toFixed(1)}%</b> THC
-                      </span>
-                    )}
-                    {taggedBatch.cbd_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.cbd_pct.toFixed(1)}%</b> CBD
-                      </span>
-                    )}
-                    {taggedBatch.cbg_pct != null && (
-                      <span>
-                        <b className="num">{taggedBatch.cbg_pct.toFixed(1)}%</b> CBG
-                      </span>
+              </div>
+
+              {taggedBatch && (
+                <article className="chosen-jar-card" aria-label="Active chosen jar">
+                  <div className="chosen-jar-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="chosen-jar-kicker">
+                        <span className="lbl">Active next rip</span>
+                        {taggedBatch.strain_type && (
+                          <span className={`badge badge-${taggedBatch.strain_type}`}>
+                            {formatStrainTypeLabel(taggedBatch.strain_type, taggedBatch.sativa_pct)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="chosen-jar-title">{batchTitle(taggedBatch)}</h3>
+                      <div className="chosen-jar-sub">
+                        {accession.get(taggedBatch.id)}
+                        {taggedBatch.grower ? ` · ${taggedBatch.grower}` : ""}
+                        {batchSubtitle(taggedBatch) ? ` · ${batchSubtitle(taggedBatch)}` : ""}
+                      </div>
+                    </div>
+                    {taggedBatch.terpenes.length > 0 && (
+                      <TerpFingerprint
+                        terpenes={taggedBatch.terpenes}
+                        size={46}
+                        detail={{
+                          title: batchTitle(taggedBatch),
+                          subtitle: [
+                            accession.get(taggedBatch.id),
+                            taggedBatch.product_name && taggedBatch.strain_name ? taggedBatch.strain_name : "",
+                            taggedBatch.grower,
+                            CATEGORY_LABELS[taggedBatch.category],
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                          totalTerpsPct: taggedBatch.total_terps_pct,
+                          strainId: taggedBatch.strain_id ?? undefined,
+                          batchId: taggedBatch.id,
+                        }}
+                      />
                     )}
                   </div>
-                )}
-              </div>
+
+                  <PotencyLine batch={taggedBatch} />
+                  <TopTerps terpenes={taggedBatch.terpenes} limit={prefs.jarTerpCount} />
+
+                  <div className="chosen-jar-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        onOpenSeshReview({
+                          batchId: taggedBatch.id,
+                          method: heroMethod,
+                        })
+                      }
+                    >
+                      Live sesh
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onOpenReview(taggedBatch)}
+                    >
+                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
+                    </button>
+                    <button
+                      type="button"
+                      className="linkish"
+                      style={{ marginLeft: "auto", fontSize: 12 }}
+                      onClick={() => setTaggedBatchId(null)}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </article>
+              )}
             </>
           ) : (
             /* ---- MIX TAB: Presets + Dual-Pool Hero + 2-Lane Tweakable Workbench ---- */
@@ -1053,7 +1103,7 @@ export function DashboardView({
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="rip-col">
                   <button
                     type="button"
                     className="rip rip-mix"
@@ -1453,41 +1503,43 @@ export function DashboardView({
                       </b>{" "}
                       <span>· {details}</span>
                     </span>
-                    <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm timeline-review"
-                      title="Log a live sesh review for this session"
-                      onClick={() =>
-                        onOpenSeshReview({
-                          batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
-                          method: entry.method as HitMethod,
-                          hitId: entry.id,
-                          hitLabel: `${formatMethodLabel(entry.method)} · ${entry.label}`,
-                          mix:
-                            entry.dotKind === "mix"
-                              ? {
-                                  flowerBatchId: entry.batch_id ?? null,
-                                  concentrateBatchId: entry.partner_batch_id ?? null,
-                                  method: entry.method as HitMethod,
-                                  hitId: entry.id,
-                                  summary: entry.label,
-                                }
-                              : null,
-                        })
-                      }
-                    >
-                      Review
-                    </button>
-                    <button
-                      type="button"
-                      className="undo"
-                      title="Undo and restore stash"
-                      aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
-                      onClick={() => onUndoHit(entry.id)}
-                    >
-                      <Undo2 size={13} />
-                    </button>
+                    <span className="timeline-right">
+                      <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm timeline-review"
+                        title="Log a live sesh review for this session"
+                        onClick={() =>
+                          onOpenSeshReview({
+                            batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
+                            method: entry.method as HitMethod,
+                            hitId: entry.id,
+                            hitLabel: `${formatMethodLabel(entry.method)} · ${entry.label}`,
+                            mix:
+                              entry.dotKind === "mix"
+                                ? {
+                                    flowerBatchId: entry.batch_id ?? null,
+                                    concentrateBatchId: entry.partner_batch_id ?? null,
+                                    method: entry.method as HitMethod,
+                                    hitId: entry.id,
+                                    summary: entry.label,
+                                  }
+                                : null,
+                          })
+                        }
+                      >
+                        Review
+                      </button>
+                      <button
+                        type="button"
+                        className="undo"
+                        title="Undo and restore stash"
+                        aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
+                        onClick={() => onUndoHit(entry.id)}
+                      >
+                        <Undo2 size={13} />
+                      </button>
+                    </span>
                   </li>
                 );
               })}

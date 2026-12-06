@@ -15,7 +15,7 @@ import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
 import { TerpFingerprint } from "./TerpFingerprint";
 
-const STRAIN_SCORE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const STRAIN_SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const REBUY_TIER_ORDER: Exclude<RebuyTier, "">[] = ["staple", "rebuy", "grower", "pass"];
 
 function countLine(s: StrainSummary) {
@@ -263,7 +263,7 @@ export function useStrainReviewEditor({ summary, onSave, onClose }: UseStrainRev
           ? "rebuy"
           : "pass");
 
-  const [score, setScore] = useState(rev?.overall_rating ?? Math.max(1, batchAvg ?? 4));
+  const [score, setScore] = useState(rev?.overall_rating ?? Math.max(1, batchAvg ?? 8));
   const [rebuyTier, setRebuyTier] = useState<Exclude<RebuyTier, "">>(initTier);
   const [timeOfDay, setTimeOfDay] = useState<string[]>(rev?.time_of_day ?? []);
   const [aromas, setAromas] = useState<string[]>(rev?.aromas ?? []);
@@ -502,7 +502,7 @@ export function StrainReviewBody({
       <section className="overall">
         <div className="overall-figure">
           <span className="overall-n num">{editor.score.toFixed(1)}</span>
-          <span className="overall-of">/ 5</span>
+          <span className="overall-of">/ 10</span>
         </div>
         <div className="overall-side">
           <b>Your score for the strain</b>
@@ -526,11 +526,11 @@ export function StrainReviewBody({
               key={s}
               type="button"
               role="radio"
-              aria-checked={editor.score === s}
-              className={`step num ${editor.score === s ? "on" : ""} ${s <= editor.score ? "lit" : ""}`}
+              aria-checked={Math.abs(editor.score - s) < 0.01}
+              className={`step num ${Math.abs(editor.score - s) < 0.01 ? "on" : ""} ${s <= editor.score ? "lit" : ""}`}
               onClick={() => editor.setScore(s)}
             >
-              {Number.isInteger(s) ? s : "½"}
+              {s}
             </button>
           ))}
         </div>

@@ -488,7 +488,7 @@ function JarCard({
         {!finished && !pooled && b.is_pinned && <span className="stamp on">Pinned</span>}
         {b.review && (
           <span className="rating" title="Your review of this batch">
-            <span className="lbl">Batch</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/5
+            <span className="lbl">Batch</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/10
             {(b.reviews?.length ?? 1) > 1 ? ` · ${b.reviews!.length} reviews` : ""}
             {b.review.would_buy_again ? " · would buy again" : ""}
           </span>

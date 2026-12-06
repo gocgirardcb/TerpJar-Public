@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type {
   AddCheckInInput,
   AppSettings,
@@ -46,12 +46,12 @@ type BatchInnerTab = "scorecard" | "palate" | "effects";
 const CHECKPOINT_PRESETS = ["Fresh crack", "Mid jar", "2 weeks cured", "Bottom of jar", "Revisit"];
 
 const VERDICTS: [number, string][] = [
-  [4.75, "Exceptional"],
-  [4.25, "Excellent"],
-  [3.75, "Very good"],
-  [3.25, "Good"],
-  [2.75, "Fine"],
-  [2.0, "Disappointing"],
+  [9.5, "Exceptional"],
+  [8.5, "Excellent"],
+  [7.5, "Very good"],
+  [6.5, "Good"],
+  [5.5, "Fine"],
+  [4.0, "Disappointing"],
   [0, "Poor"],
 ];
 
@@ -70,39 +70,41 @@ function AxisScoreRow({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const isSet = value > 0;
+  const fillPct = isSet ? ((value - 1) / 9) * 100 : 0;
   return (
-    <div className="axis-row">
-      <div className="axis-meta">
-        <span className="axis-label">
-          {label}
-          <small>{hint}</small>
+    <div className={`score-row ${isSet ? "" : "is-unrated"}`}>
+      <span className="score-label">
+        {label}
+        <small>{hint}</small>
+      </span>
+      <input
+        type="range"
+        min={1}
+        max={10}
+        step={0.5}
+        value={isSet ? value : 1}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="score-range"
+        style={{ "--fill": `${fillPct}%` } as CSSProperties}
+        aria-label={label}
+      />
+      <span className="score-val-wrap">
+        <span className={`score-val num ${isSet ? "set" : "unset"}`}>
+          {isSet ? value.toFixed(1) : "—"}
         </span>
-        <span className={`axis-val num ${value > 0 ? "set" : "unset"}`}>
-          {value > 0 ? value.toFixed(1) : "Unrated"}
-        </span>
-      </div>
-      <div className="axis-steps" role="radiogroup" aria-label={label}>
-        {SCORE_STEPS.map((s) => {
-          const on = value === s;
-          return (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={`step num ${on ? "on" : ""} ${value > 0 && s <= value ? "lit" : ""}`}
-              onClick={() => onChange(on ? 0 : s)}
-            >
-              {Number.isInteger(s) ? s : "½"}
-            </button>
-          );
-        })}
-        {value > 0 && (
-          <button type="button" className="linkish axis-clear" onClick={() => onChange(0)}>
-            Clear
+        {isSet && (
+          <button
+            type="button"
+            className="linkish score-clear"
+            title={`Clear ${label}`}
+            aria-label={`Clear ${label}`}
+            onClick={() => onChange(0)}
+          >
+            ×
           </button>
         )}
-      </div>
+      </span>
     </div>
   );
 }
@@ -273,15 +275,17 @@ export function ReviewModal({
   const [flavor, setFlavor] = useState(() => initialRev?.flavor_score ?? 0);
   const [potency, setPotency] = useState(() => initialRev?.potency_score ?? 0);
   const [smoothness, setSmoothness] = useState(() => initialRev?.smoothness_score ?? 0);
+  const [burn, setBurn] = useState(() => initialRev?.burn_score ?? 0);
   const [bagAppeal, setBagAppeal] = useState(() => initialRev?.bag_appeal_score ?? 0);
   const [valueScore, setValueScore] = useState(() => initialRev?.value_score ?? 0);
-  const [overall, setOverall] = useState(() => initialRev?.overall_rating ?? 4.0);
+  const [overall, setOverall] = useState(() => initialRev?.overall_rating ?? 8.0);
   const [overallManual, setOverallManual] = useState(() => {
     if (!initialRev) return false;
     const avg = computeAxisAverage([
       initialRev.flavor_score,
       initialRev.potency_score,
       initialRev.smoothness_score,
+      initialRev.burn_score ?? 0,
       initialRev.bag_appeal_score,
       initialRev.value_score,
     ]);
@@ -308,9 +312,10 @@ export function ReviewModal({
       initialRev?.flavor_score ?? 0,
       initialRev?.potency_score ?? 0,
       initialRev?.smoothness_score ?? 0,
+      initialRev?.burn_score ?? 0,
       initialRev?.bag_appeal_score ?? 0,
       initialRev?.value_score ?? 0,
-      initialRev?.overall_rating ?? 4.0,
+      initialRev?.overall_rating ?? 8.0,
       initialRev?.effects ?? [],
       initialRev?.aromas ?? firstNoseForBatch(initialBatch)?.aromas ?? [],
       initialRev?.flavors ?? [],
@@ -329,10 +334,11 @@ export function ReviewModal({
     const f = rev?.flavor_score ?? 0;
     const p = rev?.potency_score ?? 0;
     const sm = rev?.smoothness_score ?? 0;
+    const bn = rev?.burn_score ?? 0;
     const ba = rev?.bag_appeal_score ?? 0;
     const v = rev?.value_score ?? 0;
-    const avg = computeAxisAverage([f, p, sm, ba, v]);
-    const ov = rev?.overall_rating ?? avg ?? 4.0;
+    const avg = computeAxisAverage([f, p, sm, bn, ba, v]);
+    const ov = rev?.overall_rating ?? avg ?? 8.0;
     const manual = rev ? avg == null || Math.abs(ov - avg) > 0.01 : false;
 
     const nextLabel = rev?.label ?? "";
@@ -347,6 +353,7 @@ export function ReviewModal({
     setFlavor(f);
     setPotency(p);
     setSmoothness(sm);
+    setBurn(bn);
     setBagAppeal(ba);
     setValueScore(v);
     setOverall(ov);
@@ -363,6 +370,7 @@ export function ReviewModal({
       f,
       p,
       sm,
+      bn,
       ba,
       v,
       ov,
@@ -375,7 +383,7 @@ export function ReviewModal({
     ]);
   }
 
-  const average = computeAxisAverage([flavor, potency, smoothness, bagAppeal, valueScore]);
+  const average = computeAxisAverage([flavor, potency, smoothness, burn, bagAppeal, valueScore]);
 
   useEffect(() => {
     if (!overallManual && average != null) {
@@ -389,6 +397,7 @@ export function ReviewModal({
     flavor,
     potency,
     smoothness,
+    burn,
     bagAppeal,
     valueScore,
     overall,
@@ -465,6 +474,7 @@ export function ReviewModal({
         flavor_score: flavor,
         potency_score: potency,
         smoothness_score: smoothness,
+        burn_score: burn,
         bag_appeal_score: bagAppeal,
         value_score: valueScore,
         effects,
@@ -597,7 +607,7 @@ export function ReviewModal({
     mode === "strain"
       ? "Your verdict across every buy of this cultivar. Batch reviews never overwrite this."
       : mode === "sesh"
-        ? "Quick or staged in-session impression. Log aroma, taste, effects, method, or moments right as you puff."
+        ? "In-session impression. Log aroma, taste, effects, method, or notes right as you puff."
         : sub || "Detailed dated evaluation of this specific jar.";
 
   const activeDirty =
@@ -903,7 +913,7 @@ export function ReviewModal({
               <section className="overall">
                 <div className="overall-figure">
                   <span className="overall-n num">{overall.toFixed(1)}</span>
-                  <span className="overall-of">/ 5</span>
+                  <span className="overall-of">/ 10</span>
                 </div>
                 <div className="overall-side">
                   <b>{verdict(overall)}</b>
@@ -927,14 +937,14 @@ export function ReviewModal({
                       key={s}
                       type="button"
                       role="radio"
-                      aria-checked={overall === s}
-                      className={`step num ${overall === s ? "on" : ""} ${s <= overall ? "lit" : ""}`}
+                      aria-checked={Math.abs(overall - s) < 0.01}
+                      className={`step num ${Math.abs(overall - s) < 0.01 ? "on" : ""} ${s <= overall ? "lit" : ""}`}
                       onClick={() => {
                         setOverallManual(true);
                         setOverall(s);
                       }}
                     >
-                      {Number.isInteger(s) ? s : "½"}
+                      {s}
                     </button>
                   ))}
                 </div>
@@ -973,7 +983,7 @@ export function ReviewModal({
                 <div className="fld-head-row">
                   <span className="fld-label">Optional scorecard axes</span>
                   <span className="fld-hint" style={{ margin: 0 }}>
-                    Tap a number to score, tap again to clear. Unrated axes don&apos;t affect averages.
+                    Slide to score from 1 to 10. Unrated axes don&apos;t affect averages.
                   </span>
                 </div>
                 <div className="scorecard">
@@ -998,11 +1008,25 @@ export function ReviewModal({
                           ? "airflow, throat hit"
                           : isConcentrate
                             ? "melt, vapor harshness"
-                            : "burn, harshness"
+                            : "throat hit, harshness"
                     }
                     value={smoothness}
                     onChange={setSmoothness}
                   />
+                  {(!isEdible || burn > 0) && (
+                    <AxisScoreRow
+                      label={isConcentrate ? "Burn & melt" : isCart ? "Burn & coil" : "Burn"}
+                      hint={
+                        isConcentrate
+                          ? "clean melt, residue"
+                          : isCart
+                            ? "wicking, no burnt taste"
+                            : "ash, oil ring, even burn"
+                      }
+                      value={burn}
+                      onChange={setBurn}
+                    />
+                  )}
                   <AxisScoreRow
                     label={
                       isEdible

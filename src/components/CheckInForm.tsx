@@ -25,7 +25,7 @@ import { entriesOf } from "../tasting";
 import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
 
-export const SCORE_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+export const SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 const TRENDS: [CheckInTrend, string][] = [
   ["better", "Better"],
@@ -38,8 +38,6 @@ export const TREND_LABELS: Record<string, string> = {
   same: "Same as last time",
   faded: "Faded since last time",
 };
-
-const QUICK_MOMENTS = ["First pull", "Peak onset", "Terps fade", "Exhale / finish"];
 
 export interface SeshMixDraft {
   flowerBatchId?: string | null;
@@ -61,13 +59,6 @@ function daysSince(iso: string) {
   return Number.isNaN(then) ? null : Math.max(0, Math.round((Date.now() - then) / 86_400_000));
 }
 
-function fmtClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
-}
-
 export interface CheckInFormStateSummary {
   busy: boolean;
   error: string | null;
@@ -80,7 +71,6 @@ interface CheckInFormProps {
   batches?: Batch[];
   settings?: AppSettings;
   existingCheckin?: CheckIn | null;
-  initialMode?: "fast" | "staged";
   initialMix?: SeshMixDraft | null;
   initialMethod?: string;
   linkedHitId?: string | null;
@@ -101,16 +91,15 @@ interface CheckInFormProps {
 }
 
 /**
- * Live Sesh Review composer: supports Fast Sesh Card (Option A) and Staged Live
- * Tracker (Option B) with Single Jar or Herb+Concentrate Mix, method/setup notes,
- * optional stash hit deduction, effects/downsides, aroma & taste drawers, and edit mode.
+ * Live Sesh Review composer: supports Single Jar or Herb+Concentrate Mix,
+ * method/setup notes, optional stash hit deduction, effects/downsides,
+ * aroma & taste drawers, and edit mode.
  */
 export function CheckInForm({
   batch,
   batches,
   settings,
   existingCheckin,
-  initialMode,
   initialMix,
   initialMethod,
   linkedHitId,
@@ -195,12 +184,9 @@ export function CheckInForm({
   );
   const lastScore = last?.overall ?? null;
 
-  const [seshMode, setSeshMode] = useState<"fast" | "staged">(
-    initialMode ?? (existingCheckin?.moments?.length ? "staged" : "fast"),
-  );
   const [overall, setOverall] = useState<number>(() => {
     if (existingCheckin) return existingCheckin.overall_rating;
-    return lastScore != null ? Math.round(lastScore * 2) / 2 : 4;
+    return lastScore != null ? Math.round(lastScore * 2) / 2 : 8;
   });
   const [trend, setTrend] = useState<CheckInTrend>(() => {
     if (existingCheckin) return existingCheckin.trend;
@@ -217,19 +203,8 @@ export function CheckInForm({
   const [tastes, setTastes] = useState<string[]>(existingCheckin?.tastes ?? last?.tastes ?? []);
   const [effects, setEffects] = useState<string[]>(existingCheckin?.effects ?? []);
   const [negatives, setNegatives] = useState<string[]>(existingCheckin?.negatives ?? []);
-  const [moments, setMoments] = useState<SeshMoment[]>(existingCheckin?.moments ?? []);
-  const [momentDraft, setMomentDraft] = useState("");
+  const moments: SeshMoment[] = existingCheckin?.moments ?? [];
   const [note, setNote] = useState(existingCheckin?.note ?? "");
-
-  // Staged live timer
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
-
-  useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [timerRunning]);
 
   // Optional hit deduction (only on new seshes without a pre-linked hit)
   const effectiveLinkedHitId = existingCheckin?.hit_id ?? linkedHitId ?? null;
@@ -249,7 +224,7 @@ export function CheckInForm({
       defaultPrimaryId,
       initIsMix ? "mix" : "single",
       existingCheckin?.partner_batch_id ?? "",
-      existingCheckin?.overall_rating ?? (lastScore != null ? Math.round(lastScore * 2) / 2 : 4),
+      existingCheckin?.overall_rating ?? (lastScore != null ? Math.round(lastScore * 2) / 2 : 8),
       existingCheckin?.trend ?? (lastScore != null ? "same" : ""),
       existingCheckin?.method ?? initialMethod ?? initialMix?.method ?? (primaryBatch ? defaultMethodForCategory(primaryBatch.category, settings) : "bong"),
       existingCheckin?.setup_note ?? "",
@@ -310,12 +285,6 @@ export function CheckInForm({
         setTastes(nextLast.tastes ?? []);
       }
     }
-  }
-
-  function stampMoment(text: string) {
-    const clean = text.trim();
-    if (!clean) return;
-    setMoments((prev) => [...prev, { time: fmtClock(elapsedSec), text: clean }]);
   }
 
   async function save() {
@@ -427,26 +396,6 @@ export function CheckInForm({
         <p className="ci-context">
           <b>{isEditing ? "Edit live sesh" : "Live sesh"}</b> · {context}
         </p>
-        <div className="segmented sesh-style-toggle" role="tablist" aria-label="Live sesh layout">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={seshMode === "fast"}
-            className={`segmented-btn ${seshMode === "fast" ? "active" : ""}`}
-            onClick={() => setSeshMode("fast")}
-          >
-            Fast card
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={seshMode === "staged"}
-            className={`segmented-btn ${seshMode === "staged" ? "active" : ""}`}
-            onClick={() => setSeshMode("staged")}
-          >
-            Staged tracker
-          </button>
-        </div>
       </div>
 
       {linkedHitLabel && effectiveLinkedHitId && (
@@ -523,93 +472,6 @@ export function CheckInForm({
               )}
             </div>
           </div>
-        </div>
-      )}
-
-      {seshMode === "staged" && (
-        <div className="sesh-timer">
-          <div className="sesh-timer-head">
-            <div className="sesh-clock num">{fmtClock(elapsedSec)}</div>
-            <div className="sesh-timer-btns">
-              <button
-                type="button"
-                className={`btn btn-sm ${timerRunning ? "" : "btn-primary"}`}
-                onClick={() => setTimerRunning((r) => !r)}
-              >
-                {timerRunning ? "Pause" : elapsedSec > 0 ? "Resume" : "Start sesh timer"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={elapsedSec === 0 && !timerRunning}
-                onClick={() => {
-                  setTimerRunning(false);
-                  setElapsedSec(0);
-                }}
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-          <div className="sesh-quick-stamps">
-            {QUICK_MOMENTS.map((label) => (
-              <button
-                key={label}
-                type="button"
-                className="chip"
-                onClick={() => stampMoment(label)}
-              >
-                + {label}
-              </button>
-            ))}
-          </div>
-          <div className="sesh-moment-add">
-            <input
-              type="text"
-              className="input"
-              maxLength={300}
-              placeholder="Stamp what you taste or feel right now…"
-              value={momentDraft}
-              onChange={(e) => setMomentDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  stampMoment(momentDraft);
-                  setMomentDraft("");
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!momentDraft.trim()}
-              onClick={() => {
-                stampMoment(momentDraft);
-                setMomentDraft("");
-              }}
-            >
-              Stamp @ {fmtClock(elapsedSec)}
-            </button>
-          </div>
-          {moments.length > 0 && (
-            <ul className="sesh-moments">
-              {moments.map((m, idx) => (
-                <li key={`${m.time}-${idx}`}>
-                  <span className="sesh-moment-time num">{m.time || "00:00"}</span>
-                  <span className="sesh-moment-text">{m.text}</span>
-                  <button
-                    type="button"
-                    className="linkish sesh-moment-del"
-                    aria-label="Remove moment"
-                    onClick={() => setMoments((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       )}
 
@@ -704,7 +566,7 @@ export function CheckInForm({
 
       <div className="ci-row">
         <span className="ci-label">Sesh rating</span>
-        <div className="steps" role="radiogroup" aria-label="Sesh rating">
+        <div className="steps steps-sesh" role="radiogroup" aria-label="Sesh rating">
           <button
             type="button"
             role="radio"
@@ -714,18 +576,21 @@ export function CheckInForm({
           >
             Unrated
           </button>
-          {SCORE_STEPS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="radio"
-              aria-checked={overall === s}
-              className={`step num ${overall === s ? "on" : ""} ${overall > 0 && s <= overall ? "lit" : ""}`}
-              onClick={() => setOverall(overall === s ? 0 : s)}
-            >
-              {Number.isInteger(s) ? s : "½"}
-            </button>
-          ))}
+          {SCORE_STEPS.map((s) => {
+            const on = overall > 0 && Math.abs(overall - s) < 0.01;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`step num ${on ? "on" : ""} ${overall > 0 && s <= overall ? "lit" : ""}`}
+                onClick={() => setOverall(on ? 0 : s)}
+              >
+                {s}
+              </button>
+            );
+          })}
         </div>
       </div>
 

@@ -128,12 +128,13 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
     // Connoisseur review
     db.upsertReview({
       batch_id: batch.id,
-      overall_rating: 4.5,
-      flavor_score: 5.0,
-      potency_score: 4.5,
-      smoothness_score: 4.5,
-      bag_appeal_score: 4.0,
-      value_score: 4.5,
+      overall_rating: 9,
+      flavor_score: 10,
+      potency_score: 9,
+      smoothness_score: 9,
+      burn_score: 8.5,
+      bag_appeal_score: 8,
+      value_score: 9,
       effects: ["Relaxed", "Euphoric"],
       flavors: ["Gassy", "Garlic / Funk"],
       negatives: ["Dry Mouth"],
@@ -142,15 +143,17 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
     });
     // A review without a separate aroma list (older phone client) uses the one list for both
     assert.deepEqual(db.getBatch(batch.id).review.aromas, ["Gassy", "Garlic / Funk"]);
+    assert.equal(db.getBatch(batch.id).review.burn_score, 8.5);
     const firstWritten = db.getBatch(batch.id).review.created_at;
     const reReviewed = db.upsertReview({
       batch_id: batch.id,
-      overall_rating: 4.5,
-      flavor_score: 5.0,
-      potency_score: 4.5,
-      smoothness_score: 4.5,
-      bag_appeal_score: 4.0,
-      value_score: 4.5,
+      overall_rating: 9,
+      flavor_score: 10,
+      potency_score: 9,
+      smoothness_score: 9,
+      burn_score: 9.5,
+      bag_appeal_score: 8,
+      value_score: 9,
       effects: ["Relaxed", "Euphoric"],
       aromas: ["Garlic / Funk"],
       flavors: ["Gassy", "Garlic / Funk"],
@@ -159,14 +162,15 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
       notes: "Loud funk out of the jar.",
     });
     assert.deepEqual(reReviewed.aromas, ["Garlic / Funk"]);
+    assert.equal(reReviewed.burn_score, 9.5);
     assert.equal(reReviewed.created_at, firstWritten);
 
     // Quick check-ins: many per jar. A reviewed batch counts once, by its review.
-    assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 9 }), /1 to 5/);
-    assert.throws(() => db.addCheckin({ batch_id: "nope", overall_rating: 4 }), /not found/i);
+    assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 11 }), /1 to 10/);
+    assert.throws(() => db.addCheckin({ batch_id: "nope", overall_rating: 8 }), /not found/i);
     const ci = db.addCheckin({
       batch_id: batch.id,
-      overall_rating: 3.5,
+      overall_rating: 7,
       trend: "faded",
       aromas: ["Earthy"],
       tastes: ["Gassy"],
@@ -175,7 +179,7 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
     assert.equal(ci.trend, "faded");
     assert.equal(db.getBatch(batch.id).checkins.length, 1);
     const withCheckin = db.listStrainSummaries().find((s) => s.strain.id === batch.strain_id);
-    assert.ok(Math.abs(withCheckin.avg_rating - 4.5) < 1e-6);
+    assert.ok(Math.abs(withCheckin.avg_rating - 9) < 1e-6);
     const copy = new TerpDatabase(":memory:");
     copy.importJson(db.exportJson());
     assert.equal(copy.getBatch(batch.id).checkins[0].note, "Quieter nose");
@@ -1374,11 +1378,11 @@ test("a first-nose entry is a check-in with no score and stays out of the strain
     });
     const nose = db.addCheckin({ batch_id: batch.id, overall_rating: 0, aromas: ["Citrus: Lemon"], tastes: [], note: "Loud" });
     assert.equal(nose.overall_rating, 0);
-    assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 0.5 }), /1 to 5/);
+    assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 0.5 }), /1 to 10/);
     const strainOf = () => db.listStrainSummaries().find((s) => s.strain.name === "Lemon Haze");
     assert.equal(strainOf().avg_rating, null);
-    db.addCheckin({ batch_id: batch.id, overall_rating: 4, aromas: ["Citrus"], tastes: ["Citrus"] });
-    assert.equal(strainOf().avg_rating, 4);
+    db.addCheckin({ batch_id: batch.id, overall_rating: 8, aromas: ["Citrus"], tastes: ["Citrus"] });
+    assert.equal(strainOf().avg_rating, 8);
   } finally {
     db.close?.();
   }
@@ -1409,7 +1413,7 @@ test("a strain review is yours: batches never change it, each batch counts once,
     assert.equal(strainOf().rating_source, "batches");
 
     const strainId = strainOf().strain.id;
-    assert.throws(() => db.saveStrainReview(strainId, { overall_rating: 9 }), /1 to 5/);
+    assert.throws(() => db.saveStrainReview(strainId, { overall_rating: 11 }), /1 to 10/);
     assert.throws(() => db.saveStrainReview("nope", { overall_rating: 4 }), /not found/i);
     db.saveStrainReview(strainId, { overall_rating: 4.5, would_buy_again: true, effects: ["Relaxed"], negatives: ["Dry Mouth"], notes: "Evening default" });
 
@@ -1940,8 +1944,11 @@ test("legacy batches table migration (strain_id NOT NULL -> nullable) preserves 
       assert.ok(migrated);
       assert.equal(migrated.strain_name, "Northern Lights");
       assert.equal(migrated.review?.notes, "Legacy review survives!");
+      assert.equal(migrated.review?.overall_rating, 9);
+      assert.equal(migrated.review?.burn_score, 0);
       assert.equal(migrated.checkins.length, 1);
       assert.equal(migrated.checkins[0].note, "Legacy checkin survives!");
+      assert.equal(migrated.checkins[0].overall_rating, 8);
       assert.equal(migrated.notes_log.length, 1);
       assert.equal(migrated.notes_log[0].body, "Legacy jar note survives!");
       assert.equal(migrated.hit_count, 1);

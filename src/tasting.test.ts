@@ -53,10 +53,11 @@ test("entriesOf handles multiple dated reviews, sesh vs nose, and synthetic Firs
         id: "r2",
         batch_id: "b1",
         label: "2 weeks cured",
-        overall_rating: 4.5,
-        flavor_score: 4.5,
+        overall_rating: 9,
+        flavor_score: 9,
         potency_score: 0,
-        smoothness_score: 4,
+        smoothness_score: 8,
+        burn_score: 8.5,
         bag_appeal_score: 0,
         value_score: 0,
         effects: ["Relaxed"],
@@ -72,10 +73,11 @@ test("entriesOf handles multiple dated reviews, sesh vs nose, and synthetic Firs
         id: "r1",
         batch_id: "b1",
         label: "Fresh crack",
-        overall_rating: 3.5,
-        flavor_score: 3.5,
+        overall_rating: 7,
+        flavor_score: 7,
         potency_score: 0,
         smoothness_score: 0,
+        burn_score: 6.5,
         bag_appeal_score: 0,
         value_score: 0,
         effects: [],
@@ -120,9 +122,11 @@ test("entriesOf handles multiple dated reviews, sesh vs nose, and synthetic Firs
       ["nose:b1", "nose", true],
     ],
   );
+  assert.equal(entries[0].scores?.burn, 8.5);
   assert.equal(entries[1].overall, null);
   assert.equal(entries[1].method, "dry_herb_vape");
   assert.equal(entries[1].moments?.length, 1);
+  assert.equal(entries[2].scores?.burn, 6.5);
   assert.deepEqual(entries[3].budFlaws, ["Too Dry", "Popcorn Nugs"]);
 });
 
@@ -133,7 +137,7 @@ test("journalOfStrain merges all entry types newest-first, supports scoping, and
     partner_batch_id: "b2",
     mix_summary: "Blue Dream Flower + Blue Dream Rosin",
     entry_kind: "sesh" as const,
-    overall_rating: 5,
+    overall_rating: 10,
     trend: "better" as const,
     aromas: ["Berry"],
     tastes: ["Berry"],
@@ -202,9 +206,9 @@ test("journalOfStrain merges all entry types newest-first, supports scoping, and
       review: null,
     },
     batch_count: 2,
-    avg_rating: 5,
+    avg_rating: 10,
     rating_source: "batches",
-    batch_avg_rating: 5,
+    batch_avg_rating: 10,
     rebuy: false,
     avg_flavor: null,
     avg_potency: null,

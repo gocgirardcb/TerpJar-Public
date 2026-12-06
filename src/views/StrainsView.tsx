@@ -522,6 +522,7 @@ function StrainPage({
     ["Flavour", pos(rv?.flavor_score), avgPos(reviews.map((r) => r.flavor_score))],
     ["Potency", pos(rv?.potency_score), avgPos(reviews.map((r) => r.potency_score))],
     ["Smoothness", pos(rv?.smoothness_score), avgPos(reviews.map((r) => r.smoothness_score))],
+    ["Burn", pos(rv?.burn_score), avgPos(reviews.map((r) => r.burn_score ?? 0))],
     ["Bag appeal", pos(rv?.bag_appeal_score), avgPos(reviews.map((r) => r.bag_appeal_score))],
     ["Value", pos(rv?.value_score), avgPos(reviews.map((r) => r.value_score))],
   ];
@@ -1795,6 +1796,7 @@ function JournalEntryRow({
         ["Flavour", t.scores.flavor],
         ["Potency", t.scores.potency],
         ["Smoothness", t.scores.smoothness],
+        ["Burn", t.scores.burn],
         ["Bag appeal", t.scores.bag_appeal],
         ["Value", t.scores.value],
       ] as [string, number][]).filter(([, v]) => v > 0)

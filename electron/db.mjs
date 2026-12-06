@@ -1080,6 +1080,7 @@ export class TerpDatabase {
         flavor_score REAL NOT NULL DEFAULT 0,
         potency_score REAL NOT NULL DEFAULT 0,
         smoothness_score REAL NOT NULL DEFAULT 0,
+        burn_score REAL NOT NULL DEFAULT 0,
         bag_appeal_score REAL NOT NULL DEFAULT 0,
         value_score REAL NOT NULL DEFAULT 0,
         effects_json TEXT NOT NULL DEFAULT '[]',
@@ -1288,6 +1289,10 @@ export class TerpDatabase {
     if (!reviewCols.some((c) => c.name === "label")) {
       this.db.exec("ALTER TABLE reviews ADD COLUMN label TEXT NOT NULL DEFAULT ''");
     }
+    const addedBurnScore = !reviewCols.some((c) => c.name === "burn_score");
+    if (addedBurnScore) {
+      this.db.exec("ALTER TABLE reviews ADD COLUMN burn_score REAL NOT NULL DEFAULT 0");
+    }
     const hasUniqueReviewBatch = this.db
       .prepare("PRAGMA index_list('reviews')")
       .all()
@@ -1306,6 +1311,7 @@ export class TerpDatabase {
               flavor_score REAL NOT NULL DEFAULT 0,
               potency_score REAL NOT NULL DEFAULT 0,
               smoothness_score REAL NOT NULL DEFAULT 0,
+              burn_score REAL NOT NULL DEFAULT 0,
               bag_appeal_score REAL NOT NULL DEFAULT 0,
               value_score REAL NOT NULL DEFAULT 0,
               effects_json TEXT NOT NULL DEFAULT '[]',
@@ -1319,13 +1325,13 @@ export class TerpDatabase {
             );
             INSERT INTO reviews_migrated (
               id, batch_id, label, overall_rating, flavor_score, potency_score,
-              smoothness_score, bag_appeal_score, value_score, effects_json,
+              smoothness_score, burn_score, bag_appeal_score, value_score, effects_json,
               aromas_json, flavors_json, negatives_json, would_buy_again,
               notes, created_at, updated_at
             )
             SELECT
               id, batch_id, COALESCE(label, ''), overall_rating, flavor_score, potency_score,
-              smoothness_score, bag_appeal_score, value_score, effects_json,
+              smoothness_score, COALESCE(burn_score, 0), bag_appeal_score, value_score, effects_json,
               COALESCE(aromas_json, flavors_json, '[]'), flavors_json, negatives_json, would_buy_again,
               notes, COALESCE(created_at, updated_at), updated_at
             FROM reviews;
@@ -1419,6 +1425,20 @@ export class TerpDatabase {
     }
     if (!checkinCols.some((c) => c.name === "updated_at")) {
       this.db.exec("ALTER TABLE checkins ADD COLUMN updated_at TEXT");
+    }
+
+    // Migrate legacy 1-5 ratings onto the 1-10 scale when upgrading to the burn_score schema
+    if (addedBurnScore) {
+      this.db.exec(`
+        UPDATE reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
+        UPDATE reviews SET flavor_score = flavor_score * 2 WHERE flavor_score > 0 AND flavor_score <= 5;
+        UPDATE reviews SET potency_score = potency_score * 2 WHERE potency_score > 0 AND potency_score <= 5;
+        UPDATE reviews SET smoothness_score = smoothness_score * 2 WHERE smoothness_score > 0 AND smoothness_score <= 5;
+        UPDATE reviews SET bag_appeal_score = bag_appeal_score * 2 WHERE bag_appeal_score > 0 AND bag_appeal_score <= 5;
+        UPDATE reviews SET value_score = value_score * 2 WHERE value_score > 0 AND value_score <= 5;
+        UPDATE strain_reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
+        UPDATE checkins SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
+      `);
     }
 
     // Terpene reference notes the user wrote: edits to a built-in terpene, or one of their own
@@ -2232,6 +2252,7 @@ export class TerpDatabase {
         flavor_score: Number(r.flavor_score),
         potency_score: Number(r.potency_score),
         smoothness_score: Number(r.smoothness_score),
+        burn_score: Number(r.burn_score) || 0,
         bag_appeal_score: Number(r.bag_appeal_score),
         value_score: Number(r.value_score),
         effects: safeJsonParse(r.effects_json, []),
@@ -2380,9 +2401,9 @@ export class TerpDatabase {
       throw new NotFoundError("Batch not found.");
     }
     const rating = Number(input.overall_rating ?? 0);
-    // A score of 0 marks an unrated sesh or first-nose entry; scored entries are 1..5
-    if (!Number.isFinite(rating) || (rating !== 0 && (rating < 1 || rating > 5))) {
-      throw new ValidationError("A check-in needs a score from 1 to 5.");
+    // A score of 0 marks an unrated sesh or first-nose entry; scored entries are 1..10
+    if (!Number.isFinite(rating) || (rating !== 0 && (rating < 1 || rating > 10))) {
+      throw new ValidationError("A check-in needs a score from 1 to 10.");
     }
     const entryKind = ALLOWED_ENTRY_KINDS.has(input.entry_kind)
       ? input.entry_kind
@@ -2443,8 +2464,8 @@ export class TerpDatabase {
     }
     const nextRating =
       input.overall_rating !== undefined ? Number(input.overall_rating) : Number(existing.overall_rating);
-    if (!Number.isFinite(nextRating) || (nextRating !== 0 && (nextRating < 1 || nextRating > 5))) {
-      throw new ValidationError("A check-in needs a score from 1 to 5.");
+    if (!Number.isFinite(nextRating) || (nextRating !== 0 && (nextRating < 1 || nextRating > 10))) {
+      throw new ValidationError("A check-in needs a score from 1 to 10.");
     }
     const prevKind = existing.entry_kind === "nose" ? "nose" : "sesh";
     const nextKind =
@@ -2894,9 +2915,9 @@ export class TerpDatabase {
     }
 
     const now = new Date().toISOString();
-    const clamp5 = (n) => {
+    const clamp10 = (n) => {
       const v = Number(n);
-      return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
+      return Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 0;
     };
 
     const reqId = cleanStr(input.id, 64);
@@ -2920,12 +2941,13 @@ export class TerpDatabase {
       id: finalId,
       batch_id: batchId,
       label: cleanStr(input.label, 80),
-      overall_rating: clamp5(input.overall_rating),
-      flavor_score: clamp5(input.flavor_score),
-      potency_score: clamp5(input.potency_score),
-      smoothness_score: clamp5(input.smoothness_score),
-      bag_appeal_score: clamp5(input.bag_appeal_score),
-      value_score: clamp5(input.value_score),
+      overall_rating: clamp10(input.overall_rating),
+      flavor_score: clamp10(input.flavor_score),
+      potency_score: clamp10(input.potency_score),
+      smoothness_score: clamp10(input.smoothness_score),
+      burn_score: clamp10(input.burn_score ?? 0),
+      bag_appeal_score: clamp10(input.bag_appeal_score),
+      value_score: clamp10(input.value_score),
       effects: cleanStringArray(input.effects, 30, 60),
       // A client from before the split sends one list: use it for both
       aromas: cleanStringArray(Array.isArray(input.aromas) ? input.aromas : input.flavors, 30, 60),
@@ -2942,7 +2964,7 @@ export class TerpDatabase {
         .prepare(
           `UPDATE reviews SET
             label = ?, overall_rating = ?, flavor_score = ?, potency_score = ?,
-            smoothness_score = ?, bag_appeal_score = ?, value_score = ?,
+            smoothness_score = ?, burn_score = ?, bag_appeal_score = ?, value_score = ?,
             effects_json = ?, aromas_json = ?, flavors_json = ?, negatives_json = ?,
             would_buy_again = ?, notes = ?, updated_at = ?
            WHERE id = ?`,
@@ -2953,6 +2975,7 @@ export class TerpDatabase {
           payload.flavor_score,
           payload.potency_score,
           payload.smoothness_score,
+          payload.burn_score,
           payload.bag_appeal_score,
           payload.value_score,
           JSON.stringify(payload.effects),
@@ -2969,10 +2992,10 @@ export class TerpDatabase {
         .prepare(
           `INSERT INTO reviews (
             id, batch_id, label, overall_rating, flavor_score, potency_score,
-            smoothness_score, bag_appeal_score, value_score,
+            smoothness_score, burn_score, bag_appeal_score, value_score,
             effects_json, aromas_json, flavors_json, negatives_json,
             would_buy_again, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           payload.id,
@@ -2982,6 +3005,7 @@ export class TerpDatabase {
           payload.flavor_score,
           payload.potency_score,
           payload.smoothness_score,
+          payload.burn_score,
           payload.bag_appeal_score,
           payload.value_score,
           JSON.stringify(payload.effects),
@@ -3651,8 +3675,8 @@ export class TerpDatabase {
       throw new ValidationError("Invalid strain review.");
     }
     const score = Number(input.overall_rating);
-    if (!Number.isFinite(score) || score < 1 || score > 5) {
-      throw new ValidationError("A strain review needs a score from 1 to 5.");
+    if (!Number.isFinite(score) || score < 1 || score > 10) {
+      throw new ValidationError("A strain review needs a score from 1 to 10.");
     }
     const rawTier = typeof input.rebuy_tier === "string" ? input.rebuy_tier.trim() : "";
     const rebuyTier = ALLOWED_REBUY_TIERS.has(rawTier) ? rawTier : "";
@@ -4572,9 +4596,9 @@ export class TerpDatabase {
     }
 
     const now = new Date().toISOString();
-    const clamp5 = (n) => {
+    const clamp10 = (n) => {
       const v = Number(n);
-      return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0;
+      return Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 0;
     };
 
     this.db.exec("BEGIN");
@@ -4677,7 +4701,7 @@ export class TerpDatabase {
               : 0;
           insStrainReview.run(
             effectiveSid,
-            clamp5(srScore),
+            clamp10(srScore),
             srWouldBuy,
             srTier,
             JSON.stringify(cleanStringArray(sr.time_of_day, 10, 40)),
@@ -4745,10 +4769,10 @@ export class TerpDatabase {
       const insRev = this.db.prepare(
         `INSERT OR IGNORE INTO reviews (
           id, batch_id, label, overall_rating, flavor_score, potency_score,
-          smoothness_score, bag_appeal_score, value_score,
+          smoothness_score, burn_score, bag_appeal_score, value_score,
           effects_json, flavors_json, negatives_json,
           would_buy_again, notes, updated_at, aromas_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const insCheckin = this.db.prepare(
         `INSERT OR IGNORE INTO checkins (
@@ -4835,12 +4859,13 @@ export class TerpDatabase {
             rid,
             bid,
             cleanStr(r.label, 80),
-            clamp5(r.overall_rating),
-            clamp5(r.flavor_score),
-            clamp5(r.potency_score),
-            clamp5(r.smoothness_score),
-            clamp5(r.bag_appeal_score),
-            clamp5(r.value_score),
+            clamp10(r.overall_rating),
+            clamp10(r.flavor_score),
+            clamp10(r.potency_score),
+            clamp10(r.smoothness_score),
+            clamp10(r.burn_score ?? 0),
+            clamp10(r.bag_appeal_score),
+            clamp10(r.value_score),
             JSON.stringify(cleanStringArray(r.effects, 30, 60)),
             JSON.stringify(cleanStringArray(r.flavors, 30, 60)),
             JSON.stringify(cleanStringArray(r.negatives, 30, 60)),
@@ -4868,7 +4893,7 @@ export class TerpDatabase {
           const rawPartner = cleanStr(c.partner_batch_id, 64);
           const partnerBid =
             rawPartner && rawPartner !== primaryBid && batchExists.get(rawPartner) ? rawPartner : "";
-          const score = clamp5(c.overall_rating);
+          const score = clamp10(c.overall_rating);
           const kind = ALLOWED_ENTRY_KINDS.has(c.entry_kind)
             ? c.entry_kind
             : score > 0
