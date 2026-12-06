@@ -1747,6 +1747,14 @@ export class TerpDatabase {
             : k,
         );
       }
+      // v0.1.5 moved capsules from grams to mg and tincture from grams to mL. A stored
+      // dose that is still the old gram default (0.05) would now log 0.05 mg / 0.05 mL.
+      if (upgraded.default_doses && typeof upgraded.default_doses === "object") {
+        const doses = { ...upgraded.default_doses };
+        if (Number(doses.capsules) === 0.05) doses.capsules = defs.default_doses.capsules;
+        if (Number(doses.tincture) === 0.05) doses.tincture = defs.default_doses.tincture;
+        upgraded.default_doses = doses;
+      }
       if (upgraded.methods_by_category && typeof upgraded.methods_by_category === "object") {
         const defMbc = defaultMethodsByCategory();
         const fSig = Array.isArray(upgraded.methods_by_category.flower)

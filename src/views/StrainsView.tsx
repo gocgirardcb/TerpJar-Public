@@ -811,7 +811,7 @@ function StrainPage({
           <div className="lib-batch-chips">
             {batches.map((b) => {
               const n = batchScore(b);
-              const low = n != null && s.avg_rating != null && n <= s.avg_rating - 1.5;
+              const low = n != null && s.avg_rating != null && n <= s.avg_rating - 3; // 1.5 on the old 1-5 scale
               const bNum = batchNumber(b);
               return (
                 <button
@@ -990,8 +990,8 @@ function StrainPage({
                     <span>{label}</span>
                     <span className="num latest">
                       {v != null ? v.toFixed(1) : "—"}
-                      {d >= 0.15 && <i className="up" aria-label="above your average"> ▲</i>}
-                      {d <= -0.15 && <i className="down" aria-label="below your average"> ▼</i>}
+                      {d >= 0.3 && <i className="up" aria-label="above your average"> ▲</i>}
+                      {d <= -0.3 && <i className="down" aria-label="below your average"> ▼</i>}
                     </span>
                     <span className="num muted">{mean != null ? mean.toFixed(1) : "—"}</span>
                   </div>
@@ -1236,7 +1236,7 @@ function JournalLogSection({
   }
 
   async function submitNewFirstImpression() {
-    if (!targetNoseBatch || noseBusy) return;
+    if (!targetNoseBatch || noseBusy || !canAddFirstImpression) return;
     setNoseBusy(true);
     try {
       const flawsChanged =
@@ -1353,7 +1353,13 @@ function JournalLogSection({
               <select
                 className="select"
                 value={targetNoseBatch.id}
-                onChange={(e) => setNoseBatchId(e.target.value)}
+                onChange={(e) => {
+                  // The condition tags shown belong to the jar; carry the new jar's own,
+                  // or saving would overwrite them with the previous jar's.
+                  const next = batches.find((b) => b.id === e.target.value);
+                  setNoseBatchId(e.target.value);
+                  if (next) setNoseFlaws([...next.bud_flaws]);
+                }}
               >
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>

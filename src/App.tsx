@@ -9,6 +9,7 @@ import type {
   CalibrationResult,
   CheckIn,
   CreateBatchInput,
+  Hit,
   LogHitInput,
   PooledCategory,
   SaveSmellWordInput,
@@ -274,7 +275,7 @@ export function App() {
         run: () =>
           setReviewDialog({
             mode: "sesh",
-            batchId: hit.batch_id,
+            batchId: seshBatchIdForHit(hit),
             initialMethod: hit.method,
             linkedHitId: hit.id,
             linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
@@ -283,6 +284,18 @@ export function App() {
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "Could not log hit.");
     }
+  }
+
+  /**
+   * The jar a "Review sesh" should open on. A stash-pool hit names no jar, and the dialog
+   * would otherwise fall back to the pinned jar of any category (a cart, for a flower hit).
+   */
+  function seshBatchIdForHit(hit: Hit): string | null {
+    if (hit.batch_id) return hit.batch_id;
+    const sameKind = (dataRef.current?.batches ?? []).filter(
+      (b) => b.status === "active" && b.category === hit.category,
+    );
+    return (sameKind.find((b) => b.is_pinned) ?? sameKind[0])?.id ?? null;
   }
 
   async function handleCustomLog(input: LogHitInput) {
@@ -297,7 +310,7 @@ export function App() {
           run: () =>
             setReviewDialog({
               mode: "sesh",
-              batchId: hit.batch_id,
+              batchId: seshBatchIdForHit(hit),
               initialMethod: hit.method,
               linkedHitId: hit.id,
               linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
@@ -352,7 +365,9 @@ export function App() {
       if (firstNose.data) {
         if (firstNose.existingId) {
           await api.updateCheckin(firstNose.existingId, firstNose.data);
-        } else {
+        } else if (firstNose.data.aromas.length > 0 || firstNose.data.note.trim()) {
+          // Condition tags alone live on the jar; they must not mint a
+          // "first impression" dated today when an old jar is merely edited.
           await api.addCheckin({ batch_id: b.id, ...firstNose.data });
         }
       } else if (firstNose.existingId) {
@@ -466,7 +481,14 @@ export function App() {
     buildCheckin: (hitId?: string | null) => AddCheckInInput,
   ) {
     const { hit } = await api.logHit(hitInput);
-    await api.addCheckin(buildCheckin(hit.id));
+    try {
+      await api.addCheckin(buildCheckin(hit.id));
+    } catch (err) {
+      // The form stays open for a retry; take the hit back so the retry does not deduct twice
+      await api.deleteHit(hit.id).catch(() => {});
+      await loadData();
+      throw err;
+    }
     await loadData();
     pushToast("success", `Logged hit + saved live sesh · ${hit.strain_name}.`);
   }

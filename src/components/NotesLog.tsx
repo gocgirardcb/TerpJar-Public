@@ -36,7 +36,7 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
 
   async function add() {
     const body = draft.trim();
-    if (!body) return;
+    if (!body || saving) return;
     setSaving(true);
     try {
       await onAdd(body);
