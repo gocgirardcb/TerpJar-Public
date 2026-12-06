@@ -128,7 +128,7 @@ export class LocalRemoteServer {
     this._kitOptions = {
       appId: "terpjar",
       appName: "TerpJar",
-      version: "0.1.4",
+      version: "0.1.5",
       localPort,
       httpsPort,
       stateDir,
