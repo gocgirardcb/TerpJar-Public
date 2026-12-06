@@ -263,7 +263,10 @@ export function useStrainReviewEditor({ summary, onSave, onClose }: UseStrainRev
           ? "rebuy"
           : "pass");
 
-  const [score, setScore] = useState(rev?.overall_rating ?? Math.max(1, batchAvg ?? 8));
+  const [score, setScore] = useState(
+    // The picker has whole steps only; a 7.5 average would save with nothing highlighted
+    rev?.overall_rating ?? Math.max(1, Math.round(batchAvg ?? 8)),
+  );
   const [rebuyTier, setRebuyTier] = useState<Exclude<RebuyTier, "">>(initTier);
   const [timeOfDay, setTimeOfDay] = useState<string[]>(rev?.time_of_day ?? []);
   const [aromas, setAromas] = useState<string[]>(rev?.aromas ?? []);

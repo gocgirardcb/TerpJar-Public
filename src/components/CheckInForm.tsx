@@ -143,7 +143,9 @@ export function CheckInForm({
     () =>
       poolBatches.filter(
         (b) =>
-          (b.category === "concentrate" || b.category === "cart") &&
+          // Logging a mix hit needs a concentrate jar; a cart only stays listed
+          // when an existing sesh already names it as the partner.
+          (b.category === "concentrate" || b.id === existingCheckin?.partner_batch_id) &&
           (b.status === "active" || b.id === existingCheckin?.partner_batch_id || b.id === initialMix?.concentrateBatchId),
       ),
     [poolBatches, existingCheckin, initialMix],
@@ -186,7 +188,8 @@ export function CheckInForm({
 
   const [overall, setOverall] = useState<number>(() => {
     if (existingCheckin) return existingCheckin.overall_rating;
-    return lastScore != null ? Math.round(lastScore * 2) / 2 : 8;
+    // The picker has whole steps only
+    return lastScore != null ? Math.max(1, Math.round(lastScore)) : 8;
   });
   const [trend, setTrend] = useState<CheckInTrend>(() => {
     if (existingCheckin) return existingCheckin.trend;
@@ -210,8 +213,18 @@ export function CheckInForm({
   const effectiveLinkedHitId = existingCheckin?.hit_id ?? linkedHitId ?? null;
   const [deductHit, setDeductHit] = useState(false);
   const methodUnit = unitForMethod(method, settings);
-  const defaultDose = settings?.default_doses?.[method] ?? (methodUnit === "mg" ? 10 : methodUnit === "mL" ? 0.02 : 0.15);
+  // A piece-based edible is dosed by the piece (a 25 mg gummy), not the generic default
+  const pieceDose =
+    primaryBatch?.category === "edible" && primaryBatch.pieces_total && primaryBatch.pieces_total > 0
+      ? primaryBatch.initial_amount / primaryBatch.pieces_total
+      : null;
+  const defaultDose =
+    pieceDose ?? settings?.default_doses?.[method] ?? (methodUnit === "mg" ? 10 : methodUnit === "mL" ? 0.02 : 0.15);
   const [hitAmount, setHitAmount] = useState<number>(() => initialMix?.flowerAmount ?? defaultDose);
+  // Until the amount is typed, a single-jar hit follows the jar's own default dose
+  const [amountTouched, setAmountTouched] = useState(false);
+  const isMixScope = seshScope === "mix";
+  const shownHitAmount = isMixScope || amountTouched ? hitAmount : defaultDose;
   const [concHitAmount, setConcHitAmount] = useState<number>(() => initialMix?.concentrateAmount ?? 0.04);
   const [hitCount, setHitCount] = useState<number>(1);
 
@@ -338,7 +351,9 @@ export function CheckInForm({
               concentrate_kind: primaryBatch.concentrate_kind || undefined,
               ingestible_kind: primaryBatch.ingestible_kind || undefined,
               method,
-              amount: Math.max(0.01, Number(hitAmount) || defaultDose),
+              // Amount is per hit, like the mix fields; the backend takes the total.
+              // Left untouched, the backend works out the dose itself (per piece, per method).
+              amount: amountTouched ? Math.max(0.01, Number(hitAmount) || defaultDose) * safeCount : null,
               count: safeCount,
               note: note.trim() || undefined,
             };
@@ -523,14 +538,17 @@ export function CheckInForm({
             {deductHit && (
               <div className="sesh-deduct-fields">
                 <label>
-                  <span>{seshScope === "mix" ? "Flower (g)" : `Amount (${methodUnit})`}</span>
+                  <span>{seshScope === "mix" ? "Flower (g) per hit" : `Amount (${methodUnit}) per hit`}</span>
                   <input
                     type="number"
                     className="input num"
                     step={methodUnit === "mg" ? 1 : 0.01}
                     min={0.01}
-                    value={hitAmount}
-                    onChange={(e) => setHitAmount(parseFloat(e.target.value) || 0)}
+                    value={shownHitAmount}
+                    onChange={(e) => {
+                      setAmountTouched(true);
+                      setHitAmount(parseFloat(e.target.value) || 0);
+                    }}
                   />
                 </label>
                 {seshScope === "mix" && partnerBatch && (

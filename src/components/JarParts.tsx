@@ -4,10 +4,14 @@ import type { Batch, TerpeneEntry } from "../types/domain";
 import { formatStrainTypeLabel } from "../types/domain";
 import { formatDate } from "../prefs";
 
-/** A date in the chosen style from an ISO date or timestamp; read at noon so time zones never shift the day. */
+/**
+ * A date in the chosen style. A plain "YYYY-MM-DD" is read at noon so time zones never
+ * shift the day; a full timestamp is shown as the local day it happened on (its first ten
+ * characters are the UTC day, which is tomorrow for an evening entry west of Greenwich).
+ */
 export function shortDate(iso: string) {
   if (!iso) return "";
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
+  const d = iso.length > 10 ? new Date(iso) : new Date(`${iso}T12:00:00`);
   return Number.isNaN(d.getTime()) ? iso : formatDate(d);
 }
 

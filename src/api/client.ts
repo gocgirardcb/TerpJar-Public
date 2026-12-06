@@ -182,11 +182,11 @@ export const api = {
     return httpJson(`/api/batches/${encodeURIComponent(batchId)}/empty`, { method: "POST" });
   },
 
-  async applyCalibration(method: string, newDose: number): Promise<AppSettings> {
-    if (isDesktopApp()) return desktop().invoke("cmd_apply_calibration", method, newDose);
+  async applyCalibration(method: string, newDose: number, unit?: string): Promise<AppSettings> {
+    if (isDesktopApp()) return desktop().invoke("cmd_apply_calibration", method, newDose, unit ?? null);
     return httpJson("/api/calibrate", {
       method: "POST",
-      body: JSON.stringify({ method, new_dose: newDose }),
+      body: JSON.stringify({ method, new_dose: newDose, unit: unit ?? null }),
     });
   },
 
@@ -457,20 +457,45 @@ export const api = {
       };
     }
 
-    const es = new EventSource("/api/events");
+    // The browser only retries an EventSource after a network error. Any HTTP error
+    // (a 502 while the desktop app restarts, 429, 401) closes it for good, so reopen
+    // it ourselves with a backoff.
+    let es: EventSource | null = null;
+    let stopped = false;
     let hasConnectedOnce = false;
-    es.onopen = () => {
-      if (hasConnectedOnce) onSync();
-      hasConnectedOnce = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryDelay = 2000;
+    const connect = () => {
+      if (stopped) return;
+      const source = new EventSource("/api/events");
+      es = source;
+      source.onopen = () => {
+        retryDelay = 2000;
+        if (hasConnectedOnce) onSync();
+        hasConnectedOnce = true;
+      };
+      source.onmessage = () => onSync();
+      source.onerror = () => {
+        if (stopped || source.readyState !== EventSource.CLOSED || retryTimer) return;
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          connect();
+        }, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 60_000);
+      };
     };
-    es.onmessage = () => onSync();
+    connect();
     const onVis = () => {
-      if (document.visibilityState === "visible") onSync();
+      if (document.visibilityState !== "visible") return;
+      onSync();
+      if (es && es.readyState === EventSource.CLOSED && !retryTimer) connect();
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      stopped = true;
+      if (retryTimer) clearTimeout(retryTimer);
       document.removeEventListener("visibilitychange", onVis);
-      es.close();
+      es?.close();
     };
   },
 };

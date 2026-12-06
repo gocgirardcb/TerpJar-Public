@@ -12,6 +12,19 @@ import { NotFoundError, ValidationError } from "./db.mjs";
 export const TERPJAR_LOCAL_PORT = 47830;
 export const TERPJAR_HTTPS_PORT = 8445;
 
+/** Version reported on the health endpoint; read from package.json so releases cannot drift. */
+function readAppVersion() {
+  try {
+    const pkgUrl = new URL("../package.json", import.meta.url);
+    const version = JSON.parse(fs.readFileSync(pkgUrl, "utf8"))?.version;
+    if (typeof version === "string" && version.trim()) return version.trim();
+  } catch {
+    // fall through to the placeholder
+  }
+  return "0.0.0";
+}
+const APP_VERSION = readAppVersion();
+
 const MAX_JSON_BODY = 18 * 1024 * 1024; // 18 MB for base64 photos (matches MAX_PHOTO_BYTES = 12 MB)
 const MAX_SSE_PER_DEVICE = 5;
 const MAX_SSE_TOTAL = 20;
@@ -83,11 +96,18 @@ function readJsonBody(req) {
     req.on("end", () => {
       if (exceeded) return;
       if (chunks.length === 0) return resolve({});
+      let parsed;
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       } catch {
-        reject(new ValidationError("Invalid JSON body.", 400));
+        return reject(new ValidationError("Invalid JSON body.", 400));
       }
+      // Handlers read fields straight off the body; `null`, numbers and strings
+      // would throw there and surface as a 500 instead of a clean 400.
+      if (parsed === null || typeof parsed !== "object") {
+        return reject(new ValidationError("JSON body must be an object.", 400));
+      }
+      resolve(parsed);
     });
     req.on("error", () => {
       if (!exceeded) reject(new ValidationError("Request stream error.", 400));
@@ -128,7 +148,7 @@ export class LocalRemoteServer {
     this._kitOptions = {
       appId: "terpjar",
       appName: "TerpJar",
-      version: "0.1.5",
+      version: APP_VERSION,
       localPort,
       httpsPort,
       stateDir,
@@ -414,7 +434,7 @@ export class LocalRemoteServer {
 
         if (pathname === "/api/calibrate" && method === "POST") {
           const body = await readJsonBody(req);
-          const settings = this.db.applyCalibration(body.method, body.new_dose);
+          const settings = this.db.applyCalibration(body.method, body.new_dose, body.unit ?? null);
           this.broadcastSync();
           this.onChange();
           return sendJson(req, res, 200, settings);

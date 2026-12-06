@@ -683,6 +683,30 @@ function cleanMoments(arr) {
   return out;
 }
 
+/**
+ * True when a backup's ratings are on the old 1-5 scale. Version 4+ is always 1-10.
+ * v0.1.5 already wrote 1-10 ratings but still called itself version 3, so those
+ * backups are recognised by fields only that release (and later) writes.
+ */
+function bundleUsesFivePointScale(bundle) {
+  if (Number(bundle?.version) >= 4) return false;
+  const has = (obj, key) => Boolean(obj) && typeof obj === "object" && key in obj;
+  for (const st of Array.isArray(bundle?.strains) ? bundle.strains : []) {
+    if (has(st?.review, "rebuy_tier")) return false;
+  }
+  for (const b of Array.isArray(bundle?.batches) ? bundle.batches : []) {
+    if (!b || typeof b !== "object") continue;
+    if (has(b.review, "burn_score")) return false;
+    for (const r of Array.isArray(b.reviews) ? b.reviews : []) {
+      if (has(r, "burn_score")) return false;
+    }
+    for (const c of Array.isArray(b.checkins) ? b.checkins : []) {
+      if (has(c, "hit_id")) return false;
+    }
+  }
+  return true;
+}
+
 function cleanPhotos(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -1291,7 +1315,39 @@ export class TerpDatabase {
     }
     const addedBurnScore = !reviewCols.some((c) => c.name === "burn_score");
     if (addedBurnScore) {
-      this.db.exec("ALTER TABLE reviews ADD COLUMN burn_score REAL NOT NULL DEFAULT 0");
+      // The new column marks "ratings are on the 1-10 scale". Add it and rescale the legacy
+      // 1-5 ratings in one transaction, so a crash in between can never leave a database
+      // that has the column but still holds half-scale scores.
+      const hasTable = (name) =>
+        Boolean(
+          this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
+        );
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        this.db.exec(`
+          ALTER TABLE reviews ADD COLUMN burn_score REAL NOT NULL DEFAULT 0;
+          UPDATE reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
+          UPDATE reviews SET flavor_score = flavor_score * 2 WHERE flavor_score > 0 AND flavor_score <= 5;
+          UPDATE reviews SET potency_score = potency_score * 2 WHERE potency_score > 0 AND potency_score <= 5;
+          UPDATE reviews SET smoothness_score = smoothness_score * 2 WHERE smoothness_score > 0 AND smoothness_score <= 5;
+          UPDATE reviews SET bag_appeal_score = bag_appeal_score * 2 WHERE bag_appeal_score > 0 AND bag_appeal_score <= 5;
+          UPDATE reviews SET value_score = value_score * 2 WHERE value_score > 0 AND value_score <= 5;
+        `);
+        if (hasTable("strain_reviews")) {
+          this.db.exec(
+            "UPDATE strain_reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5",
+          );
+        }
+        if (hasTable("checkins")) {
+          this.db.exec(
+            "UPDATE checkins SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5",
+          );
+        }
+        this.db.exec("COMMIT");
+      } catch (err) {
+        this.db.exec("ROLLBACK");
+        throw err;
+      }
     }
     const hasUniqueReviewBatch = this.db
       .prepare("PRAGMA index_list('reviews')")
@@ -1427,20 +1483,6 @@ export class TerpDatabase {
       this.db.exec("ALTER TABLE checkins ADD COLUMN updated_at TEXT");
     }
 
-    // Migrate legacy 1-5 ratings onto the 1-10 scale when upgrading to the burn_score schema
-    if (addedBurnScore) {
-      this.db.exec(`
-        UPDATE reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-        UPDATE reviews SET flavor_score = flavor_score * 2 WHERE flavor_score > 0 AND flavor_score <= 5;
-        UPDATE reviews SET potency_score = potency_score * 2 WHERE potency_score > 0 AND potency_score <= 5;
-        UPDATE reviews SET smoothness_score = smoothness_score * 2 WHERE smoothness_score > 0 AND smoothness_score <= 5;
-        UPDATE reviews SET bag_appeal_score = bag_appeal_score * 2 WHERE bag_appeal_score > 0 AND bag_appeal_score <= 5;
-        UPDATE reviews SET value_score = value_score * 2 WHERE value_score > 0 AND value_score <= 5;
-        UPDATE strain_reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-        UPDATE checkins SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-      `);
-    }
-
     // Terpene reference notes the user wrote: edits to a built-in terpene, or one of their own
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS terpene_edits (
@@ -1520,6 +1562,22 @@ export class TerpDatabase {
       this.db.exec("ALTER TABLE hits ADD COLUMN mix_group_id TEXT");
     }
     this.db.exec("CREATE INDEX IF NOT EXISTS idx_hits_mix_group ON hits(mix_group_id)");
+
+    // Pool cycles. A pool "cycle" runs from the first jar bought until the last one is
+    // finished; cycle_id counts the resets. A jar finished mid-cycle remembers the cycle
+    // its weight is still counted in, and a hit remembers the cycle it was taken from, so
+    // reactivating that jar or undoing that hit later cannot add stock the pool never had.
+    const hasCol = (table, col) =>
+      this.db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+    if (!hasCol("stash_pools", "cycle_id")) {
+      this.db.exec("ALTER TABLE stash_pools ADD COLUMN cycle_id INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!hasCol("batches", "pool_cycle")) {
+      this.db.exec("ALTER TABLE batches ADD COLUMN pool_cycle INTEGER");
+    }
+    if (!hasCol("hits", "pool_cycle")) {
+      this.db.exec("ALTER TABLE hits ADD COLUMN pool_cycle INTEGER");
+    }
 
     // Seed stash_pools for flower & concentrate from existing active batches if absent
     const nowIso = new Date().toISOString();
@@ -1617,6 +1675,7 @@ export class TerpDatabase {
       remaining_amount: row ? Number(row.remaining_amount) : 0,
       cycle_bought_amount: row ? Number(row.cycle_bought_amount) : 0,
       cycle_hits: row ? Number(row.cycle_hits) : 0,
+      cycle_id: row ? Number(row.cycle_id) || 0 : 0,
       active_batch_count: Number(activeRow?.c || 0),
       active_initial_total: Number(activeRow?.active_init || 0),
       avg_price_per_unit: avgPrice,
@@ -1657,7 +1716,31 @@ export class TerpDatabase {
            updated_at = excluded.updated_at`,
       )
       .run(category, rounded, nextBought, nextHits, now);
+    if (rounded === 0 && cur.active_batch_count === 0) {
+      // Weighed down to nothing with no jar open: the cycle is over
+      this.db.prepare("UPDATE stash_pools SET cycle_id = cycle_id + 1 WHERE category = ?").run(category);
+    }
     return this.getPools();
+  }
+
+  /** Ends a pool's cycle: nothing left, nothing bought, and a new cycle id. */
+  resetPool(category) {
+    this.db
+      .prepare(
+        `UPDATE stash_pools
+         SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
+             cycle_id = cycle_id + 1, updated_at = ?
+         WHERE category = ?`,
+      )
+      .run(new Date().toISOString(), category);
+  }
+
+  /** Remembers which pool cycle a hit was taken from (see deleteHit). */
+  stampHitCycle(hitId, category) {
+    if (!isPooledCategory(category)) return;
+    this.db
+      .prepare("UPDATE hits SET pool_cycle = ? WHERE id = ?")
+      .run(this.getPool(category).cycle_id, hitId);
   }
 
   adjustPoolDelta(category, remainingDelta, boughtDelta = 0, hitsDelta = 0) {
@@ -1704,6 +1787,14 @@ export class TerpDatabase {
             ? { ...k, label: "Distillate" }
             : k,
         );
+      }
+      // v0.1.5 moved capsules from grams to mg and tincture from grams to mL. A stored
+      // dose that is still the old gram default (0.05) would now log 0.05 mg / 0.05 mL.
+      if (upgraded.default_doses && typeof upgraded.default_doses === "object") {
+        const doses = { ...upgraded.default_doses };
+        if (Number(doses.capsules) === 0.05) doses.capsules = defs.default_doses.capsules;
+        if (Number(doses.tincture) === 0.05) doses.tincture = defs.default_doses.tincture;
+        upgraded.default_doses = doses;
       }
       if (upgraded.methods_by_category && typeof upgraded.methods_by_category === "object") {
         const defMbc = defaultMethodsByCategory();
@@ -2077,13 +2168,17 @@ export class TerpDatabase {
       existing.remaining_amount,
       "remaining_amount",
     );
-    const piecesTotal = assertOptionalInt(input.pieces_total, 0, 100_000, "pieces_total");
-    const piecesRem = assertOptionalInt(input.pieces_remaining, 0, 100_000, "pieces_remaining");
-    const price = assertFiniteNumber(input.price, 0, 1_000_000, 0, "price");
-    const thcPct = assertFiniteOptional(input.thc_pct, 0, 100, "thc_pct");
-    const cbdPct = assertFiniteOptional(input.cbd_pct, 0, 100, "cbd_pct");
-    const cbgPct = assertFiniteOptional(input.cbg_pct, 0, 100, "cbg_pct");
-    const totalTerpsPct = assertFiniteOptional(input.total_terps_pct, 0, 100, "total_terps_pct");
+    // A field the caller leaves out keeps its stored value. Without this a partial
+    // update zeroes the price, clears the lab numbers and drops the photo list
+    // (whose files are then deleted from disk as orphans).
+    const keep = (key) => (input[key] !== undefined ? input[key] : existing[key]);
+    const piecesTotal = assertOptionalInt(keep("pieces_total"), 0, 100_000, "pieces_total");
+    const piecesRem = assertOptionalInt(keep("pieces_remaining"), 0, 100_000, "pieces_remaining");
+    const price = assertFiniteNumber(keep("price"), 0, 1_000_000, 0, "price");
+    const thcPct = assertFiniteOptional(keep("thc_pct"), 0, 100, "thc_pct");
+    const cbdPct = assertFiniteOptional(keep("cbd_pct"), 0, 100, "cbd_pct");
+    const cbgPct = assertFiniteOptional(keep("cbg_pct"), 0, 100, "cbg_pct");
+    const totalTerpsPct = assertFiniteOptional(keep("total_terps_pct"), 0, 100, "total_terps_pct");
 
     const nextPinned = status === "active" ? (existing.is_pinned ? 1 : 0) : 0;
 
@@ -2107,12 +2202,12 @@ export class TerpDatabase {
         ingestibleKind,
         concentrateKind,
         category,
-        cleanStr(input.grower, 160),
-        cleanStr(input.dispensary, 160),
+        cleanStr(keep("grower"), 160),
+        cleanStr(keep("dispensary"), 160),
         cleanStr(input.purchase_date, 32) || existing.purchase_date,
-        cleanStr(input.harvest_date, 32),
+        cleanStr(keep("harvest_date"), 32),
         assertEnum(input.date_kind, ALLOWED_DATE_KINDS, existing.date_kind, "date_kind"),
-        cleanStr(input.batch_code, 80),
+        cleanStr(keep("batch_code"), 80),
         initAmt,
         status === "empty" ? 0 : remAmt,
         unit,
@@ -2123,10 +2218,10 @@ export class TerpDatabase {
         cbdPct,
         cbgPct,
         totalTerpsPct,
-        JSON.stringify(cleanTerpenes(input.terpenes, this.customTerpeneNames())),
+        JSON.stringify(cleanTerpenes(keep("terpenes"), this.customTerpeneNames())),
         status,
         nextPinned,
-        JSON.stringify(cleanPhotos(input.photos)),
+        JSON.stringify(cleanPhotos(keep("photos"))),
         batchId,
       );
     // An older phone client doesn't send the list; leave what is stored alone then
@@ -2161,25 +2256,35 @@ export class TerpDatabase {
       }
     } else if (wasPooledActive && !isPooledActive) {
       if (status === "empty" && existing.category === category) {
+        // Its weight stays counted in this cycle (it was smoked from the pool)
+        this.db
+          .prepare("UPDATE batches SET pool_cycle = ? WHERE id = ?")
+          .run(this.getPool(existing.category).cycle_id, batchId);
         const remainingActive = Number(
           this.db
             .prepare("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?")
             .get(existing.category).c || 0,
         );
         if (remainingActive === 0) {
-          this.db
-            .prepare(
-              `UPDATE stash_pools
-               SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0, updated_at = ?
-               WHERE category = ?`,
-            )
-            .run(new Date().toISOString(), existing.category);
+          this.resetPool(existing.category);
         }
       } else {
         this.adjustPoolDelta(existing.category, -existing.initial_amount, -existing.initial_amount, 0);
+        this.db.prepare("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
       }
     } else if (!wasPooledActive && isPooledActive) {
-      this.adjustPoolDelta(category, initAmt, initAmt, 0);
+      // A jar finished earlier in this same cycle is still counted in the pool's
+      // bought total; putting it back on the shelf must not add its weight twice.
+      // (If some is really left, a re-weigh corrects the pool.)
+      const stamp = this.db.prepare("SELECT pool_cycle FROM batches WHERE id = ?").get(batchId);
+      const stillCounted =
+        stamp?.pool_cycle != null &&
+        existing.category === category &&
+        Number(stamp.pool_cycle) === this.getPool(category).cycle_id;
+      if (!stillCounted) {
+        this.adjustPoolDelta(category, initAmt, initAmt, 0);
+      }
+      this.db.prepare("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
     }
 
     const updated = this.getBatch(batchId);
@@ -2211,13 +2316,7 @@ export class TerpDatabase {
           .get(existing.category).c || 0,
       );
       if (remainingActive === 0) {
-        this.db
-          .prepare(
-            `UPDATE stash_pools
-             SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0, updated_at = ?
-             WHERE category = ?`,
-          )
-          .run(new Date().toISOString(), existing.category);
+        this.resetPool(existing.category);
       }
     }
     return this.getUnreferencedPhotos(photos);
@@ -3130,6 +3229,8 @@ export class TerpDatabase {
 
     this.adjustPoolDelta("flower", -flowerAmount, 0, count);
     this.adjustPoolDelta("concentrate", -concAmount, 0, count);
+    this.stampHitCycle(flowerHitId, "flower");
+    this.stampHitCycle(concHitId, "concentrate");
 
     const pools = this.getPools();
     const flowerLabel = flowerTarget ? batchDisplayLabel(flowerTarget) : "Flower mix";
@@ -3356,6 +3457,7 @@ export class TerpDatabase {
 
     if (isPooledCategory(category) && unit === "g") {
       this.adjustPoolDelta(category, -amount, 0, count);
+      this.stampHitCycle(hitId, category);
     } else if (target) {
       const newRemaining = Math.max(0, target.remaining_amount - amount);
       const newPiecesRem =
@@ -3394,7 +3496,7 @@ export class TerpDatabase {
     const id = cleanStr(hitId, 64);
     const first = this.db
       .prepare(
-        "SELECT id, batch_id, category, amount, deducted_amount, unit, count, mix_group_id FROM hits WHERE id = ?",
+        "SELECT id, batch_id, category, amount, deducted_amount, unit, count, mix_group_id, pool_cycle FROM hits WHERE id = ?",
       )
       .get(id);
     if (!first) return;
@@ -3402,7 +3504,7 @@ export class TerpDatabase {
     const rows = first.mix_group_id
       ? this.db
           .prepare(
-            "SELECT id, batch_id, category, amount, deducted_amount, unit, count FROM hits WHERE mix_group_id = ?",
+            "SELECT id, batch_id, category, amount, deducted_amount, unit, count, pool_cycle FROM hits WHERE mix_group_id = ?",
           )
           .all(first.mix_group_id)
       : [first];
@@ -3424,7 +3526,20 @@ export class TerpDatabase {
         const restoreAmt =
           info.deducted_amount != null ? Number(info.deducted_amount) : Number(info.amount || 0);
         if (isPooledCategory(info.category) && info.unit === "g") {
-          this.adjustPoolDelta(info.category, restoreAmt, 0, -Number(info.count || 0));
+          const pool = this.getPool(info.category);
+          // A hit from a finished cycle came out of stock that is gone; undoing it removes
+          // the log entry but gives nothing back. (No stamp = older data: treated as current.)
+          const sameCycle = info.pool_cycle == null || Number(info.pool_cycle) === pool.cycle_id;
+          if (sameCycle) {
+            // Never restore past what this cycle bought (e.g. undo after a re-weigh)
+            const room = Math.max(0, pool.cycle_bought_amount - pool.remaining_amount);
+            this.adjustPoolDelta(
+              info.category,
+              Math.min(restoreAmt, room),
+              0,
+              -Number(info.count || 0),
+            );
+          }
         } else if (info.batch_id) {
           restoreBatch.run(restoreAmt, info.count, info.batch_id);
         }
@@ -3448,14 +3563,27 @@ export class TerpDatabase {
          WHERE id = ?`,
       )
       .run(id);
+    if (isPooledCategory(batch.category) && batch.unit === "g" && batch.status === "active") {
+      // Remember the cycle this jar's weight is counted in (see updateBatchUnsafe)
+      this.db
+        .prepare("UPDATE batches SET pool_cycle = ? WHERE id = ?")
+        .run(this.getPool(batch.category).cycle_id, id);
+    }
 
-    const nextActive = this.db
-      .prepare(
-        "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
-      )
+    // Hand the pin on only when no active jar holds it; otherwise finishing an
+    // unpinned jar would leave two jars pinned.
+    const stillPinned = this.db
+      .prepare("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1")
       .get();
-    if (nextActive) {
-      this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+    if (!stillPinned) {
+      const nextActive = this.db
+        .prepare(
+          "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
+        )
+        .get();
+      if (nextActive) {
+        this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+      }
     }
 
     // Pooled categories (flower / concentrate) do NOT double-subtract on jar finish;
@@ -3502,13 +3630,7 @@ export class TerpDatabase {
           : null;
 
       // Reset pool now that all active jars in this category are finished
-      this.db
-        .prepare(
-          `UPDATE stash_pools
-           SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0, updated_at = ?
-           WHERE category = ?`,
-        )
-        .run(new Date().toISOString(), batch.category);
+      this.resetPool(batch.category);
 
       return {
         batch_id: batch.id,
@@ -3561,11 +3683,21 @@ export class TerpDatabase {
     };
   }
 
-  applyCalibration(method, newDose) {
+  /**
+   * `unit` is the unit the dose was measured in (the finished jar's). A method's default
+   * dose has one fixed unit, so 33 mg measured on a tincture bought in mg must not become
+   * a 33 mL tincture default. Older clients do not send it and are not checked.
+   */
+  applyCalibration(method, newDose, unit = null) {
     const settings = this.getSettings();
     const validMethods = allowedMethodSet(settings);
     if (typeof method !== "string" || !validMethods.has(method)) {
       throw new ValidationError("Invalid calibration method.");
+    }
+    if (unit != null && unit !== unitForMethod(method, settings)) {
+      throw new ValidationError(
+        `That dose was measured in ${String(unit).slice(0, 8)}, but this method's default is in ${unitForMethod(method, settings)}.`,
+      );
     }
     const val = Number(newDose);
     if (!Number.isFinite(val) || val <= 0 || val > 10_000) {
@@ -3621,6 +3753,8 @@ export class TerpDatabase {
         cost_estimate: Number(r.cost_estimate),
         logged_at: r.logged_at,
         note: r.note || "",
+        // What actually left the stash (less than `amount` when it ran dry); undo restores this
+        deducted_amount: r.deducted_amount != null ? Number(r.deducted_amount) : null,
       };
     });
   }
@@ -4512,7 +4646,8 @@ export class TerpDatabase {
     const s = this.getSettings();
     return JSON.stringify(
       {
-        version: 3,
+        // 4: ratings are on the 1-10 scale (3 and earlier may be 1-5, see importJson)
+        version: 4,
         exported_at: new Date().toISOString(),
         // notes_migrated tells an import that these strains' old notes already live in `notes`
         strains: this.listStrainsRaw().map((st) => ({ ...st, notes_migrated: true })),
@@ -4590,14 +4725,24 @@ export class TerpDatabase {
     if (
       bundle.strains.length > MAX_IMPORT_ITEMS ||
       bundle.batches.length > MAX_IMPORT_ITEMS ||
-      hits.length > MAX_IMPORT_ITEMS
+      // exportJson writes up to 100,000 hits; a backup this app made must re-import
+      hits.length > Math.max(MAX_IMPORT_ITEMS, 100_000)
     ) {
       throw new ValidationError("Backup exceeds maximum supported record count.");
     }
 
     const now = new Date().toISOString();
+    // Backups written before the 1-10 scale carry 1-5 ratings; double them on the way in.
+    // Importing into a stash that already has jars is a merge: its pool totals and its
+    // pinned jar stay, and only the jars this import actually adds are counted in.
+    const hadBatches = Number(this.db.prepare("SELECT COUNT(*) AS c FROM batches").get().c) > 0;
+    const hadPinned = Boolean(
+      this.db.prepare("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1").get(),
+    );
+    const addedToPool = {};
+    const ratingFactor = bundleUsesFivePointScale(bundle) ? 2 : 1;
     const clamp10 = (n) => {
-      const v = Number(n);
+      const v = Number(n) * ratingFactor;
       return Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 0;
     };
 
@@ -4809,7 +4954,7 @@ export class TerpDatabase {
         const remAmt = assertFiniteNumber(b.remaining_amount, 0, 1_000_000, 0, "remaining_amount");
         const price = assertFiniteNumber(b.price, 0, 1_000_000, 0, "price");
 
-        insBatch.run(
+        const inserted = insBatch.run(
           bid,
           bStrainId,
           productName,
@@ -4836,10 +4981,19 @@ export class TerpDatabase {
           assertFiniteOptional(b.total_terps_pct, 0, 100, "total_terps_pct"),
           JSON.stringify(cleanTerpenes(b.terpenes, customTerps)),
           status,
-          b.is_pinned ? 1 : 0,
+          b.is_pinned && !hadPinned ? 1 : 0,
           JSON.stringify(cleanPhotos(b.photos)),
           cleanStr(b.created_at, 64) || now,
         );
+        if (
+          Number(inserted.changes) > 0 &&
+          status === "active" &&
+          unit === "g" &&
+          isPooledCategory(cat) &&
+          initAmt > 0
+        ) {
+          addedToPool[cat] = (addedToPool[cat] || 0) + initAmt;
+        }
         if (!batchExists.get(bid)) continue;
         if (Array.isArray(b.bud_flaws) && b.bud_flaws.length > 0) {
           this.db
@@ -4926,8 +5080,8 @@ export class TerpDatabase {
       const insHit = this.db.prepare(
         `INSERT OR IGNORE INTO hits (
            id, batch_id, category, concentrate_kind, ingestible_kind, mix_group_id,
-           method, amount, unit, count, cost_estimate, logged_at, note
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const h of hits) {
         if (!h || typeof h !== "object") continue;
@@ -4948,6 +5102,11 @@ export class TerpDatabase {
         const amount = assertFiniteNumber(h.amount, 0, 1_000_000, 0, "amount");
         const count = Math.max(1, Math.min(1000, Math.round(Number(h.count) || 1)));
         const cost = assertFiniteNumber(h.cost_estimate, 0, 1_000_000, 0, "cost_estimate");
+        // Never more than the hit itself; absent in older backups (undo then restores `amount`)
+        const rawDeducted = h.deducted_amount == null ? NaN : Number(h.deducted_amount);
+        const deducted = Number.isFinite(rawDeducted)
+          ? Math.max(0, Math.min(amount, rawDeducted))
+          : null;
         insHit.run(
           hid,
           hBatchId,
@@ -4957,6 +5116,7 @@ export class TerpDatabase {
           hMixGroup,
           method,
           amount,
+          deducted,
           unit,
           count,
           cost,
@@ -5028,7 +5188,21 @@ export class TerpDatabase {
         insSmell.run(canonicalName, angle, cleanStr(w.updated_at, 64) || now);
       }
 
-      if (bundle.pools && typeof bundle.pools === "object") {
+      // A backup may itself carry more than one pinned jar; keep a single pin
+      const pinnedRows = this.db
+        .prepare(
+          "SELECT id FROM batches WHERE is_pinned = 1 ORDER BY (status = 'active') DESC, purchase_date DESC, created_at DESC",
+        )
+        .all();
+      for (const extra of pinnedRows.slice(1)) {
+        this.db.prepare("UPDATE batches SET is_pinned = 0 WHERE id = ?").run(extra.id);
+      }
+
+      if (hadBatches) {
+        for (const cat of POOLED_CATEGORIES) {
+          if (addedToPool[cat] > 0) this.adjustPoolDelta(cat, addedToPool[cat], addedToPool[cat], 0);
+        }
+      } else if (bundle.pools && typeof bundle.pools === "object") {
         const upsertPool = this.db.prepare(
           `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
            VALUES (?, ?, ?, ?, ?)
@@ -5080,7 +5254,8 @@ export class TerpDatabase {
       this.db
         .prepare(
           `UPDATE stash_pools
-           SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0, updated_at = ?`,
+           SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
+               cycle_id = cycle_id + 1, updated_at = ?`,
         )
         .run(now);
     });

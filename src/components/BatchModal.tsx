@@ -699,6 +699,8 @@ export function BatchModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Ctrl/Cmd+Enter can submit again while the first save is still in flight
+    if (busy) return;
     if (isStrainOptional) {
       if (!productName.trim() && !effectiveStrainName) {
         setError("Please enter a product name.");
