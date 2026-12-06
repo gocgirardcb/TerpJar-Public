@@ -83,7 +83,7 @@
           <sub>Single-file executable — drop anywhere and run with zero installation.</sub>
         </li>
       </ul>
-      <p><sub>Browse release notes on <a href="https://github.com/gocgirardcb/TerpJar-Public/releases/latest">GitHub Releases</a>. The executables are not code-signed; GitHub lists a SHA-256 digest for every asset, and releases after v0.1.5 also ship a <code>SHA256SUMS.txt</code> to verify your download against.</sub></p>
+      <p><sub>Browse release notes on <a href="https://github.com/gocgirardcb/TerpJar-Public/releases/latest">GitHub Releases</a>. The executables are not code-signed; each release ships a <code>SHA256SUMS.txt</code> to verify your download against, and GitHub lists a SHA-256 digest for every asset.</sub></p>
     </td>
     <td width="50%" valign="top">
       <h3>2. Explore the Built-In Sample Stash</h3>
