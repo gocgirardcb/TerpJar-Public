@@ -1,0 +1,93 @@
+name: Build & Publish Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.5)"
+        required: true
+        default: "v0.1.5"
+        type: string
+      publish:
+        description: "Publish release (un-draft and mark as latest)"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run backend and unit tests
+        run: |
+          npm run test:backend
+          npm run test:unit
+
+      - name: Build frontend and package Windows executables
+        run: |
+          npm run build
+          npx electron-builder --win --publish never
+
+      - name: Stage release assets
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG.Trim()
+          $ver = $tag.TrimStart("v")
+          New-Item -ItemType Directory -Force -Path dist-assets | Out-Null
+
+          $setupExe = Get-ChildItem -Path release -Filter "*Setup*$ver*.exe" -File | Select-Object -First 1
+          if (-not $setupExe) { throw "NSIS installer not found in release/" }
+          Copy-Item $setupExe.FullName -Destination "dist-assets/TerpJar.Setup.$ver.exe"
+
+          $portableExe = Get-ChildItem -Path release -Filter "*.exe" -File |
+            Where-Object { $_.Name -notlike "*Setup*" -and $_.Name -notlike "*uninstaller*" } |
+            Select-Object -First 1
+          if (-not $portableExe) { throw "Portable executable not found in release/" }
+          Copy-Item $portableExe.FullName -Destination "dist-assets/TerpJar.$ver.exe"
+
+          Copy-Item "README.md" -Destination "dist-assets/README.md"
+          Copy-Item "docs/TAILSCALE_SETUP.md" -Destination "dist-assets/TAILSCALE_SETUP.md"
+          Copy-Item "sample-data/terpjar-sample.json" -Destination "dist-assets/terpjar-sample.json"
+          git archive --format=zip --prefix="TerpJar-$ver/" --output="dist-assets/TerpJar-$ver-source.zip" HEAD
+
+          Get-ChildItem dist-assets | Format-Table Name, Length -AutoSize
+
+      - name: Upload assets and publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          PUBLISH_RELEASE: ${{ inputs.publish }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG.Trim()
+          $files = Get-ChildItem dist-assets -File | ForEach-Object { $_.FullName }
+
+          gh release view $tag -R ${{ github.repository }} | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag @files -R ${{ github.repository }} --target main --title "TerpJar $tag" --generate-notes --draft
+          } else {
+            gh release upload $tag @files -R ${{ github.repository }} --clobber
+          }
+
+          if ($env:PUBLISH_RELEASE -eq "true") {
+            gh release edit $tag -R ${{ github.repository }} --draft=false --latest
+          }
