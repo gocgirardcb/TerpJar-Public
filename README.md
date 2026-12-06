@@ -83,7 +83,7 @@
           <sub>Single-file executable — drop anywhere and run with zero installation.</sub>
         </li>
       </ul>
-      <p><sub>Browse release notes &amp; checksums on <a href="https://github.com/gocgirardcb/TerpJar-Public/releases/latest">GitHub Releases</a>.</sub></p>
+      <p><sub>Browse release notes on <a href="https://github.com/gocgirardcb/TerpJar-Public/releases/latest">GitHub Releases</a>. The executables are not code-signed; each release ships a <code>SHA256SUMS.txt</code> to verify your download against, and GitHub lists a SHA-256 digest for every asset.</sub></p>
     </td>
     <td width="50%" valign="top">
       <h3>2. Explore the Built-In Sample Stash</h3>
@@ -159,7 +159,7 @@ npm run dist:win
       <h3>Strain vs. Batch Verdicts</h3>
       <ul>
         <li><strong>Separate Verdicts</strong> — keep a permanent verdict on a strain without one dry or mishandled jar dragging down its score.</li>
-        <li><strong>5-Axis Batch Scorecard</strong> — rate <em>Flavour &amp; terps</em>, <em>Potency</em>, <em>Smoothness / Draw / Onset</em>, <em>Bag / Hardware appeal</em>, and <em>Value</em> in <code>0.5</code> steps + <em>Would buy again</em>.</li>
+        <li><strong>6-Axis Batch Scorecard</strong> — rate <em>Flavour &amp; terps</em>, <em>Potency</em>, <em>Smoothness / Draw / Onset</em>, <em>Burn</em>, <em>Bag / Hardware appeal</em>, and <em>Value</em> from <code>1</code> to <code>10</code> in <code>0.5</code> steps + <em>Would buy again</em>.</li>
         <li><strong>Cure Check-Ins &amp; Hygiene</strong> — log dated <em>Better / Same / Faded</em> check-ins, pick from <strong>16 aroma families (90+ sub-notes)</strong>, and merge duplicate strains.</li>
       </ul>
     </td>
@@ -241,7 +241,7 @@ npm run dist:win
       <h3>Local Data, Backups &amp; Themes</h3>
       <ul>
         <li><strong>Offline Storage:</strong> Saved in <code>%LOCALAPPDATA%\TerpJar</code> (<code>terpjar.db</code> + <code>photos/</code>), outside OneDrive/cloud folders.</li>
-        <li><strong>Portable Backups:</strong> Full <strong>JSON Export / non-destructive Import</strong> plus spreadsheet-ready <strong>Hits CSV</strong> in <em>Settings → Data &amp; backup</em>.</li>
+        <li><strong>Portable Backups:</strong> Full <strong>JSON Export / non-destructive Import</strong> plus spreadsheet-ready <strong>Hits CSV</strong> in <em>Settings → Data &amp; backup</em>. Importing into a stash that already has jars merges: your pool totals grow by the jars added and your pinned jar stays. Backups from v0.1.4 and earlier (1–5 ratings) are converted to the 1–10 scale on import.</li>
         <li><strong>4 Theme Families:</strong> <em>Field Guide</em>, <em>Ledger</em>, <em>Gage</em>, and <em>Draftsman</em> — each with 4 light/dark accents, <code>90%–120%</code> text scaling, and compact density.</li>
       </ul>
     </td>
