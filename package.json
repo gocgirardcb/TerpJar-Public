@@ -41,8 +41,8 @@
       "README.md",
       "LICENSE",
       {
-        "from": "docs",
-        "to": "docs"
+        "from": "docs/TAILSCALE_SETUP.md",
+        "to": "docs/TAILSCALE_SETUP.md"
       },
       {
         "from": "sample-data/terpjar-sample.json",

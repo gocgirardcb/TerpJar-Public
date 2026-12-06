@@ -680,6 +680,7 @@ export function App() {
             {activeTab === "strains" && (
               <StrainsView
                 strains={data.strains}
+                batches={data.batches}
                 currency={data.settings.currency_symbol}
                 onOpenReview={(b) => setReviewBatch(b)}
                 onAddPhotos={handleAddBatchPhotos}

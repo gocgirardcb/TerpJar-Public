@@ -158,16 +158,30 @@ export const ALLOWED_STATUSES = new Set(["active", "empty", "archived"]);
 export const ALLOWED_METHODS = new Set([
   "bong",
   "joint",
+  "blunt",
   "pipe",
   "dry_herb_vape",
   "dab",
+  "dab_pen",
+  "hash",
+  "conc_vape",
+  "cart",
+  "disposable",
+  "cart_bubbler",
+  "edible",
+  "drink",
   "capsules",
   "tincture",
   "rso",
-  "hash",
-  "cart",
-  "edible",
 ]);
+
+export const CATEGORY_BUILTIN_METHODS = {
+  flower: ["bong", "joint", "blunt", "pipe", "dry_herb_vape"],
+  concentrate: ["dab", "dab_pen", "hash", "conc_vape"],
+  cart: ["cart", "disposable", "cart_bubbler"],
+  edible: ["edible", "drink", "capsules", "tincture", "rso"],
+};
+
 export const ALLOWED_THEMES = new Set(["system", "light", "dark"]);
 export const ALLOWED_CURRENCIES = new Set(["$", "€", "£"]);
 
@@ -179,10 +193,10 @@ const MAX_IMPORT_ITEMS = 50_000;
 
 export function defaultMethodsByCategory() {
   return {
-    flower: ["bong", "joint", "pipe", "dry_herb_vape"],
-    concentrate: ["dab", "hash", "dry_herb_vape", "bong", "pipe", "joint"],
-    cart: ["cart"],
-    edible: ["edible", "capsules", "tincture", "rso"],
+    flower: ["bong", "joint", "blunt", "pipe", "dry_herb_vape"],
+    concentrate: ["dab", "dab_pen", "hash", "conc_vape"],
+    cart: ["cart", "disposable"],
+    edible: ["edible", "drink", "capsules", "tincture", "rso"],
   };
 }
 
@@ -216,15 +230,21 @@ export function defaultSettings() {
     default_doses: {
       bong: 0.2,
       joint: 0.5,
+      blunt: 0.75,
       pipe: 0.15,
       dry_herb_vape: 0.12,
       dab: 0.05,
-      capsules: 0.05,
-      tincture: 0.05,
-      rso: 0.05,
+      dab_pen: 0.03,
       hash: 0.1,
+      conc_vape: 0.05,
       cart: 0.005,
+      disposable: 0.005,
+      cart_bubbler: 0.008,
       edible: 10.0,
+      drink: 10.0,
+      capsules: 10.0,
+      tincture: 1.0,
+      rso: 0.05,
     },
     custom_methods: [],
     methods_by_category: defaultMethodsByCategory(),
@@ -315,8 +335,16 @@ function allowedMethodSet(settings) {
 }
 
 function unitForMethod(method, settings) {
-  if (method === "cart") return "mL";
-  if (method === "edible") return "mg";
+  if (
+    method === "cart" ||
+    method === "disposable" ||
+    method === "cart_bubbler" ||
+    method === "rso" ||
+    method === "tincture"
+  ) {
+    return "mL";
+  }
+  if (method === "edible" || method === "drink" || method === "capsules") return "mg";
   if (ALLOWED_METHODS.has(method)) return "g";
   const cm = settings?.custom_methods?.find((x) => x.id === method);
   return cm && ALLOWED_UNITS.has(cm.unit) ? cm.unit : "g";
@@ -325,21 +353,31 @@ function unitForMethod(method, settings) {
 function categoryForMethod(method, settings = null) {
   switch (method) {
     case "dab":
+    case "dab_pen":
     case "hash":
+    case "conc_vape":
       return "concentrate";
     case "cart":
+    case "disposable":
+    case "cart_bubbler":
       return "cart";
     case "edible":
+    case "drink":
     case "capsules":
     case "tincture":
     case "rso":
       return "edible";
     case "bong":
     case "joint":
+    case "blunt":
     case "pipe":
     case "dry_herb_vape":
       return "flower";
     default: {
+      const cm = settings?.custom_methods?.find((x) => x.id === method);
+      if (cm && ["flower", "concentrate", "cart", "edible"].includes(cm.category)) {
+        return cm.category;
+      }
       if (settings?.methods_by_category) {
         for (const cat of ["flower", "concentrate", "cart", "edible"]) {
           const list = settings.methods_by_category[cat];
@@ -688,13 +726,24 @@ function sanitizeSettingsObject(settings, fallback = defaultSettings()) {
             : 0.1;
     seenMethodIds.add(id);
     seenMethodLabels.add(label.toLowerCase());
-    customMethods.push({ id, label, unit, default_dose: defaultDose });
+    const cmCat = ["flower", "concentrate", "cart", "edible"].includes(item.category)
+      ? item.category
+      : undefined;
+    customMethods.push({
+      id,
+      label,
+      unit,
+      default_dose: defaultDose,
+      ...(cmCat ? { category: cmCat } : {}),
+    });
   }
 
   const validMethods = new Set(ALLOWED_METHODS);
+  const customById = new Map();
   const customDoseById = new Map();
   for (const cm of customMethods) {
     validMethods.add(cm.id);
+    customById.set(cm.id, cm);
     customDoseById.set(cm.id, cm.default_dose);
   }
 
@@ -721,7 +770,7 @@ function sanitizeSettingsObject(settings, fallback = defaultSettings()) {
     }
   }
 
-  // Methods shown per category in Custom Log (always at least 1 valid method per category)
+  // Methods shown per category in Custom Sesh (always at least 1 format-valid method per category)
   const defMbc = defaultMethodsByCategory();
   const incomingMbc =
     settings.methods_by_category &&
@@ -737,6 +786,7 @@ function sanitizeSettingsObject(settings, fallback = defaultSettings()) {
     edible: [],
   };
   for (const cat of ["flower", "concentrate", "cart", "edible"]) {
+    const allowedBuiltins = new Set(CATEGORY_BUILTIN_METHODS[cat] || []);
     const src =
       incomingMbc && Array.isArray(incomingMbc[cat])
         ? incomingMbc[cat]
@@ -748,6 +798,9 @@ function sanitizeSettingsObject(settings, fallback = defaultSettings()) {
     for (const m of src.slice(0, 30)) {
       const id = String(m ?? "").trim();
       if (!validMethods.has(id) || seen.has(id)) continue;
+      if (ALLOWED_METHODS.has(id) && !allowedBuiltins.has(id)) continue;
+      const cm = customById.get(id);
+      if (cm && cm.category && cm.category !== cat) continue;
       seen.add(id);
       list.push(id);
     }
@@ -1512,20 +1565,36 @@ export class TerpDatabase {
         );
       }
       if (upgraded.methods_by_category && typeof upgraded.methods_by_category === "object") {
+        const defMbc = defaultMethodsByCategory();
+        const fSig = Array.isArray(upgraded.methods_by_category.flower)
+          ? upgraded.methods_by_category.flower.join(",")
+          : "";
         const cSig = Array.isArray(upgraded.methods_by_category.concentrate)
           ? upgraded.methods_by_category.concentrate.join(",")
+          : "";
+        const kSig = Array.isArray(upgraded.methods_by_category.cart)
+          ? upgraded.methods_by_category.cart.join(",")
           : "";
         const eSig = Array.isArray(upgraded.methods_by_category.edible)
           ? upgraded.methods_by_category.edible.join(",")
           : "";
-        if (cSig === "dab,edible,capsules,tincture,hash" && eSig === "edible") {
-          const defMbc = defaultMethodsByCategory();
-          upgraded.methods_by_category = {
-            ...upgraded.methods_by_category,
-            concentrate: defMbc.concentrate,
-            edible: defMbc.edible,
-          };
+        const nextMbc = { ...upgraded.methods_by_category };
+        if (fSig === "bong,joint,pipe,dry_herb_vape") {
+          nextMbc.flower = defMbc.flower;
         }
+        if (
+          cSig === "dab,edible,capsules,tincture,hash" ||
+          cSig === "dab,hash,dry_herb_vape,bong,pipe,joint"
+        ) {
+          nextMbc.concentrate = defMbc.concentrate;
+        }
+        if (kSig === "cart" && eSig === "edible,capsules,tincture,rso") {
+          nextMbc.cart = defMbc.cart;
+        }
+        if (eSig === "edible" || eSig === "edible,capsules,tincture,rso") {
+          nextMbc.edible = defMbc.edible;
+        }
+        upgraded.methods_by_category = nextMbc;
       }
       return sanitizeSettingsObject(upgraded, defs);
     } catch {
@@ -2847,13 +2916,24 @@ export class TerpDatabase {
     if (target && target.category === "edible" && target.pieces_total && target.pieces_total > 0) {
       defaultUnitDose = target.initial_amount / target.pieces_total;
     } else if (target && target.category === "edible" && target.unit === "mL") {
-      defaultUnitDose = target.ingestible_kind === "rso" || method === "rso" ? 0.05 : 1;
+      const mlKey = target.ingestible_kind === "rso" || method === "rso" ? "rso" : "tincture";
+      const fallbackMl = mlKey === "rso" ? 0.05 : 1;
+      defaultUnitDose =
+        settings.default_doses[mlKey] != null ? Number(settings.default_doses[mlKey]) : fallbackMl;
     } else if (!target && category === "edible") {
       if (unit === "mL") {
-        defaultUnitDose = ingestibleKind === "rso" || method === "rso" ? 0.05 : 1;
-      } else {
+        const mlKey = ingestibleKind === "rso" || method === "rso" ? "rso" : "tincture";
+        const fallbackMl = mlKey === "rso" ? 0.05 : 1;
         defaultUnitDose =
-          settings.default_doses.edible != null ? Number(settings.default_doses.edible) : 10;
+          settings.default_doses[mlKey] != null ? Number(settings.default_doses[mlKey]) : fallbackMl;
+      } else {
+        const mgKey = unitForMethod(method, settings) === "mg" ? method : "edible";
+        defaultUnitDose =
+          settings.default_doses[mgKey] != null
+            ? Number(settings.default_doses[mgKey])
+            : settings.default_doses.edible != null
+              ? Number(settings.default_doses.edible)
+              : 10;
       }
     } else {
       const canonicalFallback =

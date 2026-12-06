@@ -426,8 +426,9 @@ test("batchTitle, batchSubtitle, and formatStrainTypeLabel handle strainless and
     );
     assert.deepEqual(
       methodsForCategory("flower", {
+        custom_methods: [{ id: "ball_vape", label: "Ball Vape", unit: "g", default_dose: 0.14, category: "flower" }],
         methods_by_category: {
-          flower: ["ball_vape", "bong"],
+          flower: ["ball_vape", "bong", "dab", "capsules"],
           concentrate: ["dab"],
           cart: ["cart"],
           edible: ["edible"],
@@ -435,6 +436,37 @@ test("batchTitle, batchSubtitle, and formatStrainTypeLabel handle strainless and
       }),
       ["ball_vape", "bong"],
     );
+
+    const { allowedMethodsForCategory } = await import("./types/domain");
+    const customScoped = {
+      custom_methods: [{ id: "ball_vape", label: "Ball Vape", unit: "g", default_dose: 0.14, category: "flower" as const }],
+    };
+    assert.deepEqual(allowedMethodsForCategory("flower", customScoped), [
+      "bong",
+      "joint",
+      "blunt",
+      "pipe",
+      "dry_herb_vape",
+      "ball_vape",
+    ]);
+    assert.deepEqual(allowedMethodsForCategory("concentrate", customScoped), [
+      "dab",
+      "dab_pen",
+      "hash",
+      "conc_vape",
+    ]);
+    assert.deepEqual(allowedMethodsForCategory("cart", customScoped), [
+      "cart",
+      "disposable",
+      "cart_bubbler",
+    ]);
+    assert.deepEqual(allowedMethodsForCategory("edible", customScoped), [
+      "edible",
+      "drink",
+      "capsules",
+      "tincture",
+      "rso",
+    ]);
   } finally {
     applyTaxonomySettings(null);
   }

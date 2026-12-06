@@ -2086,6 +2086,8 @@ test("concentrate sub-types, custom methods, per-format method lists, and new-bu
     assert.equal(saved.custom_methods.length, 1);
     assert.equal(saved.default_doses.ball_vape, 0.14);
     assert.deepEqual(saved.methods_by_category.flower, ["ball_vape", "bong"]);
+    // Cross-format "edible" is stripped from concentrate, leaving only valid concentrate methods
+    assert.deepEqual(saved.methods_by_category.concentrate, ["hash", "dab"]);
     assert.deepEqual(saved.methods_by_category.cart, ["cart"]);
     assert.deepEqual(saved.buy_defaults.strainless_categories, ["edible", "concentrate"]);
 
@@ -2152,7 +2154,10 @@ test("mix hit logging deducts both pools, counts as one session, undoes atomical
       ["edible", "capsule", "tincture", "rso"],
     );
     assert.equal(def.concentrate_kinds.find((k) => k.id === "distillate")?.label, "Distillate");
-    assert.deepEqual(def.methods_by_category.edible, ["edible", "capsules", "tincture", "rso"]);
+    assert.deepEqual(def.methods_by_category.flower, ["bong", "joint", "blunt", "pipe", "dry_herb_vape"]);
+    assert.deepEqual(def.methods_by_category.concentrate, ["dab", "dab_pen", "hash", "conc_vape"]);
+    assert.deepEqual(def.methods_by_category.cart, ["cart", "disposable"]);
+    assert.deepEqual(def.methods_by_category.edible, ["edible", "drink", "capsules", "tincture", "rso"]);
     assert.ok(def.mix_presets.length >= 3);
 
     const herb = db.createBatch({

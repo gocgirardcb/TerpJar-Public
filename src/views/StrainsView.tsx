@@ -16,7 +16,7 @@ import { jarClock, strainClock } from "../clock";
 import { entriesOf, profileOf, type TastingEntry } from "../tasting";
 import { CheckInForm, TREND_LABELS } from "../components/CheckInForm";
 import { GroupedTagPills } from "../components/FlavorDrawer";
-import { MoreMenu, shortDate, useSlashToFocus, type MenuItem } from "../components/JarParts";
+import { MoreMenu, shortDate, useAccessionNumbers, useSlashToFocus, type MenuItem } from "../components/JarParts";
 import { NotesLog, noteStamp } from "../components/NotesLog";
 import { MergeStrainModal, RenameStrainModal, StrainReviewModal } from "../components/StrainDialogs";
 import { similarStrains } from "../strainMatch";
@@ -37,6 +37,7 @@ export interface StrainActions {
 
 interface StrainsViewProps {
   strains: StrainSummary[];
+  batches: Batch[];
   currency: string;
   onOpenReview: (batch: Batch) => void;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
@@ -83,6 +84,7 @@ function lastBought(s: StrainSummary) {
 
 export function StrainsView({
   strains,
+  batches,
   currency,
   onOpenReview,
   onAddPhotos,
@@ -101,6 +103,7 @@ export function StrainsView({
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashToFocus(searchRef);
 
+  const accession = useAccessionNumbers(batches);
   const profiles = useMemo(() => new Map(strains.map((s) => [s.strain.id, profileOf(s.batches)])), [strains]);
   const [renaming, setRenaming] = useState<StrainSummary | null>(null);
   const [reviewing, setReviewing] = useState<StrainSummary | null>(null);
@@ -324,6 +327,7 @@ export function StrainsView({
             <StrainPage
               key={current.strain.id}
               summary={current}
+              accession={accession}
               profile={profiles.get(current.strain.id) ?? []}
               currency={currency}
               onBack={() => {
@@ -385,6 +389,7 @@ export function StrainsView({
 
 interface StrainPageProps {
   summary: StrainSummary;
+  accession: Map<string, string>;
   profile: TerpeneEntry[];
   currency: string;
   strains: StrainSummary[];
@@ -401,6 +406,7 @@ interface StrainPageProps {
 
 function StrainPage({
   summary,
+  accession,
   profile,
   currency,
   strains,
@@ -442,7 +448,9 @@ function StrainPage({
   );
   const reviews = batches.flatMap((b) => (b.review ? [b.review] : []));
   const last = lastBought(s);
+  const batchNumber = (b: Batch) => b.batch_code.trim() || accession.get(b.id) || "";
   const buyLabel = (b: Batch) => [shortDate(b.purchase_date), b.grower].filter(Boolean).join(" · ");
+  const batchRefLabel = (b: Batch) => [batchNumber(b), b.grower].filter(Boolean).join(" · ");
 
   // "All buys", or one buy: drives scores, terpenes and tasting notes together
   const [scope, setScope] = useState<string>("all");
@@ -763,6 +771,7 @@ function StrainPage({
             {batches.map((b) => {
               const n = batchScore(b);
               const low = n != null && s.avg_rating != null && n <= s.avg_rating - 1.5;
+              const bNum = batchNumber(b);
               return (
                 <button
                   key={b.id}
@@ -772,11 +781,14 @@ function StrainPage({
                   onClick={() => setScope(effectiveScope === b.id ? "all" : b.id)}
                 >
                   <span className="lib-batch-n num">{n != null ? n.toFixed(1) : "—"}</span>
-                  <span className="lib-batch-t">{b.grower || "Unknown producer"}</span>
-                  <span className="lib-batch-s">
-                    {shortDate(b.purchase_date)}
-                    {n == null ? " · not reviewed" : ""}
-                    {flawsOf(b).length ? ` · ${flawsOf(b).slice(0, 3).join(", ").toLowerCase()}` : ""}
+                  <span className="lib-batch-body">
+                    <span className="lib-batch-t">{b.grower || "Unknown producer"}</span>
+                    <span className="lib-batch-s">
+                      {shortDate(b.purchase_date)}
+                      {n == null ? " · not reviewed" : ""}
+                      {flawsOf(b).length ? ` · ${flawsOf(b).slice(0, 3).join(", ").toLowerCase()}` : ""}
+                    </span>
+                    {bNum && <span className="lib-batch-code num">{bNum}</span>}
                   </span>
                 </button>
               );
@@ -956,7 +968,17 @@ function StrainPage({
         <section>
           <h3 className="lib-h">
             Scores
-            <small>{scoped ? buyLabel(scoped) : entryCount > 1 ? "latest buy next to your average" : ""}</small>
+            <small>
+              {scoped
+                ? batchRefLabel(scoped)
+                : entryCount > 1
+                  ? latestRated && batchNumber(latestRated)
+                    ? `${batchNumber(latestRated)} next to your average`
+                    : "latest buy next to your average"
+                  : scoreBatch
+                    ? batchRefLabel(scoreBatch)
+                    : ""}
+            </small>
           </h3>
           {scoreEntry || rv ? (
             <div className="lib-scoregrid">
@@ -993,10 +1015,12 @@ function StrainPage({
             <small>
               {terpRows.length > 0
                 ? scoped
-                  ? `${buyLabel(scoped)} label`
+                  ? `${batchRefLabel(scoped)} label`
                   : spread
                     ? `averaged across ${labelled.length} buys`
-                    : "from the label"
+                    : labelled[0]
+                      ? `${batchRefLabel(labelled[0])} label`
+                      : "from the label"
                 : ""}
             </small>
           </h3>
