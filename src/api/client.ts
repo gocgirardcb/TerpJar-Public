@@ -182,11 +182,11 @@ export const api = {
     return httpJson(`/api/batches/${encodeURIComponent(batchId)}/empty`, { method: "POST" });
   },
 
-  async applyCalibration(method: string, newDose: number): Promise<AppSettings> {
-    if (isDesktopApp()) return desktop().invoke("cmd_apply_calibration", method, newDose);
+  async applyCalibration(method: string, newDose: number, unit?: string): Promise<AppSettings> {
+    if (isDesktopApp()) return desktop().invoke("cmd_apply_calibration", method, newDose, unit ?? null);
     return httpJson("/api/calibrate", {
       method: "POST",
-      body: JSON.stringify({ method, new_dose: newDose }),
+      body: JSON.stringify({ method, new_dose: newDose, unit: unit ?? null }),
     });
   },
 

@@ -1578,12 +1578,15 @@ function JournalEntryRow({
   const [noseNote, setNoseNote] = useState(entry.tasting?.note ?? "");
 
   useEffect(() => {
+    // Every live sync hands down a fresh `entry` object. While this row is being
+    // edited that must not snap the unsaved text back to the stored value.
+    if (editing) return;
     setNoteDraft(entry.note?.body ?? "");
     setNoteScope(entry.note?.batch_id ?? "strain");
     setNoseAromas(entry.tasting?.aromas ?? []);
     setNoseFlaws(entry.batch?.bud_flaws ?? entry.tasting?.budFlaws ?? []);
     setNoseNote(entry.tasting?.note ?? "");
-  }, [entry]);
+  }, [entry, editing]);
 
   async function handleDelete() {
     if (busy) return;

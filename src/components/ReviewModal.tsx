@@ -410,6 +410,12 @@ export function ReviewModal({
   ]);
   const batchDirty = batchSnapshot !== initialBatchSnap.current;
 
+  // The Live Sesh and Strain forms keep their own state. Once opened they stay mounted
+  // (hidden) while another tab is shown, so a look at a different tab loses nothing.
+  const [visited, setVisited] = useState<Partial<Record<ReviewDialogMode, boolean>>>(() => ({
+    [mode]: true,
+  }));
+
   // Embedded Live Sesh & Strain Review child bridges
   const seshFormRef = useRef<CheckInFormHandle>(null);
   const [seshState, setSeshState] = useState<CheckInFormStateSummary>({
@@ -429,6 +435,7 @@ export function ReviewModal({
 
   function switchMode(next: ReviewDialogMode) {
     if (next === mode) return;
+    setVisited((v) => (v[next] ? v : { ...v, [next]: true }));
     if (next === "strain") {
       if (selectedBatch?.strain_id && strains.some((s) => s.strain.id === selectedBatch.strain_id)) {
         setSelectedStrainId(selectedBatch.strain_id);
@@ -610,8 +617,9 @@ export function ReviewModal({
         ? "In-session impression. Log aroma, taste, effects, method, or notes right as you puff."
         : sub || "Detailed dated evaluation of this specific jar.";
 
+  // Closing must warn about unsaved work on any tab, including the hidden ones
   const activeDirty =
-    mode === "sesh" ? seshState.dirty : mode === "strain" ? strainState.dirty : batchDirty;
+    batchDirty || (Boolean(visited.sesh) && seshState.dirty) || (Boolean(visited.strain) && strainState.dirty);
 
   function renderFooter() {
     if (mode === "sesh") {
@@ -763,7 +771,8 @@ export function ReviewModal({
       onClose={onClose}
       footer={renderFooter()}
     >
-      {mode === "sesh" && (
+      {(mode === "sesh" || visited.sesh) && (
+        <div style={{ display: mode === "sesh" ? "contents" : "none" }}>
         <CheckInForm
           key={`${selectedBatch?.id ?? "none"}-${editingCheckin?.id ?? "new"}`}
           batch={selectedBatch ?? undefined}
@@ -782,10 +791,11 @@ export function ReviewModal({
           onStateChange={setSeshState}
           formRef={seshFormRef}
         />
+        </div>
       )}
 
-      {mode === "strain" && selectedStrain && onSaveStrainReview && (
-        <>
+      {(mode === "strain" || visited.strain) && selectedStrain && onSaveStrainReview && (
+        <div style={{ display: mode === "strain" ? "contents" : "none" }}>
           {strains.length > 1 && (
             <div className="rv-picker-bar">
               <label htmlFor="rv-strain-pick" className="lbl">
@@ -818,7 +828,7 @@ export function ReviewModal({
             onStateChange={setStrainState}
             panelRef={strainPanelRef}
           />
-        </>
+        </div>
       )}
 
       {mode === "batch" && selectedBatch && (

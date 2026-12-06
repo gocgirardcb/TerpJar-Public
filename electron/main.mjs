@@ -547,8 +547,8 @@ function registerIpc() {
     return res;
   });
 
-  handleIpc("cmd_apply_calibration", (_e, method, newDose) => {
-    const s = db.applyCalibration(method, newDose);
+  handleIpc("cmd_apply_calibration", (_e, method, newDose, unit = null) => {
+    const s = db.applyCalibration(method, newDose, unit);
     emitSyncAndRefreshTray();
     return s;
   });

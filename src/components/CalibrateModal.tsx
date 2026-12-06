@@ -1,29 +1,35 @@
 import { useState } from "react";
-import type { CalibrationResult } from "../types/domain";
-import { formatMethodLabel } from "../types/domain";
+import type { AppSettings, CalibrationResult } from "../types/domain";
+import { formatMethodLabel, unitForMethod } from "../types/domain";
 import { Dialog } from "./Dialog";
 
 interface CalibrateModalProps {
   result: CalibrationResult;
   onClose: () => void;
-  onApply: (method: string, newDose: number) => Promise<void>;
+  onApply: (method: string, newDose: number, unit: string) => Promise<void>;
+  settings?: AppSettings | null;
 }
 
-export function CalibrateModal({ result, onClose, onApply }: CalibrateModalProps) {
+export function CalibrateModal({ result, onClose, onApply, settings }: CalibrateModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const methodName = formatMethodLabel(result.primary_method);
   const measured = result.computed_avg_dose;
   const previous = result.previous_default_dose;
-  const change = measured != null && previous > 0 ? Math.round(((measured - previous) / previous) * 100) : null;
+  // A method's default dose has one fixed unit. A jar measured in another unit (a tincture
+  // bought in mg, logged with the mL "tincture" method) cannot be compared or applied.
+  const methodUnit = unitForMethod(result.primary_method, settings);
+  const sameUnit = methodUnit === result.unit;
+  const change =
+    sameUnit && measured != null && previous > 0 ? Math.round(((measured - previous) / previous) * 100) : null;
 
   async function handleApply() {
     if (measured == null) return;
     setBusy(true);
     setError(null);
     try {
-      await onApply(result.primary_method, measured);
+      await onApply(result.primary_method, measured, result.unit);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update the default.");
@@ -46,10 +52,14 @@ export function CalibrateModal({ result, onClose, onApply }: CalibrateModalProps
               {error}
             </span>
           )}
-          <button type="button" className={`btn ${measured == null ? "btn-primary" : ""}`} onClick={onClose}>
-            {measured == null ? "Done" : "Keep current default"}
+          <button
+            type="button"
+            className={`btn ${measured == null || !sameUnit ? "btn-primary" : ""}`}
+            onClick={onClose}
+          >
+            {measured == null || !sameUnit ? "Done" : "Keep current default"}
           </button>
-          {measured != null && (
+          {measured != null && sameUnit && (
             <button type="button" className="btn btn-primary" onClick={handleApply} disabled={busy}>
               {busy ? "Updating…" : `Use ${measured} ${result.unit}`}
             </button>
@@ -69,7 +79,7 @@ export function CalibrateModal({ result, onClose, onApply }: CalibrateModalProps
           <dt>Default</dt>
           <dd className="num">
             {previous}
-            <small>{result.unit}</small>
+            <small>{methodUnit}</small>
           </dd>
           <span>what you assumed a hit</span>
         </div>
@@ -82,8 +92,10 @@ export function CalibrateModal({ result, onClose, onApply }: CalibrateModalProps
           <span className="num">
             {measured == null
               ? "no hits logged"
-              : change == null
-                ? "first baseline"
+              : !sameUnit
+                ? "different unit"
+                : change == null
+                  ? "first baseline"
                 : change === 0
                   ? "spot on"
                   : `${change > 0 ? "+" : "−"}${Math.abs(change)}% vs default`}
@@ -97,7 +109,10 @@ export function CalibrateModal({ result, onClose, onApply }: CalibrateModalProps
           <b className="num">
             {measured} {result.unit}
           </b>
-          . Using it as the default makes stash estimates and the runway forecast closer to how you actually smoke.
+          .{" "}
+          {sameUnit
+            ? "Using it as the default makes stash estimates and the runway forecast closer to how you actually smoke."
+            : `The ${methodName.toLowerCase()} default is set in ${methodUnit}, so this figure can't replace it. Change it by hand in Settings if you want to.`}
         </p>
       ) : (
         <p className="dlg-prose">No hits were logged against this jar, so your default doses stay as they are.</p>

@@ -434,7 +434,7 @@ export class LocalRemoteServer {
 
         if (pathname === "/api/calibrate" && method === "POST") {
           const body = await readJsonBody(req);
-          const settings = this.db.applyCalibration(body.method, body.new_dose);
+          const settings = this.db.applyCalibration(body.method, body.new_dose, body.unit ?? null);
           this.broadcastSync();
           this.onChange();
           return sendJson(req, res, 200, settings);

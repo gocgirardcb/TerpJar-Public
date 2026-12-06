@@ -2846,3 +2846,85 @@ test("review fixes: legacy 1-5 backups rescale on import, partial batch updates 
     fs.rmSync(dir2, { recursive: true, force: true });
   }
 });
+
+test("pool cycles: reactivating a finished jar and undoing an old hit add no phantom stock; import merges pools; calibration checks units", () => {
+  const dir = makeTempDir();
+  const dir2 = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "cycles.db"));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+  const flower = () => db.getPools().flower;
+  const jar = (name) =>
+    db.createBatch({ strain_name: name, category: "flower", initial_amount: 3.5, unit: "g", price: 35 });
+  try {
+    // Same cycle: empty -> active again must not count the jar twice
+    const a = jar("Cycle A");
+    const b = jar("Cycle B");
+    near(flower().remaining_amount, 7);
+    db.markBatchEmpty(a.id);
+    near(flower().remaining_amount, 7);
+    db.updateBatch({ id: a.id, status: "active" });
+    near(flower().remaining_amount, 7);
+    near(flower().cycle_bought_amount, 7);
+    // Archive / unarchive stays the inverse pair it always was
+    db.updateBatch({ id: a.id, status: "archived" });
+    near(flower().remaining_amount, 3.5);
+    db.updateBatch({ id: a.id, status: "active" });
+    near(flower().remaining_amount, 7);
+    // The same through the edit dialog path (status -> empty, then back)
+    db.updateBatch({ id: a.id, status: "empty" });
+    db.updateBatch({ id: a.id, status: "active" });
+    near(flower().remaining_amount, 7);
+
+    // Undo within the cycle restores, but never past what was bought
+    const { hit: h1 } = db.logHit({ category: "flower", method: "bong", amount: 1, count: 1 });
+    near(flower().remaining_amount, 6);
+    db.setPoolTotal("flower", 7); // re-weighed: the scale says it is all still there
+    db.deleteHit(h1.id);
+    near(flower().remaining_amount, 7);
+
+    // A hit from a finished cycle gives nothing back to the next one
+    const { hit: old } = db.logHit({ category: "flower", method: "bong", amount: 1, count: 1 });
+    db.markBatchEmpty(a.id);
+    db.markBatchEmpty(b.id); // last jar: cycle ends
+    near(flower().remaining_amount, 0);
+    const c = jar("Cycle C");
+    near(flower().remaining_amount, 3.5);
+    db.deleteHit(old.id);
+    near(flower().remaining_amount, 3.5);
+    assert.equal(db.listHits(10).some((h) => h.id === old.id), false);
+    // A jar finished in the previous cycle is a fresh buy when it comes back
+    db.updateBatch({ id: a.id, status: "active" });
+    near(flower().remaining_amount, 7);
+    near(flower().cycle_bought_amount, 7);
+
+    // Import into a stash that already has jars: pools merge, one pin survives
+    const other = new TerpDatabase(path.join(dir2, "other.db"));
+    let bundle;
+    try {
+      other.createBatch({ strain_name: "Imported", category: "flower", initial_amount: 2, unit: "g" });
+      bundle = other.exportJson();
+    } finally {
+      other.close();
+    }
+    db.pinBatch(c.id);
+    db.importJson(bundle);
+    near(flower().remaining_amount, 9);
+    near(flower().cycle_bought_amount, 9);
+    assert.deepEqual(
+      db.listBatches().filter((x) => x.is_pinned).map((x) => x.id),
+      [c.id],
+    );
+    // Importing the same backup again adds nothing
+    db.importJson(bundle);
+    near(flower().remaining_amount, 9);
+
+    // Calibration: a dose measured in another unit than the method's is refused
+    assert.throws(() => db.applyCalibration("tincture", 33, "mg"), /measured in mg/);
+    assert.equal(db.applyCalibration("tincture", 0.8, "mL").default_doses.tincture, 0.8);
+    assert.equal(db.applyCalibration("bong", 0.25).default_doses.bong, 0.25);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir2, { recursive: true, force: true });
+  }
+});

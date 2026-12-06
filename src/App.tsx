@@ -433,8 +433,8 @@ export function App() {
     }
   }
 
-  async function handleApplyCalibration(method: string, newDose: number) {
-    await api.applyCalibration(method, newDose);
+  async function handleApplyCalibration(method: string, newDose: number, unit: string) {
+    await api.applyCalibration(method, newDose, unit);
     await loadData();
     pushToast("success", `Updated default dose to ${newDose}.`);
   }
@@ -924,6 +924,7 @@ export function App() {
         {calibrationResult && (
           <CalibrateModal
             result={calibrationResult}
+            settings={data?.settings}
             onClose={() => setCalibrationResult(null)}
             onApply={handleApplyCalibration}
           />

@@ -302,7 +302,17 @@ export function SettingsView({
     })),
   ];
 
-  useEffect(() => setDoseDrafts(dosesToDrafts(settings.default_doses)), [settings.default_doses]);
+  // Keyed on the values, not the object: every live sync delivers a new settings object,
+  // and that alone must not wipe doses that are being typed.
+  const dosesKey = JSON.stringify(settings.default_doses);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDoseDrafts(dosesToDrafts(settings.default_doses)), [dosesKey]);
+  // The newest settings we know of, including a save still in flight, so two quick
+  // toggles build on each other instead of the second overwriting the first.
+  const latestSettings = useRef(settings);
+  useEffect(() => {
+    latestSettings.current = settings;
+  }, [settings]);
   useEffect(() => setHotkey(settings.hotkey), [settings.hotkey]);
   useEffect(() => setLockUser(settings.tailscale_allowed_user ?? ""), [settings.tailscale_allowed_user]);
   useEffect(() => setJarsView(readJarsView()), [prefs]);
@@ -390,9 +400,12 @@ export function SettingsView({
 
   async function saveNow(patch: Partial<AppSettings>, message?: string) {
     try {
-      await onSaveSettings({ ...settings, ...patch });
+      const next = { ...latestSettings.current, ...patch };
+      latestSettings.current = next;
+      await onSaveSettings(next);
       if (message) onNotify("success", message);
     } catch (e) {
+      latestSettings.current = settings;
       onNotify("error", e instanceof Error ? e.message : "Couldn't save that setting.");
     }
   }
