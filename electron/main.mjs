@@ -137,12 +137,18 @@ function methodVerb(method, settings = null) {
       return "bong rip";
     case "joint":
       return "joint";
+    case "blunt":
+      return "blunt";
     case "pipe":
       return "bowl";
     case "dry_herb_vape":
       return "vape bowl";
     case "dab":
       return "dab";
+    case "dab_pen":
+      return "dab pen hit";
+    case "conc_vape":
+      return "concentrate vape";
     case "capsules":
       return "capsule";
     case "tincture":
@@ -153,8 +159,14 @@ function methodVerb(method, settings = null) {
       return "hash hit";
     case "cart":
       return "cart puff";
+    case "disposable":
+      return "disposable puff";
+    case "cart_bubbler":
+      return "bubbler puff";
     case "edible":
       return "edible";
+    case "drink":
+      return "drink";
     default: {
       const custom = settings?.custom_methods?.find((m) => m.id === method);
       return custom ? custom.label.toLowerCase() : "hit";

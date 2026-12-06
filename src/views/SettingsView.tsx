@@ -20,6 +20,7 @@ import {
   DEFAULT_CONDITION_TAGS_BY_CATEGORY,
   DEFAULT_INGESTIBLE_KINDS,
   DEFAULT_METHODS_BY_CATEGORY,
+  allowedMethodsForCategory,
   conditionTagsForCategory,
   formatMethodLabel,
   methodsForCategory,
@@ -59,17 +60,23 @@ interface SettingsViewProps {
 }
 
 const BUILTIN_DOSE_METHODS: { key: BuiltinHitMethod; unit: string; hint: string }[] = [
-  { key: "bong", unit: "g", hint: "A packed bowl" },
-  { key: "joint", unit: "g", hint: "A whole joint" },
-  { key: "pipe", unit: "g", hint: "A pipe bowl" },
-  { key: "dry_herb_vape", unit: "g", hint: "One chamber" },
-  { key: "dab", unit: "g", hint: "One dab" },
-  { key: "hash", unit: "g", hint: "One hash hit" },
-  { key: "capsules", unit: "g", hint: "Concentrate per capsule" },
-  { key: "tincture", unit: "g", hint: "Concentrate per dose" },
-  { key: "rso", unit: "mL", hint: "RSO syringe dose" },
-  { key: "cart", unit: "mL", hint: "One pull" },
-  { key: "edible", unit: "mg", hint: "One serving" },
+  { key: "bong", unit: "g", hint: "One packed bowl" },
+  { key: "joint", unit: "g", hint: "One rolled joint" },
+  { key: "blunt", unit: "g", hint: "One blunt / wrap" },
+  { key: "pipe", unit: "g", hint: "One pipe bowl" },
+  { key: "dry_herb_vape", unit: "g", hint: "One herb chamber" },
+  { key: "dab", unit: "g", hint: "One rig / e-rig dab" },
+  { key: "dab_pen", unit: "g", hint: "One pen / straw load" },
+  { key: "hash", unit: "g", hint: "One hash pipe / kettle" },
+  { key: "conc_vape", unit: "g", hint: "One concentrate pad" },
+  { key: "cart", unit: "mL", hint: "One 510 / pod pull" },
+  { key: "disposable", unit: "mL", hint: "One disposable pull" },
+  { key: "cart_bubbler", unit: "mL", hint: "One adapter pull" },
+  { key: "edible", unit: "mg", hint: "One chew / serving" },
+  { key: "drink", unit: "mg", hint: "One drink / serving" },
+  { key: "capsules", unit: "mg", hint: "One capsule / softgel" },
+  { key: "tincture", unit: "mL", hint: "One sublingual dropper" },
+  { key: "rso", unit: "mL", hint: "One RSO syringe dose" },
 ];
 
 const ALL_CATEGORIES: BatchCategory[] = ["flower", "concentrate", "cart", "edible"];
@@ -559,7 +566,10 @@ export function SettingsView({
           : newMethodUnit === "mL"
             ? 0.01
             : 0.15;
-    const nextCustom = [...customMethods, { id, label, unit: newMethodUnit, default_dose: dose }];
+    const nextCustom = [
+      ...customMethods,
+      { id, label, unit: newMethodUnit, default_dose: dose, category: newMethodCat },
+    ];
     const nextDoses = { ...settings.default_doses, [id]: dose };
     const nextMbc = {
       flower: methodsForCategory("flower", settings),
@@ -1060,7 +1070,7 @@ export function SettingsView({
             id="set-buying"
             title="New buy & sub-types"
             scope="synced"
-            intro="Tweak how New buy, Rate/Review, and Custom log handle strains, sub-types, and condition tags across formats."
+            intro="Tweak how New buy, Rate/Review, and Custom sesh handle strains, sub-types, and condition tags across formats."
           >
             <Row title="New buy opens on" desc="Which format tab is selected first when logging a new buy.">
               <Seg<BatchCategory>
@@ -1186,7 +1196,7 @@ export function SettingsView({
 
             <Row
               title="Concentrate & cart sub-types"
-              desc="Sub-type chips (Live Rosin, Live Resin, Distillate…) shown under Concentrate and Vape Cart in New buy, Custom log, Today Mix, and on jar labels."
+              desc="Sub-type chips (Live Rosin, Live Resin, Distillate…) shown under Concentrate and Vape Cart in New buy, Today Mix, and on jar labels."
               stack
             >
               <div className="set-stack-body">
@@ -1247,7 +1257,7 @@ export function SettingsView({
 
             <Row
               title="Ingestible sub-categories"
-              desc="Sub-category chips shown under Ingestible in New buy and Custom log (Edible, Capsule, Tincture, RSO). Sub-categories marked “no pieces” skip the piece count and offer mL / mg."
+              desc="Sub-category chips shown under Ingestible in New buy and on item labels (Edible, Capsule, Tincture, RSO). Sub-categories marked “no pieces” skip the piece count and offer mL / mg."
               stack
             >
               <div className="set-stack-body">
@@ -1396,32 +1406,33 @@ export function SettingsView({
             id="set-logging"
             title="Logging & doses"
             scope="synced"
-            intro="Choose which methods show up per format in Custom log, add custom methods, and set default 1-tap doses."
+            intro="Choose your methods of consumption for each format, add custom gear or methods, and set default per-session amounts."
           >
             <Row
-              title="Methods shown in Custom log"
-              desc="Toggle which methods appear when Flower, Concentrate, Vape Cart, or Ingestible is selected in Custom log."
+              title="Methods of consumption"
+              desc="Select how you consume each format. Enabled methods appear in Custom sesh, and the first active chip is used as that format's default."
               stack
             >
               <div className="set-stack-body">
                 <div className="set-method-matrix">
                   {ALL_CATEGORIES.map((cat) => {
                     const enabled = methodsForCategory(cat, settings);
+                    const allowed = allowedMethodsForCategory(cat, settings);
                     return (
                       <div className="set-method-cat" key={cat}>
                         <span className="set-method-cat-lbl">{CATEGORY_LABELS[cat]}</span>
-                        <div className="chips" role="group" aria-label={`Methods for ${CATEGORY_LABELS[cat]}`}>
-                          {allDoseMethods.map((m) => {
-                            const on = enabled.includes(m.key);
+                        <div className="chips" role="group" aria-label={`Methods of consumption for ${CATEGORY_LABELS[cat]}`}>
+                          {allowed.map((mKey) => {
+                            const on = enabled.includes(mKey);
                             return (
                               <button
-                                key={m.key}
+                                key={mKey}
                                 type="button"
                                 aria-pressed={on}
                                 className={`chip ${on ? "selected" : ""}`}
-                                onClick={() => handleToggleMethodForCategory(cat, m.key)}
+                                onClick={() => handleToggleMethodForCategory(cat, mKey)}
                               >
-                                {m.label}
+                                {formatMethodLabel(mKey)}
                               </button>
                             );
                           })}
@@ -1446,11 +1457,11 @@ export function SettingsView({
                               edible: [...DEFAULT_METHODS_BY_CATEGORY.edible],
                             },
                           },
-                          "Custom log methods reset to defaults.",
+                          "Methods of consumption reset to defaults.",
                         )
                       }
                     >
-                      Reset method assignments
+                      Reset to defaults
                     </button>
                   </div>
                 )}
@@ -1459,7 +1470,7 @@ export function SettingsView({
 
             <Row
               title="Custom methods"
-              desc="Add your own methods (e.g. Ball Vape, Chillum, Gravity Bong, Nano Drops) with their unit and default dose."
+              desc="Add your own gear or methods (e.g. Ball Vape, Chillum, Gravity Bong, Nano Drops) with their format, unit, and default amount."
               stack
             >
               <div className="set-stack-body">
@@ -1469,7 +1480,8 @@ export function SettingsView({
                       <span key={cm.id} className="set-tax-chip">
                         <span>{formatMethodLabel(cm.id)}</span>
                         <small className="num">
-                          · {settings.default_doses[cm.id] ?? cm.default_dose} {cm.unit}
+                          {cm.category ? `${CATEGORY_LABELS[cm.category]} · ` : ""}
+                          {settings.default_doses[cm.id] ?? cm.default_dose} {cm.unit}
                         </small>
                         <button
                           type="button"
@@ -1497,6 +1509,26 @@ export function SettingsView({
                       }
                     }}
                   />
+                  <Seg<BatchCategory>
+                    label="Format for custom method"
+                    value={newMethodCat}
+                    onChange={(c) => {
+                      setNewMethodCat(c);
+                      const nextUnit: BatchUnit =
+                        c === "cart" ? "mL" : c === "edible" ? "mg" : "g";
+                      setNewMethodUnit(nextUnit);
+                      setNewMethodDose(
+                        c === "cart"
+                          ? "0.005"
+                          : c === "edible"
+                            ? "10"
+                            : c === "concentrate"
+                              ? "0.05"
+                              : "0.15",
+                      );
+                    }}
+                    options={ALL_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
+                  />
                   <Seg<BatchUnit>
                     label="Custom method unit"
                     value={newMethodUnit}
@@ -1521,12 +1553,6 @@ export function SettingsView({
                     value={newMethodDose}
                     onChange={(e) => setNewMethodDose(e.target.value)}
                   />
-                  <Seg<BatchCategory>
-                    label="Format to enable custom method on"
-                    value={newMethodCat}
-                    onChange={setNewMethodCat}
-                    options={ALL_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
-                  />
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -1539,27 +1565,35 @@ export function SettingsView({
               </div>
             </Row>
 
-            <div className="dose-grid">
-              {allDoseMethods.map(({ key, label, unit, hint }) => (
-                <label key={key} className="dose">
-                  <span className="dose-name">{label}</span>
-                  <span className="dose-hint">{hint}</span>
-                  <span className="dose-input">
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      inputMode="decimal"
-                      className="input num"
-                      value={doseDrafts[key] ?? ""}
-                      placeholder={String(settings.default_doses[key] ?? "")}
-                      onChange={(e) => setDoseDrafts({ ...doseDrafts, [key]: e.target.value })}
-                    />
-                    <span className="dose-unit">{unit}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
+            <Row
+              title="Default log amounts"
+              desc="Amount deducted per 1× session when you tap +1, press the global hotkey, or log in Custom sesh."
+              stack
+            >
+              <div className="set-stack-body">
+                <div className="dose-grid">
+                  {allDoseMethods.map(({ key, label, unit, hint }) => (
+                    <label key={key} className="dose">
+                      <span className="dose-name">{label}</span>
+                      <span className="dose-hint">{hint}</span>
+                      <span className="dose-input">
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          inputMode="decimal"
+                          className="input num"
+                          value={doseDrafts[key] ?? ""}
+                          placeholder={String(settings.default_doses[key] ?? "")}
+                          onChange={(e) => setDoseDrafts({ ...doseDrafts, [key]: e.target.value })}
+                        />
+                        <span className="dose-unit">{unit}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </Row>
 
             {isDesktop && (
               <>

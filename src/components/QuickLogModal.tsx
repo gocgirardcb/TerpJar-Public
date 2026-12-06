@@ -3,7 +3,6 @@ import type {
   AppSettings,
   Batch,
   BatchCategory,
-  ConcentrateKind,
   HitMethod,
   IngestibleKind,
   LogHitInput,
@@ -12,7 +11,6 @@ import type {
 import {
   CATEGORY_LABELS,
   DEFAULT_BUY_DEFAULTS,
-  DEFAULT_CONCENTRATE_KINDS,
   DEFAULT_INGESTIBLE_KINDS,
   batchTitle,
   defaultMethodForCategory,
@@ -44,8 +42,10 @@ const UNTAGGED_EDIBLE = "untagged:edible";
 
 const CATEGORIES: BatchCategory[] = ["flower", "concentrate", "cart", "edible"];
 
-function methodForIngestibleKind(kind: IngestibleKind, available: HitMethod[], fallback: HitMethod): HitMethod {
-  const normalized = normalizeIngestibleKind(kind);
+function methodForIngestibleBatch(batch: Batch | null, available: HitMethod[], fallback: HitMethod): HitMethod {
+  if (!batch) return fallback;
+  if (batch.ingestible_kind === "drink" && available.includes("drink")) return "drink";
+  const normalized = normalizeIngestibleKind(batch.ingestible_kind);
   const candidate: HitMethod | null =
     normalized === "capsule"
       ? "capsules"
@@ -68,6 +68,7 @@ function ingestibleKindFromMethod(method: HitMethod): IngestibleKind {
       return "tincture";
     case "rso":
       return "rso";
+    case "drink":
     case "edible":
       return "edible";
     default:
@@ -75,16 +76,10 @@ function ingestibleKindFromMethod(method: HitMethod): IngestibleKind {
   }
 }
 
-function defaultSourceForCategory(cat: BatchCategory, activeBatches: Batch[], subKind = ""): string {
+function defaultSourceForCategory(cat: BatchCategory, activeBatches: Batch[]): string {
   if (cat === "flower") return POOL_FLOWER;
   if (cat === "concentrate") return POOL_CONCENTRATE;
-  const first = activeBatches.find((b) => {
-    if (b.category !== cat) return false;
-    if (cat === "edible" && subKind) {
-      return normalizeIngestibleKind(b.ingestible_kind) === subKind;
-    }
-    return true;
-  });
+  const first = activeBatches.find((b) => b.category === cat);
   if (first) return first.id;
   return cat === "cart" ? UNTAGGED_CART : UNTAGGED_EDIBLE;
 }
@@ -102,10 +97,6 @@ export function QuickLogModal({
   const initialBatch = initialBatchId ? activeBatches.find((b) => b.id === initialBatchId) || null : null;
   const buyDefaults = settings.buy_defaults ?? DEFAULT_BUY_DEFAULTS;
 
-  const concentrateKinds = useMemo(
-    () => (settings.concentrate_kinds?.length ? settings.concentrate_kinds : [...DEFAULT_CONCENTRATE_KINDS]),
-    [settings.concentrate_kinds],
-  );
   const ingestibleKinds = useMemo(
     () => (settings.ingestible_kinds?.length ? settings.ingestible_kinds : [...DEFAULT_INGESTIBLE_KINDS]),
     [settings.ingestible_kinds],
@@ -120,33 +111,20 @@ export function QuickLogModal({
         ? "concentrate"
         : activeBatches[0]?.category ?? "flower");
 
+  const initialSource = initialBatch?.id ?? defaultSourceForCategory(resolvedInitialCat, activeBatches);
+  const initialPicked =
+    activeBatches.find((b) => b.category === resolvedInitialCat && b.id === initialSource) ?? null;
+
   const [category, setCategory] = useState<BatchCategory>(resolvedInitialCat);
-  const [concentrateKind, setConcentrateKind] = useState<ConcentrateKind>(() =>
-    initialBatch && hasConcentrateKind(initialBatch.category) ? initialBatch.concentrate_kind : "",
-  );
-  const [ingestibleKind, setIngestibleKind] = useState<IngestibleKind>(() =>
-    initialBatch?.category === "edible"
-      ? normalizeIngestibleKind(initialBatch.ingestible_kind)
-      : resolvedInitialCat === "edible"
-        ? ingestibleKinds[0]?.id ?? "edible"
-        : "",
-  );
-  const [source, setSource] = useState<string>(
-    initialBatch?.id ??
-      defaultSourceForCategory(
-        resolvedInitialCat,
-        activeBatches,
-        resolvedInitialCat === "edible" ? (ingestibleKinds[0]?.id ?? "edible") : "",
-      ),
-  );
+  const [source, setSource] = useState<string>(initialSource);
   const [method, setMethod] = useState<HitMethod>(() => {
+    const avail = methodsForCategory(resolvedInitialCat, settings);
     const defM = defaultMethodForCategory(resolvedInitialCat, settings);
+    if (resolvedInitialCat === "concentrate" && initialPicked?.concentrate_kind === "hash" && avail.includes("hash")) {
+      return "hash";
+    }
     if (resolvedInitialCat === "edible") {
-      const avail = methodsForCategory("edible", settings);
-      const startKind = initialBatch
-        ? normalizeIngestibleKind(initialBatch.ingestible_kind)
-        : (ingestibleKinds[0]?.id ?? "edible");
-      return methodForIngestibleKind(startKind, avail, defM);
+      return methodForIngestibleBatch(initialPicked, avail, defM);
     }
     return defM;
   });
@@ -156,103 +134,51 @@ export function QuickLogModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const allCategoryBatches = activeBatches.filter((b) => b.category === category);
-  const categoryBatches = allCategoryBatches.filter((b) => {
-    if (hasConcentrateKind(category) && concentrateKind) {
-      return b.concentrate_kind === concentrateKind;
-    }
-    if (category === "edible" && ingestibleKind) {
-      return normalizeIngestibleKind(b.ingestible_kind) === ingestibleKind;
-    }
-    return true;
-  });
+  const categoryBatches = activeBatches.filter((b) => b.category === category);
 
   const isUntaggedPool =
     source === POOL_FLOWER ||
     source === POOL_CONCENTRATE ||
     source === UNTAGGED_CART ||
     source === UNTAGGED_EDIBLE;
-  const selectedBatch = !isUntaggedPool ? allCategoryBatches.find((b) => b.id === source) || null : null;
+  const selectedBatch = !isUntaggedPool ? categoryBatches.find((b) => b.id === source) || null : null;
 
   function handleSelectCategory(nextCat: BatchCategory) {
     setCategory(nextCat);
-    const nextIngKind = nextCat === "edible" ? (ingestibleKinds[0]?.id ?? "edible") : "";
-    setConcentrateKind("");
-    setIngestibleKind(nextIngKind);
-    setSource(defaultSourceForCategory(nextCat, activeBatches, nextIngKind));
+    const nextSource = defaultSourceForCategory(nextCat, activeBatches);
+    setSource(nextSource);
+    const picked = activeBatches.find((b) => b.category === nextCat && b.id === nextSource) ?? null;
     const avail = methodsForCategory(nextCat, settings);
     const defM = defaultMethodForCategory(nextCat, settings);
-    setMethod(nextCat === "edible" ? methodForIngestibleKind(nextIngKind, avail, defM) : defM);
-    setCustomAmount("");
-  }
-
-  function handleSelectConcentrateKind(clicked: ConcentrateKind) {
-    const next = concentrateKind === clicked ? "" : clicked;
-    setConcentrateKind(next);
-    if (category === "concentrate") {
-      if (next && selectedBatch && selectedBatch.concentrate_kind !== next) {
-        setSource(POOL_CONCENTRATE);
-      }
-      if (next === "hash") {
-        const avail = methodsForCategory("concentrate", settings);
-        if (avail.includes("hash")) setMethod("hash");
-      } else if (method === "hash") {
-        setMethod(defaultMethodForCategory("concentrate", settings));
-      }
-    } else if (category === "cart") {
-      if (next && selectedBatch && selectedBatch.concentrate_kind !== next) {
-        const match = allCategoryBatches.find((b) => b.concentrate_kind === next);
-        setSource(match ? match.id : UNTAGGED_CART);
-      } else if (!selectedBatch && next) {
-        const match = allCategoryBatches.find((b) => b.concentrate_kind === next);
-        if (match) setSource(match.id);
-      }
-    }
-  }
-
-  function handleSelectIngestibleKind(clicked: IngestibleKind) {
-    const next = ingestibleKind === clicked ? "" : clicked;
-    setIngestibleKind(next);
-    const avail = methodsForCategory("edible", settings);
-    const defM = defaultMethodForCategory("edible", settings);
-    if (next) {
-      setMethod(methodForIngestibleKind(next, avail, defM));
-    }
-    if (selectedBatch && next && normalizeIngestibleKind(selectedBatch.ingestible_kind) !== next) {
-      setSource(defaultSourceForCategory("edible", activeBatches, next));
-    } else if (!selectedBatch && next) {
-      const match = allCategoryBatches.find((b) => normalizeIngestibleKind(b.ingestible_kind) === next);
-      if (match) setSource(match.id);
+    if (nextCat === "concentrate" && picked?.concentrate_kind === "hash" && avail.includes("hash")) {
+      setMethod("hash");
+    } else if (nextCat === "edible") {
+      setMethod(methodForIngestibleBatch(picked, avail, defM));
+    } else {
+      setMethod(defM);
     }
     setCustomAmount("");
   }
 
   function handleSelectSource(val: string) {
     setSource(val);
-    const picked = allCategoryBatches.find((b) => b.id === val);
-    if (picked) {
-      if (hasConcentrateKind(category) && picked.concentrate_kind) {
-        setConcentrateKind(picked.concentrate_kind);
-      } else if (category === "edible" && picked.ingestible_kind) {
-        const norm = normalizeIngestibleKind(picked.ingestible_kind);
-        setIngestibleKind(norm);
-        const avail = methodsForCategory("edible", settings);
-        setMethod(methodForIngestibleKind(norm, avail, defaultMethodForCategory("edible", settings)));
+    const picked = categoryBatches.find((b) => b.id === val) ?? null;
+    const avail = methodsForCategory(category, settings);
+    const defM = defaultMethodForCategory(category, settings);
+    if (category === "concentrate") {
+      if (picked?.concentrate_kind === "hash" && avail.includes("hash")) {
+        setMethod("hash");
+      } else if (method === "hash") {
+        setMethod(defM);
       }
+    } else if (category === "edible" && picked) {
+      setMethod(methodForIngestibleBatch(picked, avail, defM));
     }
+    setCustomAmount("");
   }
 
   function handleSelectMethod(m: HitMethod) {
     setMethod(m);
-    if (category === "edible") {
-      const mapped = ingestibleKindFromMethod(m);
-      if (mapped && ingestibleKinds.some((k) => k.id === mapped)) {
-        setIngestibleKind(mapped);
-        if (selectedBatch && normalizeIngestibleKind(selectedBatch.ingestible_kind) !== mapped) {
-          setSource(defaultSourceForCategory("edible", activeBatches, mapped));
-        }
-      }
-    }
   }
 
   const availableMethods = methodsForCategory(category, settings);
@@ -260,12 +186,10 @@ export function QuickLogModal({
     ? method
     : defaultMethodForCategory(category, settings);
 
-  const effectiveConcKind =
-    hasConcentrateKind(category) ? selectedBatch?.concentrate_kind || concentrateKind : "";
+  const effectiveConcKind = hasConcentrateKind(category) ? selectedBatch?.concentrate_kind || "" : "";
   const effectiveIngKind =
     category === "edible"
       ? (selectedBatch?.ingestible_kind ? normalizeIngestibleKind(selectedBatch.ingestible_kind) : "") ||
-        ingestibleKind ||
         ingestibleKindFromMethod(effectiveMethod)
       : "";
 
@@ -323,10 +247,12 @@ export function QuickLogModal({
     ? selectedBatch!.initial_amount / selectedBatch!.pieces_total!
     : isEdibleMl
       ? effectiveIngKind === "rso" || effectiveMethod === "rso"
-        ? 0.05
-        : 1
+        ? settings.default_doses.rso ?? 0.05
+        : settings.default_doses.tincture ?? 1
       : category === "edible" && activeUnit === "mg"
-        ? settings.default_doses.edible ?? 10
+        ? settings.default_doses[unitForMethod(effectiveMethod, settings) === "mg" ? effectiveMethod : "edible"] ??
+          settings.default_doses.edible ??
+          10
         : settings.default_doses[doseMethod] ?? 0.2;
   const estimatedTotal = estimatedUnitDose * count;
   const digits = activeUnit === "mg" ? 0 : estimatedUnitDose < 0.05 ? 3 : 2;
@@ -396,9 +322,6 @@ export function QuickLogModal({
     </label>
   );
 
-  const untaggedCartLabel = effectiveConcKind
-    ? `Untagged ${formatConcentrateKind(effectiveConcKind).toLowerCase()} cart`
-    : "Untagged vape cart";
   const untaggedIngLabel = effectiveIngKind
     ? `Untagged ${formatIngestibleKind(effectiveIngKind).toLowerCase()}`
     : "Untagged ingestible";
@@ -406,12 +329,12 @@ export function QuickLogModal({
   return (
     <Dialog
       size="sm"
-      kicker="Custom log"
-      title="Log a session"
-      subtitle="Pick a format and sub-type to filter your stash and methods, then log one or more hits."
+      kicker="Log"
+      title="Custom sesh"
+      subtitle="Pick what you're having, how you're consuming it, and how much."
       onSubmit={handleSubmit}
       isDirty={() => count !== 1 || customAmount.trim() !== "" || note.trim() !== ""}
-      dirtyMessage="Discard this log?"
+      dirtyMessage="Discard this sesh?"
       onClose={onClose}
       footer={
         <>
@@ -455,70 +378,6 @@ export function QuickLogModal({
           ))}
         </div>
 
-        {hasConcentrateKind(category) && concentrateKinds.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <span className="fld-label" style={{ display: "block", marginBottom: 5 }}>
-              Concentrate type
-            </span>
-            <div className="chips" role="group" aria-label="Concentrate type">
-              <button
-                type="button"
-                aria-pressed={concentrateKind === ""}
-                className={`chip ${concentrateKind === "" ? "selected" : ""}`}
-                onClick={() => setConcentrateKind("")}
-              >
-                All
-              </button>
-              {concentrateKinds.map((k) => {
-                const on = concentrateKind === k.id;
-                return (
-                  <button
-                    key={k.id}
-                    type="button"
-                    aria-pressed={on}
-                    className={`chip ${on ? "selected" : ""}`}
-                    onClick={() => handleSelectConcentrateKind(k.id)}
-                  >
-                    {k.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {category === "edible" && ingestibleKinds.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <span className="fld-label" style={{ display: "block", marginBottom: 5 }}>
-              Sub-category
-            </span>
-            <div className="chips" role="group" aria-label="Ingestible sub-category">
-              <button
-                type="button"
-                aria-pressed={ingestibleKind === ""}
-                className={`chip ${ingestibleKind === "" ? "selected" : ""}`}
-                onClick={() => handleSelectIngestibleKind("")}
-              >
-                All
-              </button>
-              {ingestibleKinds.map((k) => {
-                const on = ingestibleKind === k.id;
-                return (
-                  <button
-                    key={k.id}
-                    type="button"
-                    aria-pressed={on}
-                    className={`chip ${on ? "selected" : ""}`}
-                    onClick={() => handleSelectIngestibleKind(k.id)}
-                  >
-                    {k.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         <div className="src-list" role="radiogroup" aria-label="Source">
           {category === "flower" && (
             <>
@@ -532,13 +391,7 @@ export function QuickLogModal({
           {category === "concentrate" && (
             <>
               <span className="src-group">Concentrate stash</span>
-              {sourceOption(
-                POOL_CONCENTRATE,
-                concentrateKind
-                  ? `Concentrate stash · ${formatConcentrateKind(concentrateKind)}`
-                  : "Concentrate stash (mix)",
-                poolMeta("concentrate"),
-              )}
+              {sourceOption(POOL_CONCENTRATE, "Concentrate stash (mix)", poolMeta("concentrate"))}
               {categoryBatches.length > 0 && <span className="src-group">Active concentrates</span>}
               {categoryBatches.map((b) => sourceOption(b.id, batchTitle(b), itemMeta(b)))}
             </>
@@ -551,8 +404,8 @@ export function QuickLogModal({
               {categoryBatches.length > 0 && <span className="src-group">Other</span>}
               {sourceOption(
                 UNTAGGED_CART,
-                untaggedCartLabel,
-                categoryBatches.length === 0 ? "no matching carts in stash" : "not from a tracked cart",
+                "Untagged vape cart",
+                categoryBatches.length === 0 ? "no carts in stash" : "not from a tracked cart",
               )}
             </>
           )}
@@ -565,7 +418,7 @@ export function QuickLogModal({
               {sourceOption(
                 UNTAGGED_EDIBLE,
                 untaggedIngLabel,
-                categoryBatches.length === 0 ? "no matching items in stash" : "not from a tracked item",
+                categoryBatches.length === 0 ? "no items in stash" : "not from a tracked item",
               )}
             </>
           )}
@@ -573,7 +426,7 @@ export function QuickLogModal({
       </DlgSection>
 
       <DlgSection n="02" title="How">
-        <div className="chips" role="radiogroup" aria-label="Method">
+        <div className="chips" role="radiogroup" aria-label="Method of consumption">
           {availableMethods.map((m) => (
             <button
               key={m}
@@ -596,13 +449,15 @@ export function QuickLogModal({
               isEdiblePieces
                 ? normalizeIngestibleKind(selectedBatch?.ingestible_kind) === "capsule"
                   ? "Capsules"
-                  : selectedBatch?.ingestible_kind === "drink"
+                  : selectedBatch?.ingestible_kind === "drink" || effectiveMethod === "drink"
                     ? "Cans / bottles"
                     : "Pieces"
                 : category === "edible"
-                  ? effectiveIngKind === "capsule"
+                  ? effectiveIngKind === "capsule" || effectiveMethod === "capsules"
                     ? "Capsules"
-                    : "Servings"
+                    : effectiveMethod === "drink"
+                      ? "Drinks / servings"
+                      : "Servings"
                   : "Hits"
             }
           >

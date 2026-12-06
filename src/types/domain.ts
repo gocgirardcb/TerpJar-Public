@@ -96,15 +96,21 @@ export type BatchStatus = "active" | "empty" | "archived";
 export type BuiltinHitMethod =
   | "bong"
   | "joint"
+  | "blunt"
   | "pipe"
   | "dry_herb_vape"
   | "dab"
+  | "dab_pen"
+  | "hash"
+  | "conc_vape"
+  | "cart"
+  | "disposable"
+  | "cart_bubbler"
   | "edible"
+  | "drink"
   | "capsules"
   | "tincture"
-  | "rso"
-  | "hash"
-  | "cart";
+  | "rso";
 
 export type HitMethod = BuiltinHitMethod | (string & {});
 
@@ -157,6 +163,7 @@ export interface CustomMethodDef {
   label: string;
   unit: BatchUnit;
   default_dose: number;
+  category?: BatchCategory;
 }
 
 export type MethodsByCategory = Record<BatchCategory, HitMethod[]>;
@@ -1678,17 +1685,23 @@ export const NEGATIVE_TAGS = [
 ];
 
 export const BUILTIN_METHOD_LABELS: Readonly<Record<BuiltinHitMethod, string>> = {
-  bong: "Bong Rip",
+  bong: "Bong / Water Pipe",
   joint: "Joint",
+  blunt: "Blunt",
   pipe: "Pipe / Bowl",
   dry_herb_vape: "Dry Herb Vape",
-  dab: "Dab",
-  edible: "Edible",
-  capsules: "Capsule",
-  tincture: "Tincture",
-  rso: "RSO",
-  hash: "Hash",
-  cart: "Cart Puff",
+  dab: "Dab Rig / E-Rig",
+  dab_pen: "Dab Pen / Straw",
+  hash: "Hash Pipe / Kettle",
+  conc_vape: "Concentrate Vape",
+  cart: "510 Cart / Pod Puff",
+  disposable: "Disposable Puff",
+  cart_bubbler: "Bubbler / Bong Adapter",
+  edible: "Edible / Chew",
+  drink: "Beverage / Drink",
+  capsules: "Capsule / Softgel",
+  tincture: "Sublingual Tincture",
+  rso: "RSO / FECO",
 };
 
 export const METHOD_LABELS: Record<string, string> = { ...BUILTIN_METHOD_LABELS };
@@ -1697,11 +1710,19 @@ export function formatMethodLabel(method: string): string {
   return METHOD_LABELS[method] ?? slugToTitle(method);
 }
 
+/** Built-in methods of consumption physically valid for each format. */
+export const CATEGORY_BUILTIN_METHODS: Readonly<Record<BatchCategory, readonly BuiltinHitMethod[]>> = {
+  flower: ["bong", "joint", "blunt", "pipe", "dry_herb_vape"],
+  concentrate: ["dab", "dab_pen", "hash", "conc_vape"],
+  cart: ["cart", "disposable", "cart_bubbler"],
+  edible: ["edible", "drink", "capsules", "tincture", "rso"],
+};
+
 export const DEFAULT_METHODS_BY_CATEGORY: Readonly<MethodsByCategory> = {
-  flower: ["bong", "joint", "pipe", "dry_herb_vape"],
-  concentrate: ["dab", "hash", "dry_herb_vape", "bong", "pipe", "joint"],
-  cart: ["cart"],
-  edible: ["edible", "capsules", "tincture", "rso"],
+  flower: ["bong", "joint", "blunt", "pipe", "dry_herb_vape"],
+  concentrate: ["dab", "dab_pen", "hash", "conc_vape"],
+  cart: ["cart", "disposable"],
+  edible: ["edible", "drink", "capsules", "tincture", "rso"],
 };
 
 export const DEFAULT_BUY_DEFAULTS: Readonly<BuyDefaults> = {
@@ -1756,13 +1777,48 @@ export const CATEGORY_LABELS: Record<BatchCategory, string> = {
   edible: "Ingestible",
 };
 
+export function isMethodAllowedForCategory(
+  cat: BatchCategory,
+  method: HitMethod,
+  settings?: Partial<Pick<AppSettings, "custom_methods" | "methods_by_category">> | null,
+): boolean {
+  if ((CATEGORY_BUILTIN_METHODS[cat] as readonly string[]).includes(method)) {
+    return true;
+  }
+  if (method in BUILTIN_METHOD_LABELS) {
+    return false;
+  }
+  const cm = settings?.custom_methods?.find((x) => x.id === method);
+  if (!cm) {
+    // Allow unhydrated custom slugs if explicitly stored in methods_by_category
+    return Boolean(settings?.methods_by_category?.[cat]?.includes(method));
+  }
+  if (cm.category) return cm.category === cat;
+  if (settings?.methods_by_category?.[cat]?.includes(cm.id)) return true;
+  if (cat === "flower" || cat === "concentrate") return cm.unit === "g";
+  if (cat === "cart") return cm.unit === "mL";
+  return cm.unit === "mg" || cm.unit === "mL";
+}
+
+export function allowedMethodsForCategory(
+  cat: BatchCategory,
+  settings?: Partial<Pick<AppSettings, "custom_methods" | "methods_by_category">> | null,
+): HitMethod[] {
+  const builtins = [...CATEGORY_BUILTIN_METHODS[cat]];
+  const customs = (settings?.custom_methods ?? [])
+    .filter((cm) => isMethodAllowedForCategory(cat, cm.id, settings))
+    .map((cm) => cm.id);
+  return [...builtins, ...customs];
+}
+
 export function methodsForCategory(
   cat: BatchCategory,
-  settings?: Pick<AppSettings, "methods_by_category"> | null,
+  settings?: Partial<Pick<AppSettings, "methods_by_category" | "custom_methods">> | null,
 ): HitMethod[] {
   const configured = settings?.methods_by_category?.[cat];
   if (Array.isArray(configured) && configured.length > 0) {
-    return configured;
+    const valid = configured.filter((m) => isMethodAllowedForCategory(cat, m, settings));
+    if (valid.length > 0) return valid;
   }
   return [...DEFAULT_METHODS_BY_CATEGORY[cat]];
 }
@@ -1771,8 +1827,18 @@ export function unitForMethod(
   method: HitMethod,
   settings?: Pick<AppSettings, "custom_methods"> | null,
 ): BatchUnit {
-  if (method === "cart") return "mL";
-  if (method === "edible") return "mg";
+  if (
+    method === "cart" ||
+    method === "disposable" ||
+    method === "cart_bubbler" ||
+    method === "rso" ||
+    method === "tincture"
+  ) {
+    return "mL";
+  }
+  if (method === "edible" || method === "drink" || method === "capsules") {
+    return "mg";
+  }
   if (method in BUILTIN_METHOD_LABELS) return "g";
   const cm = settings?.custom_methods?.find((x) => x.id === method);
   return cm?.unit ?? "g";
@@ -1780,7 +1846,7 @@ export function unitForMethod(
 
 export function defaultMethodForCategory(
   cat: BatchCategory,
-  settings?: Pick<AppSettings, "methods_by_category"> | null,
+  settings?: Partial<Pick<AppSettings, "methods_by_category" | "custom_methods">> | null,
 ): HitMethod {
   const list = methodsForCategory(cat, settings);
   if (list.length > 0) return list[0];

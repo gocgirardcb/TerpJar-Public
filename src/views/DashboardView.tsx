@@ -608,7 +608,7 @@ export function DashboardView({
               )
             }
           >
-            Custom log
+            Custom sesh
           </button>
           <button type="button" className="btn btn-primary" onClick={onOpenNewBatch}>
             New buy
