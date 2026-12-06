@@ -683,6 +683,30 @@ function cleanMoments(arr) {
   return out;
 }
 
+/**
+ * True when a backup's ratings are on the old 1-5 scale. Version 4+ is always 1-10.
+ * v0.1.5 already wrote 1-10 ratings but still called itself version 3, so those
+ * backups are recognised by fields only that release (and later) writes.
+ */
+function bundleUsesFivePointScale(bundle) {
+  if (Number(bundle?.version) >= 4) return false;
+  const has = (obj, key) => Boolean(obj) && typeof obj === "object" && key in obj;
+  for (const st of Array.isArray(bundle?.strains) ? bundle.strains : []) {
+    if (has(st?.review, "rebuy_tier")) return false;
+  }
+  for (const b of Array.isArray(bundle?.batches) ? bundle.batches : []) {
+    if (!b || typeof b !== "object") continue;
+    if (has(b.review, "burn_score")) return false;
+    for (const r of Array.isArray(b.reviews) ? b.reviews : []) {
+      if (has(r, "burn_score")) return false;
+    }
+    for (const c of Array.isArray(b.checkins) ? b.checkins : []) {
+      if (has(c, "hit_id")) return false;
+    }
+  }
+  return true;
+}
+
 function cleanPhotos(arr) {
   if (!Array.isArray(arr)) return [];
   const out = [];
@@ -1291,7 +1315,39 @@ export class TerpDatabase {
     }
     const addedBurnScore = !reviewCols.some((c) => c.name === "burn_score");
     if (addedBurnScore) {
-      this.db.exec("ALTER TABLE reviews ADD COLUMN burn_score REAL NOT NULL DEFAULT 0");
+      // The new column marks "ratings are on the 1-10 scale". Add it and rescale the legacy
+      // 1-5 ratings in one transaction, so a crash in between can never leave a database
+      // that has the column but still holds half-scale scores.
+      const hasTable = (name) =>
+        Boolean(
+          this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name),
+        );
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        this.db.exec(`
+          ALTER TABLE reviews ADD COLUMN burn_score REAL NOT NULL DEFAULT 0;
+          UPDATE reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
+          UPDATE reviews SET flavor_score = flavor_score * 2 WHERE flavor_score > 0 AND flavor_score <= 5;
+          UPDATE reviews SET potency_score = potency_score * 2 WHERE potency_score > 0 AND potency_score <= 5;
+          UPDATE reviews SET smoothness_score = smoothness_score * 2 WHERE smoothness_score > 0 AND smoothness_score <= 5;
+          UPDATE reviews SET bag_appeal_score = bag_appeal_score * 2 WHERE bag_appeal_score > 0 AND bag_appeal_score <= 5;
+          UPDATE reviews SET value_score = value_score * 2 WHERE value_score > 0 AND value_score <= 5;
+        `);
+        if (hasTable("strain_reviews")) {
+          this.db.exec(
+            "UPDATE strain_reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5",
+          );
+        }
+        if (hasTable("checkins")) {
+          this.db.exec(
+            "UPDATE checkins SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5",
+          );
+        }
+        this.db.exec("COMMIT");
+      } catch (err) {
+        this.db.exec("ROLLBACK");
+        throw err;
+      }
     }
     const hasUniqueReviewBatch = this.db
       .prepare("PRAGMA index_list('reviews')")
@@ -1425,20 +1481,6 @@ export class TerpDatabase {
     }
     if (!checkinCols.some((c) => c.name === "updated_at")) {
       this.db.exec("ALTER TABLE checkins ADD COLUMN updated_at TEXT");
-    }
-
-    // Migrate legacy 1-5 ratings onto the 1-10 scale when upgrading to the burn_score schema
-    if (addedBurnScore) {
-      this.db.exec(`
-        UPDATE reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-        UPDATE reviews SET flavor_score = flavor_score * 2 WHERE flavor_score > 0 AND flavor_score <= 5;
-        UPDATE reviews SET potency_score = potency_score * 2 WHERE potency_score > 0 AND potency_score <= 5;
-        UPDATE reviews SET smoothness_score = smoothness_score * 2 WHERE smoothness_score > 0 AND smoothness_score <= 5;
-        UPDATE reviews SET bag_appeal_score = bag_appeal_score * 2 WHERE bag_appeal_score > 0 AND bag_appeal_score <= 5;
-        UPDATE reviews SET value_score = value_score * 2 WHERE value_score > 0 AND value_score <= 5;
-        UPDATE strain_reviews SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-        UPDATE checkins SET overall_rating = overall_rating * 2 WHERE overall_rating > 0 AND overall_rating <= 5;
-      `);
     }
 
     // Terpene reference notes the user wrote: edits to a built-in terpene, or one of their own
@@ -2077,13 +2119,17 @@ export class TerpDatabase {
       existing.remaining_amount,
       "remaining_amount",
     );
-    const piecesTotal = assertOptionalInt(input.pieces_total, 0, 100_000, "pieces_total");
-    const piecesRem = assertOptionalInt(input.pieces_remaining, 0, 100_000, "pieces_remaining");
-    const price = assertFiniteNumber(input.price, 0, 1_000_000, 0, "price");
-    const thcPct = assertFiniteOptional(input.thc_pct, 0, 100, "thc_pct");
-    const cbdPct = assertFiniteOptional(input.cbd_pct, 0, 100, "cbd_pct");
-    const cbgPct = assertFiniteOptional(input.cbg_pct, 0, 100, "cbg_pct");
-    const totalTerpsPct = assertFiniteOptional(input.total_terps_pct, 0, 100, "total_terps_pct");
+    // A field the caller leaves out keeps its stored value. Without this a partial
+    // update zeroes the price, clears the lab numbers and drops the photo list
+    // (whose files are then deleted from disk as orphans).
+    const keep = (key) => (input[key] !== undefined ? input[key] : existing[key]);
+    const piecesTotal = assertOptionalInt(keep("pieces_total"), 0, 100_000, "pieces_total");
+    const piecesRem = assertOptionalInt(keep("pieces_remaining"), 0, 100_000, "pieces_remaining");
+    const price = assertFiniteNumber(keep("price"), 0, 1_000_000, 0, "price");
+    const thcPct = assertFiniteOptional(keep("thc_pct"), 0, 100, "thc_pct");
+    const cbdPct = assertFiniteOptional(keep("cbd_pct"), 0, 100, "cbd_pct");
+    const cbgPct = assertFiniteOptional(keep("cbg_pct"), 0, 100, "cbg_pct");
+    const totalTerpsPct = assertFiniteOptional(keep("total_terps_pct"), 0, 100, "total_terps_pct");
 
     const nextPinned = status === "active" ? (existing.is_pinned ? 1 : 0) : 0;
 
@@ -2107,12 +2153,12 @@ export class TerpDatabase {
         ingestibleKind,
         concentrateKind,
         category,
-        cleanStr(input.grower, 160),
-        cleanStr(input.dispensary, 160),
+        cleanStr(keep("grower"), 160),
+        cleanStr(keep("dispensary"), 160),
         cleanStr(input.purchase_date, 32) || existing.purchase_date,
-        cleanStr(input.harvest_date, 32),
+        cleanStr(keep("harvest_date"), 32),
         assertEnum(input.date_kind, ALLOWED_DATE_KINDS, existing.date_kind, "date_kind"),
-        cleanStr(input.batch_code, 80),
+        cleanStr(keep("batch_code"), 80),
         initAmt,
         status === "empty" ? 0 : remAmt,
         unit,
@@ -2123,10 +2169,10 @@ export class TerpDatabase {
         cbdPct,
         cbgPct,
         totalTerpsPct,
-        JSON.stringify(cleanTerpenes(input.terpenes, this.customTerpeneNames())),
+        JSON.stringify(cleanTerpenes(keep("terpenes"), this.customTerpeneNames())),
         status,
         nextPinned,
-        JSON.stringify(cleanPhotos(input.photos)),
+        JSON.stringify(cleanPhotos(keep("photos"))),
         batchId,
       );
     // An older phone client doesn't send the list; leave what is stored alone then
@@ -3449,13 +3495,20 @@ export class TerpDatabase {
       )
       .run(id);
 
-    const nextActive = this.db
-      .prepare(
-        "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
-      )
+    // Hand the pin on only when no active jar holds it; otherwise finishing an
+    // unpinned jar would leave two jars pinned.
+    const stillPinned = this.db
+      .prepare("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1")
       .get();
-    if (nextActive) {
-      this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+    if (!stillPinned) {
+      const nextActive = this.db
+        .prepare(
+          "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
+        )
+        .get();
+      if (nextActive) {
+        this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+      }
     }
 
     // Pooled categories (flower / concentrate) do NOT double-subtract on jar finish;
@@ -3621,6 +3674,8 @@ export class TerpDatabase {
         cost_estimate: Number(r.cost_estimate),
         logged_at: r.logged_at,
         note: r.note || "",
+        // What actually left the stash (less than `amount` when it ran dry); undo restores this
+        deducted_amount: r.deducted_amount != null ? Number(r.deducted_amount) : null,
       };
     });
   }
@@ -4512,7 +4567,8 @@ export class TerpDatabase {
     const s = this.getSettings();
     return JSON.stringify(
       {
-        version: 3,
+        // 4: ratings are on the 1-10 scale (3 and earlier may be 1-5, see importJson)
+        version: 4,
         exported_at: new Date().toISOString(),
         // notes_migrated tells an import that these strains' old notes already live in `notes`
         strains: this.listStrainsRaw().map((st) => ({ ...st, notes_migrated: true })),
@@ -4590,14 +4646,17 @@ export class TerpDatabase {
     if (
       bundle.strains.length > MAX_IMPORT_ITEMS ||
       bundle.batches.length > MAX_IMPORT_ITEMS ||
-      hits.length > MAX_IMPORT_ITEMS
+      // exportJson writes up to 100,000 hits; a backup this app made must re-import
+      hits.length > Math.max(MAX_IMPORT_ITEMS, 100_000)
     ) {
       throw new ValidationError("Backup exceeds maximum supported record count.");
     }
 
     const now = new Date().toISOString();
+    // Backups written before the 1-10 scale carry 1-5 ratings; double them on the way in.
+    const ratingFactor = bundleUsesFivePointScale(bundle) ? 2 : 1;
     const clamp10 = (n) => {
-      const v = Number(n);
+      const v = Number(n) * ratingFactor;
       return Number.isFinite(v) ? Math.max(0, Math.min(10, v)) : 0;
     };
 
@@ -4926,8 +4985,8 @@ export class TerpDatabase {
       const insHit = this.db.prepare(
         `INSERT OR IGNORE INTO hits (
            id, batch_id, category, concentrate_kind, ingestible_kind, mix_group_id,
-           method, amount, unit, count, cost_estimate, logged_at, note
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const h of hits) {
         if (!h || typeof h !== "object") continue;
@@ -4948,6 +5007,11 @@ export class TerpDatabase {
         const amount = assertFiniteNumber(h.amount, 0, 1_000_000, 0, "amount");
         const count = Math.max(1, Math.min(1000, Math.round(Number(h.count) || 1)));
         const cost = assertFiniteNumber(h.cost_estimate, 0, 1_000_000, 0, "cost_estimate");
+        // Never more than the hit itself; absent in older backups (undo then restores `amount`)
+        const rawDeducted = h.deducted_amount == null ? NaN : Number(h.deducted_amount);
+        const deducted = Number.isFinite(rawDeducted)
+          ? Math.max(0, Math.min(amount, rawDeducted))
+          : null;
         insHit.run(
           hid,
           hBatchId,
@@ -4957,6 +5021,7 @@ export class TerpDatabase {
           hMixGroup,
           method,
           amount,
+          deducted,
           unit,
           count,
           cost,

@@ -1205,7 +1205,7 @@ test("smell words: move built-in, save back to default, reset, custom add/rename
     const exportedJson = db.exportJson();
     const copy = new TerpDatabase(":memory:");
     const parsed = JSON.parse(exportedJson);
-    assert.equal(parsed.version, 3);
+    assert.equal(parsed.version, 4);
     parsed.smell_words.push(
       { name: "BadAngle", angle: 20 },
       { name: "", angle: 0 },
@@ -2725,3 +2725,124 @@ test("live sesh updateCheckin, Mix partner_batch_id round-trip, deleteHit hit_id
   }
 });
 
+
+test("review fixes: legacy 1-5 backups rescale on import, partial batch updates keep stored fields, one pin after finishing a jar, deducted amount round-trips", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "fixes.db"));
+  const dir2 = makeTempDir();
+  try {
+    const photo = "11111111-2222-3333-4444-555555555555.jpg";
+    const a = db.createBatch({
+      strain_name: "Alpha",
+      category: "flower",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 42,
+      grower: "Grower A",
+      thc_pct: 24,
+      terpenes: [{ name: "Limonene", pct: 1.2 }],
+      photos: [photo],
+    });
+    const b = db.createBatch({ strain_name: "Beta", category: "flower", initial_amount: 3.5, unit: "g" });
+    const c = db.createBatch({ strain_name: "Gamma", category: "flower", initial_amount: 3.5, unit: "g" });
+
+    // Partial update: only the batch code changes
+    const patched = db.updateBatch({ id: a.id, batch_code: "X1" });
+    assert.equal(patched.batch_code, "X1");
+    assert.equal(patched.price, 42);
+    assert.equal(patched.grower, "Grower A");
+    assert.equal(patched.thc_pct, 24);
+    assert.deepEqual(patched.photos, [photo]);
+    assert.equal(patched.terpenes.length, 1);
+    assert.deepEqual(db.getUnreferencedPhotos([photo]), []);
+    // An explicit empty list still clears
+    assert.deepEqual(db.updateBatch({ id: a.id, photos: [] }).photos, []);
+
+    // Finishing an unpinned jar must not create a second pin
+    db.pinBatch(a.id);
+    db.markBatchEmpty(b.id);
+    const pinned = db.listBatches().filter((x) => x.is_pinned);
+    assert.deepEqual(pinned.map((x) => x.id), [a.id]);
+    // Finishing the pinned jar hands the pin on
+    db.markBatchEmpty(a.id);
+    assert.deepEqual(
+      db.listBatches().filter((x) => x.is_pinned).map((x) => x.id),
+      [c.id],
+    );
+
+    // deducted_amount survives export -> import
+    db.setPoolTotal("flower", 0.1);
+    const { hit } = db.logHit({ batch_id: c.id, method: "bong", amount: 0.5, count: 1 });
+    db.upsertReview({ batch_id: c.id, overall_rating: 9, flavor_score: 8, create_new: true });
+    const exported = JSON.parse(db.exportJson());
+    assert.equal(exported.version, 4);
+    const exportedHit = exported.hits.find((h) => h.id === hit.id);
+    assert.ok(Math.abs(exportedHit.deducted_amount - 0.1) < 1e-9);
+
+    const db2 = new TerpDatabase(path.join(dir2, "restore.db"));
+    try {
+      db2.importJson(JSON.stringify(exported));
+      // Version 4 ratings are imported as they are
+      const restored = db2.listBatches().find((x) => x.id === c.id);
+      assert.equal(restored.reviews[0].overall_rating, 9);
+      const before = db2.getPools().flower.remaining_amount;
+      db2.deleteHit(hit.id);
+      assert.ok(Math.abs(db2.getPools().flower.remaining_amount - before - 0.1) < 1e-9);
+    } finally {
+      db2.close();
+    }
+
+    // A pre-1-10 backup (version 3, no burn_score / hit_id / rebuy_tier) is doubled
+    const legacy = {
+      version: 3,
+      exported_at: new Date().toISOString(),
+      strains: [
+        { id: "ls1", name: "Legacy Kush", strain_type: "hybrid", review: { overall_rating: 5, would_buy_again: true } },
+      ],
+      batches: [
+        {
+          id: "lb1",
+          strain_id: "ls1",
+          strain_name: "Legacy Kush",
+          category: "flower",
+          initial_amount: 3.5,
+          remaining_amount: 3.5,
+          unit: "g",
+          status: "active",
+          reviews: [{ id: "lr1", overall_rating: 4.5, flavor_score: 5, potency_score: 0 }],
+          checkins: [{ id: "lc1", overall_rating: 4, note: "old sesh" }],
+        },
+      ],
+      hits: [],
+    };
+    const fresh = (name) => new TerpDatabase(path.join(dir2, name));
+    const dbLegacy = fresh("legacy.db");
+    try {
+      dbLegacy.importJson(JSON.stringify(legacy));
+      const lb = dbLegacy.listBatches().find((x) => x.id === "lb1");
+      assert.equal(lb.reviews[0].overall_rating, 9);
+      assert.equal(lb.reviews[0].flavor_score, 10);
+      assert.equal(lb.reviews[0].potency_score, 0);
+      assert.equal(lb.checkins[0].overall_rating, 8);
+    } finally {
+      dbLegacy.close();
+    }
+
+    // v0.1.5 also wrote version 3, but already on the 1-10 scale: left alone
+    const v015 = structuredClone(legacy);
+    v015.batches[0].reviews[0] = { id: "lr1", overall_rating: 4.5, flavor_score: 5, burn_score: 0 };
+    const db015 = fresh("v015.db");
+    try {
+      db015.importJson(JSON.stringify(v015));
+      const lb = db015.listBatches().find((x) => x.id === "lb1");
+      assert.equal(lb.reviews[0].overall_rating, 4.5);
+      assert.equal(lb.checkins[0].overall_rating, 4);
+    } finally {
+      db015.close();
+    }
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir2, { recursive: true, force: true });
+  }
+});
