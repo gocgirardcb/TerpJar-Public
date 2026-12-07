@@ -1,10 +1,9 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import type { TerpeneEntry } from "../types/domain";
 import { BUILTIN_CLOCK_TERPENES, CLOCK_FAMILIES, CORE_TERPENES, TERPENE_INFO, canonicalTerpeneName, familyColor } from "../types/domain";
-import { NAMED_LEN, RIM_PCT, jarClock, type ClockModel, type Spoke } from "../clock";
+import { NAMED_LEN, jarClock, type ClockModel, type Spoke } from "../clock";
 import type { NoseMark } from "../nose";
-
-export const FULL_SCALE_PCT = RIM_PCT;
+import { usePrefs } from "../prefs";
 
 // Every terpene with a --terp-<name> colour in the stylesheet
 const COLOURED = new Set<string>([...CORE_TERPENES, ...BUILTIN_CLOCK_TERPENES, "Valencene", "Guaiol", "Eucalyptol"]);
@@ -18,8 +17,12 @@ export function hasOwnTerpColor(name: string): boolean {
  * CSS colour for a terpene: its own where the app has one, its smell family's
  * for the rest, and a neutral for one the app has no notes on.
  */
-export function terpColorVar(name: string): string {
-  if (typeof document !== "undefined" && document.documentElement.getAttribute("data-fp-color") === "off") {
+export function terpColorVar(name: string, colorOn?: boolean): string {
+  const off =
+    colorOn !== undefined
+      ? !colorOn
+      : typeof document !== "undefined" && document.documentElement.getAttribute("data-fp-color") === "off";
+  if (off) {
     return "var(--terp-other)";
   }
   const key = canonicalTerpeneName(name);
@@ -49,6 +52,74 @@ export function clockGeometry(size: number, opts?: { hasInnerRing?: boolean }) {
   const ringR = r0 + (r1 - r0) * NAMED_LEN;
   const sw = size < 36 ? 1.75 : size < 60 ? 2.25 : size < 140 ? 3 : 5;
   return { r1, coreR, r0, innerRingR, ringR, sw };
+}
+
+export interface ClockCoreSlicesProps {
+  core: ClockModel["core"];
+  cx: number;
+  cy: number;
+  coreR: number;
+  sliceStroke?: number;
+  colorOn?: boolean;
+}
+
+/** Pie-slice centre shared by TerpFingerprint and the Terpenes library dial. */
+export function ClockCoreSlices({
+  core,
+  cx,
+  cy,
+  coreR,
+  sliceStroke = 1,
+  colorOn,
+}: ClockCoreSlicesProps) {
+  const { fingerprintColor } = usePrefs();
+  const useColor = colorOn ?? fingerprintColor;
+
+  if (core.length === 0) {
+    return <circle cx={cx} cy={cy} r={coreR} fill="none" stroke="var(--line)" />;
+  }
+  if (core.length === 1) {
+    return <circle className="fp-core" cx={cx} cy={cy} r={coreR} fill={terpColorVar(core[0].name, useColor)} />;
+  }
+
+  const tot = core.reduce((a, c) => a + c.w, 0);
+  let from = 0;
+  return (
+    <>
+      {core.map((c) => {
+        const rawSweep = tot > 0 ? (c.w / tot) * 360 : 0;
+        if (rawSweep >= 359.8) {
+          from += rawSweep;
+          return (
+            <circle
+              key={c.name}
+              className="fp-core"
+              cx={cx}
+              cy={cy}
+              r={coreR}
+              fill={terpColorVar(c.name, useColor)}
+            />
+          );
+        }
+        const to = from + rawSweep;
+        const [x0, y0] = polar(cx, cy, from, coreR);
+        const [x1, y1] = polar(cx, cy, to, coreR);
+        const large = to - from > 180 ? 1 : 0;
+        const d = `M${cx} ${cy}L${x0.toFixed(2)} ${y0.toFixed(2)}A${coreR} ${coreR} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z`;
+        from = to;
+        return (
+          <path
+            key={c.name}
+            className="fp-core"
+            d={d}
+            fill={terpColorVar(c.name, useColor)}
+            stroke="var(--bg)"
+            strokeWidth={sliceStroke}
+          />
+        );
+      })}
+    </>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,14 +199,15 @@ export function TerpFingerprint({
   detail,
 }: TerpFingerprintProps) {
   const open = useContext(FingerprintContext);
-  const m = model ?? jarClock(terpenes);
+  const { fingerprintColor } = usePrefs();
+  const m = useMemo(() => model ?? jarClock(terpenes), [model, terpenes]);
 
   const onClockNose = (nose ?? []).filter((n): n is NoseMark & { angle: number } => typeof n.angle === "number");
   const offClockNose = (nose ?? []).filter((n) => n.angle === null);
   const hasInnerRing = offClockNose.length > 0;
   const hasOuterNose = onClockNose.length > 0;
 
-  const padX = labels ? 148 : 0;
+  const padX = labels ? (size >= 160 ? 128 : 148) : 0;
   const padY = labels ? 56 : 0;
   const w = size + padX * 2;
   const h = size + padY * 2;
@@ -154,7 +226,14 @@ export function TerpFingerprint({
   const sliceStroke = size < 60 ? 0.5 : 1;
 
   const svg = (
-    <svg className="fp" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
+    <svg
+      className={`fp${labels ? " fp-labeled" : ""}${size >= 160 ? " fp-lg" : ""}`}
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      role="img"
+      aria-label={label}
+    >
       <circle cx={cx} cy={cy} r={r1} fill="none" stroke="var(--line)" />
       {size >= 80 && (
         <circle cx={cx} cy={cy} r={ringR} fill="none" stroke="var(--line)" strokeDasharray="2 4" />
@@ -176,7 +255,7 @@ export function TerpFingerprint({
         const deg = i * 30;
         const [x0, y0] = polar(cx, cy, deg, r0);
         const on = sp.kind !== "none";
-        const color = terpColorVar(sp.name);
+        const color = terpColorVar(sp.name, fingerprintColor);
         const k = weight && m.total && on ? sw * (0.45 + 1.1 * ((sp.over ?? 0) / m.total)) : sw;
         const labelR = r1 + (hasOuterNose ? 22 : 18);
         const [lx, ly] = labels ? polar(cx, cy, deg, labelR) : [0, 0];
@@ -249,39 +328,14 @@ export function TerpFingerprint({
         </circle>
       )}
 
-      {m.core.length === 0 ? (
-        <circle cx={cx} cy={cy} r={coreR} fill="none" stroke="var(--line)" />
-      ) : m.core.length === 1 ? (
-        <circle className="fp-core" cx={cx} cy={cy} r={coreR} fill={terpColorVar(m.core[0].name)} />
-      ) : (
-        (() => {
-          const tot = m.core.reduce((a, c) => a + c.w, 0);
-          let from = 0;
-          return m.core.map((c) => {
-            const rawSweep = tot > 0 ? (c.w / tot) * 360 : 0;
-            if (rawSweep >= 359.8) {
-              from += rawSweep;
-              return <circle key={c.name} className="fp-core" cx={cx} cy={cy} r={coreR} fill={terpColorVar(c.name)} />;
-            }
-            const to = from + rawSweep;
-            const [x0, y0] = polar(cx, cy, from, coreR);
-            const [x1, y1] = polar(cx, cy, to, coreR);
-            const large = to - from > 180 ? 1 : 0;
-            const d = `M${cx} ${cy}L${x0.toFixed(2)} ${y0.toFixed(2)}A${coreR} ${coreR} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z`;
-            from = to;
-            return (
-              <path
-                key={c.name}
-                className="fp-core"
-                d={d}
-                fill={terpColorVar(c.name)}
-                stroke="var(--bg)"
-                strokeWidth={sliceStroke}
-              />
-            );
-          });
-        })()
-      )}
+      <ClockCoreSlices
+        core={m.core}
+        cx={cx}
+        cy={cy}
+        coreR={coreR}
+        sliceStroke={sliceStroke}
+        colorOn={fingerprintColor}
+      />
     </svg>
   );
 

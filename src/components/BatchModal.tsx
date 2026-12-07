@@ -45,7 +45,7 @@ import { PhotoThumb } from "./PhotoThumb";
 import { Dialog, DlgSection, Field } from "./Dialog";
 import { FlavorDrawer, GroupedTagPills } from "./FlavorDrawer";
 import { TerpFingerprint } from "./TerpFingerprint";
-import { TopTerps, shortDate } from "./JarParts";
+import { TopTerps, fmtDoseMg, shortDate } from "./JarParts";
 import { usePrefs, type Prefs, type TerpEntryMode } from "../prefs";
 
 export type FirstNoseInput = Omit<AddCheckInInput, "batch_id">;
@@ -178,11 +178,6 @@ function piecesLabelFor(kind: IngestibleKind): string {
   if (kind === "capsule" || kind === "capsules") return "Capsules";
   if (kind === "drink") return "Cans or bottles";
   return "Pieces";
-}
-
-function fmtMg(n: number): string {
-  const rounded = Math.round(n * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
 export function BatchModal({
@@ -902,10 +897,13 @@ export function BatchModal({
     ? strains.find((s) => s.strain.name.toLowerCase() === effectiveStrainName.toLowerCase())
     : undefined;
   const pooled = isPooledCategory(category);
-  const lookalike =
-    effectiveStrainName && effectiveStrainName !== newNameConfirmed
-      ? similarStrains(effectiveStrainName, strains)[0] ?? null
-      : null;
+  const lookalike = useMemo(
+    () =>
+      effectiveStrainName && effectiveStrainName !== newNameConfirmed
+        ? similarStrains(effectiveStrainName, strains)[0] ?? null
+        : null,
+    [effectiveStrainName, newNameConfirmed, strains],
+  );
   const typeLabel = formatStrainTypeLabel(
     effectiveStrainType,
     effectiveStrainType === "hybrid" ? sativaPct : null,
@@ -914,6 +912,14 @@ export function BatchModal({
     const n = parseFloat(s);
     return s.trim() === "" || Number.isNaN(n) ? null : n;
   };
+  const listedTerpSum = useMemo(
+    () => Math.round(terpenes.reduce((sum, t) => sum + (t.pct > 0 ? t.pct : 0), 0) * 100) / 100,
+    [terpenes],
+  );
+  const parsedTotalTerps = pct(totalTerpsPct);
+  const terpSumDiffers =
+    listedTerpSum > 0 && (parsedTotalTerps == null || Math.abs(parsedTotalTerps - listedTerpSum) >= 0.005);
+  const terpSumExceedsTotal = parsedTotalTerps != null && listedTerpSum > parsedTotalTerps + 0.005;
 
   const currentPresets = isEdible
     ? ediblePresetsFor(ingestibleKind, unit, isNonPieceIngestible)
@@ -954,11 +960,11 @@ export function BatchModal({
               <>
                 {perPieceMg != null && (
                   <span>
-                    <b>{fmtMg(perPieceMg)} mg</b>/pc
+                    <b>{fmtDoseMg(perPieceMg)} mg</b>/pc
                   </span>
                 )}
                 <span>
-                  <b>{fmtMg(parsedAmt)} mg</b> total
+                  <b>{fmtDoseMg(parsedAmt)} mg</b> total
                 </span>
               </>
             )}
@@ -1343,7 +1349,7 @@ export function BatchModal({
           {showPiecesField && (
             <Field
               label={piecesLabelFor(ingestibleKind)}
-              hint={perPieceMg != null ? `${fmtMg(perPieceMg)} mg each` : "optional"}
+              hint={perPieceMg != null ? `${fmtDoseMg(perPieceMg)} mg each` : "optional"}
               htmlFor="bm-pieces"
             >
               <input
@@ -1690,6 +1696,25 @@ export function BatchModal({
                   </button>
                 </div>
               ))}
+              <div className="terp-sum-bar">
+                <span className="terp-sum-val num">
+                  Sum: <b>{listedTerpSum.toFixed(2)}%</b>
+                </span>
+                {terpSumExceedsTotal && parsedTotalTerps != null && (
+                  <span className="terp-sum-warn" role="status">
+                    Listed terpenes exceed total terps ({parsedTotalTerps.toFixed(2)}%)
+                  </span>
+                )}
+                {terpSumDiffers && (
+                  <button
+                    type="button"
+                    className="linkish terp-sum-btn"
+                    onClick={() => setTotalTerpsPct(listedTerpSum.toFixed(2))}
+                  >
+                    Set as total
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

@@ -7,7 +7,6 @@ import { shortDate } from "./JarParts";
 
 interface JarNotesModalProps {
   batch: Batch;
-  acc?: string;
   onClose: () => void;
   onAdd: (batchId: string, body: string) => Promise<void>;
   onUpdate: (noteId: string, body: string) => Promise<void>;
@@ -15,10 +14,9 @@ interface JarNotesModalProps {
 }
 
 /** Quick dated notes on one jar: "harsher near the bottom", "better in the bong". */
-export function JarNotesModal({ batch: b, acc, onClose, onAdd, onUpdate, onDelete }: JarNotesModalProps) {
+export function JarNotesModal({ batch: b, onClose, onAdd, onUpdate, onDelete }: JarNotesModalProps) {
   const dirtyRef = useRef(false);
   const sub = [
-    acc,
     b.product_name && b.strain_name ? b.strain_name : "",
     b.grower,
     b.purchase_date ? `bought ${shortDate(b.purchase_date)}` : "",

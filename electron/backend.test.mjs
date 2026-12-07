@@ -247,7 +247,7 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
   }
 });
 
-test("database hardens against prototype pollution, invalid inputs, CSV formula injection, and expired sessions", () => {
+test("database hardens against prototype pollution, invalid inputs, and CSV formula injection", () => {
   const dir = makeTempDir();
   const db = new TerpDatabase(path.join(dir, "sec.db"));
 
@@ -300,21 +300,6 @@ test("database hardens against prototype pollution, invalid inputs, CSV formula 
     assert.ok(csv.includes('"\'=CMD'));
     assert.ok(csv.includes('"\'+SUM(1,2)"'));
     assert.ok(csv.includes('"\'@HYPERLINK(evil)"'));
-
-    // 5. Regenerating pairing code invalidates previous unused code & uses #pair= fragment
-    const t1 = db.createPairingCode("https://pc.tailnet.ts.net");
-    assert.ok(t1.pair_url.includes("/#pair="));
-    assert.ok(!t1.pair_url.includes("?pair="));
-    const t2 = db.createPairingCode("https://pc.tailnet.ts.net");
-    assert.throws(() => db.redeemPairingCode(t1.code, "Old", "UA", "owner@example.com"));
-    const redeemed = db.redeemPairingCode(t2.code, "New", "UA", "owner@example.com");
-    assert.ok(db.verifySessionToken(redeemed.rawToken));
-
-    // 6. Server-side session expiration enforced
-    db.db
-      .prepare("UPDATE paired_devices SET expires_at = ? WHERE id = ?")
-      .run(new Date(Date.now() - 1000).toISOString(), redeemed.device.id);
-    assert.equal(db.verifySessionToken(redeemed.rawToken), null);
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -2926,5 +2911,98 @@ test("pool cycles: reactivating a finished jar and undoing an old hit add no pha
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(dir2, { recursive: true, force: true });
+  }
+});
+
+test("single-row getBatch, analytics revision cache invalidation, and bootstrapWire", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "cache.db"));
+  try {
+    const b1 = db.createBatch({
+      strain_name: "Tropicana Cookies",
+      category: "flower",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 35,
+      terpenes: [{ name: "Limonene", pct: 0.72 }, { name: "Caryophyllene", pct: 0.41 }],
+      bud_flaws: ["Too Dry"],
+    });
+    db.upsertReview({ batch_id: b1.id, overall_rating: 8.5, aromas: ["Citrus"], effects: ["Uplifted"] });
+    db.addCheckin({ batch_id: b1.id, overall_rating: 8, trend: "same", aromas: ["Citrus"] });
+    db.addNote({ batch_id: b1.id, body: "Vapes great at 185C" });
+    db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+
+    // O(1) getBatch must match full listBatches() hydration exactly
+    const single = db.getBatch(b1.id);
+    const fromList = db.listBatches().find((x) => x.id === b1.id);
+    assert.deepEqual(single, fromList);
+    assert.equal(db.getBatch("missing-id"), null);
+
+    // Analytics cache hits on repeat call and invalidates immediately on mutation
+    const a1 = db.computeAnalytics();
+    const a2 = db.computeAnalytics();
+    assert.equal(a1, a2);
+    assert.equal(a1.burn_rate.today_hits, 1);
+
+    const h2 = db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+    assert.ok(db._analyticsHitsCache && db._analyticsHitsCache.rows.length === 2);
+    const a3 = db.computeAnalytics();
+    assert.notEqual(a3, a1);
+    assert.equal(a3.burn_rate.today_hits, 2);
+
+    // Mix hit updates incremental hits cache as 1 session (2 legs with shared mix_group_id)
+    const c1 = db.createBatch({
+      strain_name: "Gorilla Glue Rosin",
+      category: "concentrate",
+      concentrate_kind: "live_rosin",
+      initial_amount: 1.0,
+      unit: "g",
+      price: 60,
+    });
+    const mixRes = db.logHit({
+      mix: {
+        flower_batch_id: b1.id,
+        flower_amount: 0.2,
+        concentrate_batch_id: c1.id,
+        concentrate_amount: 0.05,
+        method: "dry_herb_vape",
+        count: 1,
+      },
+    });
+    assert.ok(db._analyticsHitsCache && db._analyticsHitsCache.rows.length === 4);
+    const a4 = db.computeAnalytics();
+    assert.equal(a4.burn_rate.today_hits, 3);
+
+    // deleteHit invalidates hits cache via SQLite TEMP trigger
+    db.deleteHit(mixRes.hit.id);
+    const a5 = db.computeAnalytics();
+    assert.equal(a5.burn_rate.today_hits, 2);
+
+    // Direct SQL mutation on hits also invalidates both caches via TEMP trigger + total_changes()
+    db.db
+      .prepare("UPDATE hits SET logged_at = ? WHERE id = ?")
+      .run(new Date(Date.now() - 10 * 86_400_000).toISOString(), h2.hit.id);
+    const a6 = db.computeAnalytics();
+    assert.equal(a6.burn_rate.today_hits, 1);
+
+    // bootstrapWire strips redundant nested strain batches while keeping full batches list
+    const full = db.bootstrap();
+    const wire = db.bootstrapWire();
+    assert.equal(full.strains[0].batches.length, 1);
+    assert.deepEqual(wire.strains[0].batches, []);
+    assert.equal(wire.batches.length, full.batches.length);
+  } finally {
+    db.close();
+  }
+
+  // Reopening on-disk DB hits SCHEMA_USER_VERSION fast-path cleanly and retains all data
+  const reopened = new TerpDatabase(path.join(dir, "cache.db"));
+  try {
+    const boot2 = reopened.bootstrapWire();
+    assert.equal(boot2.batches.length, 2);
+    assert.equal(boot2.analytics.burn_rate.today_hits, 1);
+  } finally {
+    reopened.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

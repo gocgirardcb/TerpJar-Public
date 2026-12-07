@@ -1,6 +1,6 @@
 import type { AnalyticsSnapshot, Batch, StrainType } from "../types/domain";
 import { CATEGORY_LABELS, formatAmount, formatMethodLabel, formatMoney } from "../types/domain";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hourMark, spokenHour, usePrefs } from "../prefs";
 import { PotencyView } from "./PotencyView";
 
@@ -58,6 +58,36 @@ const INSIGHT_TABS: { id: InsightTab; label: string; subtitle: string }[] = [
 export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewProps) {
   const prefs = usePrefs();
   const [tab, setTab] = useState<InsightTab>("analytics");
+  const [trendHoverIdx, setTrendHoverIdx] = useState<number | null>(null);
+  const [trendFocusIdx, setTrendFocusIdx] = useState<number | null>(null);
+  const [trendTapIdx, setTrendTapIdx] = useState<number | null>(null);
+  const trendBarsRef = useRef<HTMLDivElement>(null);
+
+  const [heatHover, setHeatHover] = useState<{ dayIdx: number; hour: number } | null>(null);
+  const [heatFocus, setHeatFocus] = useState<{ dayIdx: number; hour: number } | null>(null);
+  const [heatTap, setHeatTap] = useState<{ dayIdx: number; hour: number } | null>(null);
+  const heatGridRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (trendTapIdx === null) return;
+    function onPointerDown(e: PointerEvent) {
+      if (trendBarsRef.current?.contains(e.target as Node)) return;
+      setTrendTapIdx(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [trendTapIdx]);
+
+  useEffect(() => {
+    if (heatTap === null) return;
+    function onPointerDown(e: PointerEvent) {
+      if (heatGridRef.current?.contains(e.target as Node)) return;
+      setHeatTap(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [heatTap]);
+
   // The backend's heatmap rows run Monday to Sunday
   const dayOrder = prefs.weekStart === "sun" ? [6, 0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6];
   const {
@@ -85,6 +115,10 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
   const months = spendByMonth(batches);
   const monthMax = Math.max(1, ...months.map((m) => m.spent));
   const forecasts = br.item_forecasts.slice(0, 8);
+
+  const activeTrendIdx = trendHoverIdx ?? trendFocusIdx ?? trendTapIdx;
+  const inspectedTrend = activeTrendIdx != null ? trend[activeTrendIdx] : undefined;
+  const activeHeat = heatHover ?? heatFocus ?? heatTap;
 
   const header = (
     <>
@@ -162,24 +196,57 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
           <div className="group-h">
             <h2>Last 14 days</h2>
             <span className="lbl num">
-              {thisWeek} this week · {lastWeek} last week
+              {inspectedTrend
+                ? `${SHORT_FMT.format(new Date(inspectedTrend.date + "T12:00:00"))} · ${inspectedTrend.hits} ${inspectedTrend.hits === 1 ? "session" : "sessions"} · ${inspectedTrend.grams.toFixed(2)} g · ${formatMoney(inspectedTrend.cost, currency)}`
+                : `${thisWeek} this week · ${lastWeek} last week`}
             </span>
           </div>
           {trend.length > 0 ? (
             <>
               <div
+                ref={trendBarsRef}
                 className="bars report-bars"
-                role="img"
+                role="group"
                 aria-label={`Daily sessions over the last 14 days: ${thisWeek} this week, ${lastWeek} the week before`}
+                onMouseLeave={() => setTrendHoverIdx(null)}
               >
-                {trend.map((d, i) => (
-                  <i
-                    key={d.date}
-                    className={`${i < trend.length - 7 ? "prev" : ""} ${i === trend.length - 1 ? "now" : ""}`}
-                    style={{ height: `${(d.hits / trendMax) * 100}%` }}
-                    title={`${d.date}: ${d.hits} sessions · ${d.grams.toFixed(2)} g · ${formatMoney(d.cost, currency)}`}
-                  />
-                ))}
+                {trend.map((d, i) => {
+                  const isActive = activeTrendIdx === i;
+                  const label = `${SHORT_FMT.format(new Date(d.date + "T12:00:00"))}: ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g · ${formatMoney(d.cost, currency)}`;
+                  return (
+                    <button
+                      key={d.date}
+                      type="button"
+                      aria-label={label}
+                      aria-pressed={trendTapIdx === i}
+                      title={label}
+                      onMouseEnter={() => setTrendHoverIdx(i)}
+                      onFocus={() => setTrendFocusIdx(i)}
+                      onBlur={() => setTrendFocusIdx((prev) => (prev === i ? null : prev))}
+                      onClick={() => setTrendTapIdx((prev) => (prev === i ? null : i))}
+                      style={{
+                        flex: 1,
+                        height: "100%",
+                        display: "flex",
+                        alignItems: "flex-end",
+                        padding: 0,
+                        border: 0,
+                        background: "transparent",
+                        cursor: "pointer",
+                        opacity: activeTrendIdx !== null && !isActive ? 0.45 : 1,
+                      }}
+                    >
+                      <i
+                        className={`${i < trend.length - 7 ? "prev" : ""} ${i === trend.length - 1 ? "now" : ""}`}
+                        style={{
+                          width: "100%",
+                          height: `${(d.hits / trendMax) * 100}%`,
+                          ...(isActive ? { opacity: 1, background: "var(--accent)" } : null),
+                        }}
+                      />
+                    </button>
+                  );
+                })}
               </div>
               <div className="bars-x">
                 <span>{SHORT_FMT.format(new Date(`${trend[0].date}T12:00:00`))}</span>
@@ -234,9 +301,11 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
       <section className="report-sec">
         <div className="group-h">
           <h2>Rhythm</h2>
-          {anyHits && (
-            <span className="lbl">
-              Peak: {DAY_NAMES[peak_day] ?? "—"} · {formatHour(peak_hour)}
+          {(anyHits || activeHeat) && (
+            <span className="lbl num">
+              {activeHeat
+                ? `${DAY_NAMES[activeHeat.dayIdx]} · ${formatHour(activeHeat.hour)} · ${heatmap[activeHeat.dayIdx]?.[activeHeat.hour] ?? 0} ${(heatmap[activeHeat.dayIdx]?.[activeHeat.hour] ?? 0) === 1 ? "hit" : "hits"}`
+                : `Peak: ${DAY_NAMES[peak_day] ?? "—"} · ${formatHour(peak_hour)}`}
             </span>
           )}
         </div>
@@ -246,7 +315,13 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
               You smoke most on <b>{DAY_LONG[peak_day] ?? "—"}</b>, and most often around{" "}
               <b>{spokenHour(peak_hour)}</b>.
             </p>
-            <div className="heat" role="img" aria-label="Sessions by weekday and hour">
+            <div
+              ref={heatGridRef}
+              className="heat"
+              role="group"
+              aria-label="Sessions by weekday and hour"
+              onMouseLeave={() => setHeatHover(null)}
+            >
               <div className="heatmap-grid heat-hours">
                 <span />
                 {Array.from({ length: 24 }, (_, h) => (
@@ -263,24 +338,74 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                   {Array.from({ length: 24 }, (_, h) => {
                     const v = heatmap[d]?.[h] ?? 0;
                     const intensity = v > 0 ? 0.2 + 0.8 * (v / maxHeat) : 0;
+                    const isActive = activeHeat?.dayIdx === d && activeHeat.hour === h;
+                    const label = `${day} · ${formatHour(h)} · ${v} ${v === 1 ? "hit" : "hits"}`;
                     return (
-                      <div
+                      <button
                         key={h}
+                        type="button"
                         className="heatmap-cell"
-                        title={`${day} ${formatHour(h)}: ${v} ${v === 1 ? "hit" : "hits"}`}
-                        style={
-                          v > 0
+                        aria-label={label}
+                        aria-pressed={heatTap?.dayIdx === d && heatTap.hour === h}
+                        title={label}
+                        onMouseEnter={() => setHeatHover({ dayIdx: d, hour: h })}
+                        onFocus={() => setHeatFocus({ dayIdx: d, hour: h })}
+                        onBlur={() =>
+                          setHeatFocus((prev) => (prev && prev.dayIdx === d && prev.hour === h ? null : prev))
+                        }
+                        onClick={() =>
+                          setHeatTap((prev) =>
+                            prev && prev.dayIdx === d && prev.hour === h ? null : { dayIdx: d, hour: h },
+                          )
+                        }
+                        style={{
+                          padding: 0,
+                          border: 0,
+                          cursor: "pointer",
+                          boxShadow: isActive ? "0 0 0 1.5px var(--ink)" : undefined,
+                          ...(v > 0
                             ? {
                                 background: `color-mix(in srgb, var(--accent) ${Math.round(intensity * 100)}%, var(--fill))`,
                               }
-                            : undefined
-                        }
+                            : undefined),
+                        }}
                       />
                     );
                   })}
                 </div>
                 );
               })}
+            </div>
+            <div
+              className="num"
+              aria-hidden="true"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 5,
+                marginTop: 8,
+                fontSize: 11,
+                color: "var(--muted)",
+              }}
+            >
+              <span>0</span>
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                <span
+                  key={t}
+                  style={{
+                    width: 11,
+                    height: 11,
+                    borderRadius: 2,
+                    background:
+                      t === 0
+                        ? "var(--fill)"
+                        : `color-mix(in srgb, var(--accent) ${Math.round((0.2 + 0.8 * t) * 100)}%, var(--fill))`,
+                    border: "1px solid var(--line)",
+                  }}
+                />
+              ))}
+              <span>→ {maxHeat} peak</span>
             </div>
           </>
         ) : (

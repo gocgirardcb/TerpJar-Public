@@ -6,7 +6,7 @@ import type { ThemeFamily } from "./theme";
  * family, because the v1 backend's settings table only knows mode, currency,
  * doses, hotkey and Tailscale. Your phone and your PC keep their own copies.
  */
-export const APP_VERSION = "0.1.5";
+export const APP_VERSION = "0.1.6";
 
 export type Accent = "default" | "alt1" | "alt2" | "ink";
 export type TextSize = 90 | 100 | 110 | 120;
@@ -18,6 +18,7 @@ export type WeekStart = "mon" | "sun";
 export type StartPool = "auto" | "flower" | "concentrate" | "mix";
 export type LibrarySort = "az" | "rating" | "recent" | "most";
 export type TerpEntryMode = "dominant" | "pct";
+export type JarsView = "cards" | "list";
 
 export interface Prefs {
   accentFieldguide: Accent;
@@ -41,6 +42,7 @@ export interface Prefs {
   todayChart: boolean;
   timelineCount: number;
   jarsDefaultStatus: "active" | "all";
+  jarsView: JarsView;
   jarTerpCount: number;
   jarPhotos: boolean;
   librarySort: LibrarySort;
@@ -77,6 +79,7 @@ export const DEFAULT_PREFS: Prefs = {
   todayChart: true,
   timelineCount: 9,
   jarsDefaultStatus: "active",
+  jarsView: "cards",
   jarTerpCount: 3,
   jarPhotos: true,
   librarySort: "az",
@@ -112,6 +115,7 @@ export const ACCENTS: Record<ThemeFamily, { id: Accent; label: string; light: st
 };
 
 const KEY = "terpjar.prefs";
+const LEGACY_JARS_VIEW_KEY = "terpjar.jarsView";
 
 const ONE_OF = {
   accent: ["default", "alt1", "alt2", "ink"],
@@ -123,6 +127,7 @@ const ONE_OF = {
   weekStart: ["mon", "sun"],
   todayStartPool: ["auto", "flower", "concentrate", "mix"],
   jarsDefaultStatus: ["active", "all"],
+  jarsView: ["cards", "list"],
   librarySort: ["az", "rating", "recent", "most"],
   terpEntryMode: ["dominant", "pct"],
 } as const;
@@ -148,6 +153,14 @@ export function loadPrefs(): Prefs {
   } catch {
     raw = {};
   }
+  let rawJarsView = raw.jarsView;
+  if (rawJarsView == null) {
+    try {
+      rawJarsView = window.localStorage.getItem(LEGACY_JARS_VIEW_KEY);
+    } catch {
+      rawJarsView = undefined;
+    }
+  }
   const d = DEFAULT_PREFS;
   return {
     accentFieldguide: pick(raw.accentFieldguide, ONE_OF.accent, d.accentFieldguide),
@@ -169,6 +182,7 @@ export function loadPrefs(): Prefs {
     todayChart: bool(raw.todayChart, d.todayChart),
     timelineCount: int(raw.timelineCount, 3, 30, d.timelineCount),
     jarsDefaultStatus: pick(raw.jarsDefaultStatus, ONE_OF.jarsDefaultStatus, d.jarsDefaultStatus),
+    jarsView: pick(rawJarsView, ONE_OF.jarsView, d.jarsView),
     jarTerpCount: int(raw.jarTerpCount, 0, 99, d.jarTerpCount),
     jarPhotos: bool(raw.jarPhotos, d.jarPhotos),
     librarySort: pick(raw.librarySort, ONE_OF.librarySort, d.librarySort),
@@ -187,6 +201,7 @@ export function savePrefs(prefs: Prefs) {
 export function clearPrefs() {
   try {
     window.localStorage.removeItem(KEY);
+    window.localStorage.removeItem(LEGACY_JARS_VIEW_KEY);
   } catch {
     // ignore
   }

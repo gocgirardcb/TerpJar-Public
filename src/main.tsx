@@ -18,7 +18,27 @@ import "@fontsource/barlow-semi-condensed/500.css";
 import "@fontsource/barlow-semi-condensed/600.css";
 import "@fontsource/barlow-semi-condensed/700.css";
 import "./styles/terpjar.css";
+import { ACCENT_PREF_KEY, loadPrefs } from "./prefs";
+import { loadThemeFamily } from "./theme";
 import { App } from "./App";
+
+const initFamily = loadThemeFamily();
+const initPrefs = loadPrefs();
+if (typeof document !== "undefined") {
+  const root = document.documentElement;
+  root.setAttribute("data-theme", initFamily);
+  root.setAttribute(
+    "data-mode",
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  );
+  root.setAttribute("data-accent", initPrefs[ACCENT_PREF_KEY[initFamily]]);
+  root.setAttribute("data-density", initPrefs.density);
+  root.setAttribute("data-motion", initPrefs.motion);
+  root.setAttribute("data-fp", initPrefs.fingerprints ? "on" : "off");
+  root.setAttribute("data-fp-color", initPrefs.fingerprintColor ? "on" : "off");
+  root.setAttribute("data-clock", initPrefs.clock);
+  root.style.zoom = initPrefs.textSize === 100 ? "" : String(initPrefs.textSize / 100);
+}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

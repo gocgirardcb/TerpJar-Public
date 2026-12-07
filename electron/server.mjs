@@ -7,7 +7,7 @@ import {
   formatClearSessionSetCookie,
   wrapHttpHandler,
 } from "tailscale-app-kit";
-import { NotFoundError, ValidationError } from "./db.mjs";
+import { deleteOrphanPhotos, NotFoundError, pickRemoteSafeSettings, ValidationError } from "./db.mjs";
 
 export const TERPJAR_LOCAL_PORT = 47830;
 export const TERPJAR_HTTPS_PORT = 8445;
@@ -136,9 +136,14 @@ export class LocalRemoteServer {
     this.db = db;
     this.photos = photos;
     this.staticDir = path.resolve(staticDir);
-    this.realStaticDir = fs.existsSync(this.staticDir)
-      ? fs.realpathSync(this.staticDir)
-      : this.staticDir;
+    this.isAsarStatic = this.staticDir.toLowerCase().includes(".asar");
+    try {
+      this.realStaticDir = fs.existsSync(this.staticDir)
+        ? fs.realpathSync(this.staticDir)
+        : this.staticDir;
+    } catch {
+      this.realStaticDir = this.staticDir;
+    }
     this.onChange = onChange || (() => {});
     this.onRequestHeaders = onRequestHeaders;
     this.server = null;
@@ -342,7 +347,11 @@ export class LocalRemoteServer {
         }
 
         if (pathname === "/api/bootstrap" && method === "GET") {
-          return sendJson(req, res, 200, this.db.bootstrap());
+          const payload =
+            urlObj.searchParams.get("lean") === "1"
+              ? this.db.bootstrapWire()
+              : this.db.bootstrap();
+          return sendJson(req, res, 200, payload);
         }
 
         if (pathname.startsWith("/api/photos/") && method === "GET") {
@@ -399,9 +408,7 @@ export class LocalRemoteServer {
           const prevPhotos = prev ? prev.photos : [];
           const batch = this.db.updateBatch(body);
           const removed = prevPhotos.filter((p) => !batch.photos.includes(p));
-          for (const orphan of this.db.getUnreferencedPhotos(removed)) {
-            this.photos.delete(orphan);
-          }
+          deleteOrphanPhotos(this.db, this.photos, removed);
           this.broadcastSync();
           this.onChange();
           return sendJson(req, res, 200, batch);
@@ -617,40 +624,14 @@ export class LocalRemoteServer {
 
         if (pathname.startsWith("/api/photos/") && method === "DELETE") {
           const filename = decodeURIComponent(pathname.slice("/api/photos/".length));
-          for (const orphan of this.db.getUnreferencedPhotos([filename])) {
-            this.photos.delete(orphan);
-          }
+          deleteOrphanPhotos(this.db, this.photos, [filename]);
           return sendJson(req, res, 200, { ok: true });
         }
 
         if (pathname === "/api/settings" && method === "PUT") {
           const incoming = await readJsonBody(req);
-          if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
-            throw new ValidationError("Invalid settings payload.");
-          }
           // Remote phone browsers can ONLY alter safe display, taxonomy & default dose settings
-          const current = this.db.getSettings();
-          const filtered = {
-            ...current,
-            theme: incoming.theme,
-            currency_symbol: incoming.currency_symbol,
-            default_doses: incoming.default_doses,
-            ...(incoming.custom_methods !== undefined ? { custom_methods: incoming.custom_methods } : {}),
-            ...(incoming.methods_by_category !== undefined
-              ? { methods_by_category: incoming.methods_by_category }
-              : {}),
-            ...(incoming.concentrate_kinds !== undefined
-              ? { concentrate_kinds: incoming.concentrate_kinds }
-              : {}),
-            ...(incoming.ingestible_kinds !== undefined
-              ? { ingestible_kinds: incoming.ingestible_kinds }
-              : {}),
-            ...(incoming.condition_tags_by_category !== undefined
-              ? { condition_tags_by_category: incoming.condition_tags_by_category }
-              : {}),
-            ...(incoming.mix_presets !== undefined ? { mix_presets: incoming.mix_presets } : {}),
-            ...(incoming.buy_defaults !== undefined ? { buy_defaults: incoming.buy_defaults } : {}),
-          };
+          const filtered = pickRemoteSafeSettings(incoming, this.db.getSettings());
           const saved = this.db.saveSettings(filtered);
           this.broadcastSync();
           this.onChange();
@@ -673,20 +654,36 @@ export class LocalRemoteServer {
       const safeDirPrefix = this.realStaticDir.endsWith(path.sep)
         ? this.realStaticDir
         : this.realStaticDir + path.sep;
+      const cmpPrefix =
+        process.platform === "win32" ? safeDirPrefix.toLowerCase() : safeDirPrefix;
 
       let target = path.join(this.staticDir, "index.html");
       try {
         const realCandidate = await fsp.realpath(candidate);
         const cmpCandidate =
           process.platform === "win32" ? realCandidate.toLowerCase() : realCandidate;
-        const cmpPrefix =
-          process.platform === "win32" ? safeDirPrefix.toLowerCase() : safeDirPrefix;
         if (cmpCandidate.startsWith(cmpPrefix)) {
           const st = await fsp.stat(realCandidate);
           if (st.isFile()) target = realCandidate;
         }
       } catch {
-        // fallback to SPA index.html
+        if (this.isAsarStatic) {
+          const cmpCandidate =
+            process.platform === "win32" ? candidate.toLowerCase() : candidate;
+          const asarPrefix = (this.staticDir.endsWith(path.sep)
+            ? this.staticDir
+            : this.staticDir + path.sep);
+          const cmpAsarPrefix =
+            process.platform === "win32" ? asarPrefix.toLowerCase() : asarPrefix;
+          if (cmpCandidate.startsWith(cmpAsarPrefix)) {
+            try {
+              const st = await fsp.stat(candidate);
+              if (st.isFile()) target = candidate;
+            } catch {
+              // fallback to SPA index.html
+            }
+          }
+        }
       }
 
       let fileBytes;

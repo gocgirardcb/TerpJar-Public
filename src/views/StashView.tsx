@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Batch, BatchCategory, BatchStatus } from "../types/domain";
 import {
   CATEGORY_LABELS,
@@ -30,11 +30,12 @@ import {
 } from "../components/JarParts";
 import { noteStamp } from "../components/NotesLog";
 import type { ReviewDialogMode } from "../components/ReviewModal";
-import { usePrefs } from "../prefs";
+import { usePrefs, type Prefs } from "../prefs";
 
 interface StashViewProps {
   batches: Batch[];
   currency: string;
+  onPrefs: (patch: Partial<Prefs>) => void;
   onOpenNewBatch: () => void;
   onEditBatch: (batch: Batch) => void;
   onDeleteBatch: (batchId: string) => Promise<void>;
@@ -55,7 +56,6 @@ export interface StrainScore {
   own: boolean;
 }
 
-type ViewMode = "cards" | "list";
 type StatusFilter = Exclude<BatchStatus, "archived"> | "all";
 
 const CATEGORY_ORDER: BatchCategory[] = ["flower", "concentrate", "cart", "edible"];
@@ -66,19 +66,11 @@ const GROUP_TITLES: Record<BatchCategory, string> = {
   edible: "Ingestibles",
 };
 const STATUS_LABELS: Record<StatusFilter, string> = { active: "Active", empty: "Finished", all: "All" };
-const VIEW_KEY = "terpjar.jarsView";
-
-function loadView(): ViewMode {
-  try {
-    return window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards";
-  } catch {
-    return "cards";
-  }
-}
 
 export function StashView({
   batches,
   currency,
+  onPrefs,
   onOpenNewBatch,
   onEditBatch,
   onDeleteBatch,
@@ -96,7 +88,7 @@ export function StashView({
   const prefs = usePrefs();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(prefs.jarsDefaultStatus);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<ViewMode>(loadView);
+  const view = prefs.jarsView;
   const [viewer, setViewer] = useState<{ slides: PhotoSlide[]; index: number } | null>(null);
   const [uploadingBatchId, setUploadingBatchId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -144,21 +136,9 @@ export function StashView({
 
   useSlashToFocus(searchRef);
 
-  function chooseView(next: ViewMode) {
-    setView(next);
-    try {
-      window.localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // ignore
-    }
-  }
-
-  const q = query.trim().toLowerCase();
-  const filtered = batches.filter((b) => {
-    if (catFilter !== "all" && b.category !== catFilter) return false;
-    if (statusFilter === "active" && b.status !== "active") return false;
-    if (statusFilter === "empty" && b.status === "active") return false;
-    if (q) {
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of batches) {
       const entryTags = entriesOf(b)
         .flatMap((e) => [...e.aromas, ...e.tastes, ...e.effects, ...e.negatives, e.note])
         .join(" ");
@@ -171,18 +151,35 @@ export function StashView({
       const hay = `${b.product_name} ${b.strain_name} ${kindText} ${b.grower} ${b.dispensary} ${b.lineage} ${b.batch_code} ${b.bud_flaws.join(" ")} ${b.terpenes
         .map((t) => t.name)
         .join(" ")} ${entryTags} ${b.notes_log.map((n) => n.body).join(" ")} ${accession.get(b.id) ?? ""}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      map.set(b.id, hay);
     }
-    return true;
-  });
+    return map;
+  }, [batches, accession]);
 
-  const groups = CATEGORY_ORDER.map((cat) => ({
-    cat,
-    items: filtered.filter((b) => b.category === cat),
-  })).filter((g) => g.items.length > 0);
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      batches.filter((b) => {
+        if (catFilter !== "all" && b.category !== catFilter) return false;
+        if (statusFilter === "active" && b.status !== "active") return false;
+        if (statusFilter === "empty" && b.status === "active") return false;
+        if (q && !(searchIndex.get(b.id) ?? "").includes(q)) return false;
+        return true;
+      }),
+    [batches, catFilter, statusFilter, q, searchIndex],
+  );
 
-  const active = batches.filter((b) => b.status === "active");
-  const activeSpend = active.reduce((s, b) => s + b.price, 0);
+  const groups = useMemo(
+    () =>
+      CATEGORY_ORDER.map((cat) => ({
+        cat,
+        items: filtered.filter((b) => b.category === cat),
+      })).filter((g) => g.items.length > 0),
+    [filtered],
+  );
+
+  const active = useMemo(() => batches.filter((b) => b.status === "active"), [batches]);
+  const activeSpend = useMemo(() => active.reduce((s, b) => s + b.price, 0), [active]);
 
   function menuFor(b: Batch): MenuItem[] {
     const pooled = isPooledCategory(b.category);
@@ -296,7 +293,7 @@ export function StashView({
               key={v}
               type="button"
               className={`segmented-btn ${view === v ? "active" : ""}`}
-              onClick={() => chooseView(v)}
+              onClick={() => onPrefs({ jarsView: v })}
             >
               {v === "cards" ? "Cards" : "List"}
             </button>
@@ -443,6 +440,12 @@ function JarCard({
   const where = [b.grower, b.dispensary].filter(Boolean).join(" · ");
   const latestNote = b.notes_log[0];
   const title = batchTitle(b);
+  const entries = useMemo(() => entriesOf(b), [b]);
+  const jarTags = useMemo(() => {
+    if (entries.length === 0) return [];
+    const latest = entries[0];
+    return [...new Set([...latest.aromas, ...latest.tastes])];
+  }, [entries]);
 
   return (
     <article className={`jar jar-full ${finished ? "finished" : ""} ${!pooled && b.is_pinned ? "tagged" : ""}`}>
@@ -530,16 +533,11 @@ function JarCard({
 
       <PotencyLine batch={b} showCbg />
       <TopTerps terpenes={b.terpenes} limit={prefs.jarTerpCount} />
-      {entriesOf(b).length > 0 &&
-        (() => {
-          const latest = entriesOf(b)[0];
-          const tags = [...new Set([...latest.aromas, ...latest.tastes])];
-          return tags.length > 0 ? (
-            <div className="jar-tags">
-              <GroupedTagPills tags={tags} />
-            </div>
-          ) : null;
-        })()}
+      {jarTags.length > 0 && (
+        <div className="jar-tags">
+          <GroupedTagPills tags={jarTags} />
+        </div>
+      )}
 
       <dl className="facts">
         <dt>Paid</dt>
@@ -757,16 +755,7 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                     >
                       {(b.reviews?.length ?? 0) > 1 ? "Reviews" : b.review ? "Review" : "Rate"}
                     </button>
-                    <MoreMenu
-                      items={[
-                        {
-                          label: b.review ? "Edit review" : "Rate",
-                          onSelect: () => onOpenReview(b, { mode: "batch" }),
-                        },
-                        ...menuFor(b),
-                      ]}
-                      label="…"
-                    />
+                    <MoreMenu items={menuFor(b)} label="…" />
                   </span>
                 </td>
               </tr>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, Fragment } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
 import {
   CLOCK_FAMILIES,
@@ -13,13 +13,24 @@ import {
   isSubNoteWord,
   terpeneState,
 } from "../types/domain";
-import { RIM_PCT, libraryClock, strainClock } from "../clock";
-import { terpeneStats, type TerpeneStat } from "../tasting";
-import { MIN_JARS, smellClocks, terpeneJarCounts, terpeneSmells, underMinSmellWords, type TerpeneSmell } from "../nose";
-import { TerpFingerprint, arcPath, clockGeometry, polar as polarAt, terpColorVar } from "../components/TerpFingerprint";
+import { RIM_PCT, combineClocks, strainClock } from "../clock";
+import type { TerpeneStat } from "../tasting";
+import { MIN_JARS, analyzeNose, type TerpeneSmell } from "../nose";
+import {
+  ClockCoreSlices,
+  TerpFingerprint,
+  arcPath,
+  clockGeometry,
+  polar as polarAt,
+  terpColorVar,
+} from "../components/TerpFingerprint";
+import { usePrefs } from "../prefs";
 import { TerpeneEditor } from "../components/TerpeneEditor";
 import { FamilyEditor } from "../components/FamilyEditor";
 import { SmellMapEditor } from "../components/SmellMapEditor";
+
+const HEAVY_PCT = 0.15;
+const EMPTY_SMELLS: TerpeneSmell[] = [];
 
 interface TerpenesViewProps {
   strains: StrainSummary[];
@@ -71,21 +82,91 @@ export function TerpenesView({
   onRemoveSmellWord,
   onResetSmellWords,
 }: TerpenesViewProps) {
+  const { fingerprintColor } = usePrefs();
   // undefined: editor closed · null: adding a terpene · a name: editing that one
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
   const [smellEditorOpen, setSmellEditorOpen] = useState(false);
   const [familyEditorOpen, setFamilyEditorOpen] = useState(false);
-  const stats = useMemo(() => terpeneStats(strains), [strains]);
-  const libModel = useMemo(() => libraryClock(strains), [strains]);
+
+  const strainClocks = useMemo(
+    () => strains.map((summary) => ({ summary, model: strainClock(summary.batches) })),
+    [strains],
+  );
+  const libModel = useMemo(
+    () => combineClocks(strainClocks.map((x) => x.model)),
+    [strainClocks],
+  );
+  const { stats, leadsByTerp } = useMemo(() => {
+    const nextStats = new Map<string, TerpeneStat>();
+    const displayByLower = new Map<string, string>();
+    const heavyRatings = new Map<string, number[]>();
+    const leads = new Map<string, number>();
+
+    for (const { summary, model } of strainClocks) {
+      const lit = [...model.spokes, ...model.off].filter((s) => s.kind !== "none");
+      if (lit.length === 0) continue;
+
+      const measuredSorted = lit
+        .filter((s) => s.kind === "measured")
+        .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0) || a.name.localeCompare(b.name));
+      if (measuredSorted[0]) {
+        const topName = measuredSorted[0].name;
+        leads.set(topName, (leads.get(topName) ?? 0) + 1);
+      }
+      const top3Measured = new Set(measuredSorted.slice(0, 3).map((s) => s.name.toLowerCase()));
+
+      for (const s of lit) {
+        const lower = s.name.toLowerCase();
+        const canonical = displayByLower.get(lower) ?? s.name;
+        if (!displayByLower.has(lower)) displayByLower.set(lower, canonical);
+        let st = nextStats.get(canonical);
+        if (!st) {
+          st = { name: canonical, strains: [], avgPct: null, measuredIn: 0, avgRating: null };
+          nextStats.set(canonical, st);
+        }
+        const measured = s.kind === "measured";
+        const pct = measured ? (s.pct ?? 0) : 0;
+        st.strains.push({ summary, pct, measured });
+        if (!measured || pct >= HEAVY_PCT || top3Measured.has(lower)) {
+          if (summary.batch_avg_rating != null) {
+            const list = heavyRatings.get(canonical);
+            if (list) list.push(summary.batch_avg_rating);
+            else heavyRatings.set(canonical, [summary.batch_avg_rating]);
+          }
+        }
+      }
+    }
+
+    for (const st of nextStats.values()) {
+      st.strains.sort(
+        (a, b) =>
+          Number(b.measured) - Number(a.measured) ||
+          (a.measured ? b.pct - a.pct : 0) ||
+          a.summary.strain.name.localeCompare(b.summary.strain.name),
+      );
+      const measuredOnly = st.strains.filter((x) => x.measured);
+      st.measuredIn = measuredOnly.length;
+      st.avgPct = measuredOnly.length > 0 ? measuredOnly.reduce((s, x) => s + x.pct, 0) / measuredOnly.length : null;
+      const ratings = heavyRatings.get(st.name) ?? [];
+      st.avgRating = ratings.length ? ratings.reduce((s, v) => s + v, 0) / ratings.length : null;
+    }
+
+    return { stats: nextStats, leadsByTerp: leads };
+  }, [strainClocks]);
+
   const allBatches = useMemo(() => strains.flatMap((s) => s.batches), [strains]);
-  const smellRollups = useMemo(() => smellClocks(allBatches), [allBatches, smellWords]);
-  const underMinSmells = useMemo(() => underMinSmellWords(allBatches), [allBatches]);
-  const smellsByTerp = useMemo(() => terpeneSmells(allBatches), [allBatches]);
-  const jarCountsByTerp = useMemo(() => terpeneJarCounts(allBatches), [allBatches]);
+  const {
+    clocks: smellRollups,
+    underMin: underMinSmells,
+    smells: smellsByTerp,
+    counts: jarCountsByTerp,
+  } = useMemo(() => analyzeNose(allBatches), [allBatches, smellWords]);
+
   const [sort, setSort] = useState<SortKey>("mine");
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const active = pinned ?? hovered;
+  const clearPinned = useCallback(() => setPinned(null), []);
 
   useEffect(() => {
     if (!pinned || editing !== undefined || smellEditorOpen || familyEditorOpen) return;
@@ -95,19 +176,6 @@ export function TerpenesView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pinned, editing, smellEditorOpen, familyEditorOpen]);
-
-  // How many strains each terpene leads: the highest measured percentage on the label
-  const leadsByTerp = useMemo(() => {
-    const leads = new Map<string, number>();
-    for (const s of strains) {
-      const m = strainClock(s.batches);
-      const top = [...m.spokes, ...m.off]
-        .filter((sp) => sp.kind === "measured")
-        .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0];
-      if (top) leads.set(top.name, (leads.get(top.name) ?? 0) + 1);
-    }
-    return leads;
-  }, [strains]);
 
   // Every terpene the app knows, plus any odd ones that turned up on a label.
   // `strains` is a new array after every save, which is when the known list can change.
@@ -244,7 +312,7 @@ export function TerpenesView({
                         y1={y0}
                         x2={x1}
                         y2={y1}
-                        stroke={on ? terpColorVar(sp.name) : "var(--line)"}
+                        stroke={on ? terpColorVar(sp.name, fingerprintColor) : "var(--line)"}
                         strokeLinecap={sp.kind === "measured" ? "butt" : "round"}
                       />
                       <text x={lx} y={ly + dy} textAnchor={anchor} dominantBaseline="middle">
@@ -258,34 +326,14 @@ export function TerpenesView({
                     </g>
                   );
                 })}
-                {libModel.core.length === 0 ? (
-                  <circle cx={CX} cy={CY} r={coreR} fill="none" stroke="var(--line)" />
-                ) : libModel.core.length === 1 ? (
-                  <circle className="fp-core" cx={CX} cy={CY} r={coreR} fill={terpColorVar(libModel.core[0].name)} />
-                ) : (
-                  (() => {
-                    const tot = libModel.core.reduce((a, c) => a + c.w, 0);
-                    let from = 0;
-                    return libModel.core.map((c) => {
-                      const to = from + (c.w / tot) * 360;
-                      const [x0, y0] = pt(from, coreR);
-                      const [x1, y1] = pt(to, coreR);
-                      const large = to - from > 180 ? 1 : 0;
-                      const d = `M${CX} ${CY}L${x0.toFixed(2)} ${y0.toFixed(2)}A${coreR} ${coreR} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z`;
-                      from = to;
-                      return (
-                        <path
-                          key={c.name}
-                          className="fp-core"
-                          d={d}
-                          fill={terpColorVar(c.name)}
-                          stroke="var(--bg)"
-                          strokeWidth={1}
-                        />
-                      );
-                    });
-                  })()
-                )}
+                <ClockCoreSlices
+                  core={libModel.core}
+                  cx={CX}
+                  cy={CY}
+                  coreR={coreR}
+                  sliceStroke={1}
+                  colorOn={fingerprintColor}
+                />
               </svg>
 
               {pinnedOnClock ? (
@@ -294,11 +342,11 @@ export function TerpenesView({
                     name={pinnedOnClock}
                     stat={stats.get(pinnedOnClock)}
                     leads={leadsByTerp.get(pinnedOnClock) ?? 0}
-                    smells={smellsByTerp.get(pinnedOnClock) ?? []}
+                    smells={smellsByTerp.get(pinnedOnClock) ?? EMPTY_SMELLS}
                     eligibleJars={jarCountsByTerp.get(pinnedOnClock) ?? 0}
                     onOpenStrain={onOpenStrain}
-                    onEdit={() => setEditing(pinnedOnClock)}
-                    onClose={() => setPinned(null)}
+                    onEdit={setEditing}
+                    onClose={clearPinned}
                   />
                 </aside>
               ) : (
@@ -408,10 +456,10 @@ export function TerpenesView({
                   name={name}
                   stat={stats.get(name)}
                   leads={leadsByTerp.get(name) ?? 0}
-                  smells={smellsByTerp.get(name) ?? []}
+                  smells={smellsByTerp.get(name) ?? EMPTY_SMELLS}
                   eligibleJars={jarCountsByTerp.get(name) ?? 0}
                   onOpenStrain={onOpenStrain}
-                  onEdit={() => setEditing(name)}
+                  onEdit={setEditing}
                 />
               </Fragment>
             );
@@ -461,7 +509,7 @@ export function TerpenesView({
 /** How many strain cards a terpene shows before "+N more". */
 const MINI_MAX = 4;
 
-function TerpeneCard({
+const TerpeneCard = memo(function TerpeneCard({
   name,
   stat,
   leads,
@@ -478,7 +526,7 @@ function TerpeneCard({
   smells: TerpeneSmell[];
   eligibleJars: number;
   onOpenStrain: (strainId: string) => void;
-  onEdit: () => void;
+  onEdit: (name: string) => void;
   /** Set on the card pinned beside the clock. */
   onClose?: () => void;
 }) {
@@ -506,7 +554,7 @@ function TerpeneCard({
         <b>{name}</b>
         {state === "custom" && <span className="tcard-tag yours">yours</span>}
         {state === "edited" && <span className="tcard-tag">edited</span>}
-        <button type="button" className="btn btn-sm tcard-edit" onClick={onEdit} aria-label={`Edit ${name}`}>
+        <button type="button" className="btn btn-sm tcard-edit" onClick={() => onEdit(name)} aria-label={`Edit ${name}`}>
           {info ? "Edit" : "Add notes"}
         </button>
         {onClose && (
@@ -622,4 +670,4 @@ function TerpeneCard({
       )}
     </article>
   );
-}
+});

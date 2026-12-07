@@ -9,7 +9,7 @@ import {
   serializeTagSelection,
 } from "../types/domain";
 import { hintFamilies, terpeneSmells } from "../nose";
-import { useNoseBatches } from "../noseContext";
+import { useNoseBatches, useTerpeneSmells } from "../noseContext";
 import { useSaveSubNote } from "../subNotes";
 
 interface FlavorDrawerProps {
@@ -35,9 +35,10 @@ export function FlavorDrawer({
   emptyHint = "Pick any family above to open its specific sub-notes (leaving sub-notes blank keeps the broad tag).",
 }: FlavorDrawerProps) {
   const noseBatches = useNoseBatches();
+  const ctxSmells = useTerpeneSmells();
   const saveSubNote = useSaveSubNote();
   const sel = useMemo(() => parseTagSelection(selected), [selected]);
-  const smells = useMemo(() => terpeneSmells(noseBatches), [noseBatches]);
+  const smells = useMemo(() => ctxSmells ?? terpeneSmells(noseBatches), [ctxSmells, noseBatches]);
   const hints = useMemo(() => hintFamilies(smells, terpenes), [smells, terpenes]);
   const baseFamilies = flavorFamilies();
   const families = useMemo(() => {

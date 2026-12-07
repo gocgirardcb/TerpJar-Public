@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, X } from "./Icons";
 
 export interface ToastMessage {
   id: string;
@@ -18,17 +18,13 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   return (
     <div className="toast-stack" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className="toast-item glass-chrome">
-          {t.kind === "success" && (
-            <CheckCircle2 size={16} style={{ color: "var(--accent)", flexShrink: 0 }} />
-          )}
-          {t.kind === "error" && (
-            <AlertCircle size={16} style={{ color: "var(--danger)", flexShrink: 0 }} />
-          )}
-          {t.kind === "info" && (
-            <Info size={16} style={{ color: "var(--ink-secondary)", flexShrink: 0 }} />
-          )}
-          <span style={{ flex: 1, lineHeight: 1.35 }}>{t.text}</span>
+        <div key={t.id} className="toast-item" data-kind={t.kind}>
+          <span className="toast-icon" aria-hidden="true">
+            {t.kind === "success" && <CheckCircle2 size={15} />}
+            {t.kind === "error" && <AlertCircle size={15} />}
+            {t.kind === "info" && <Info size={15} />}
+          </span>
+          <span className="toast-text">{t.text}</span>
           {t.action && (
             <button
               type="button"
@@ -43,15 +39,8 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
           )}
           <button
             type="button"
+            className="toast-close"
             onClick={() => onDismiss(t.id)}
-            style={{
-              border: "none",
-              background: "transparent",
-              color: "var(--ink-tertiary)",
-              cursor: "pointer",
-              padding: 2,
-              display: "grid",
-            }}
             aria-label="Dismiss notification"
           >
             <X size={14} />

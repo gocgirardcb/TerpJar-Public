@@ -14,23 +14,39 @@ import {
   session,
   Tray,
 } from "electron";
-import { batchDisplayLabel, defaultMethodForCategory, TerpDatabase } from "./db.mjs";
+import {
+  batchDisplayLabel,
+  defaultMethodForCategory,
+  deleteOrphanPhotos,
+  TerpDatabase,
+} from "./db.mjs";
 import { PhotoStore } from "./photos.mjs";
 import {
   LocalRemoteServer,
   TERPJAR_HTTPS_PORT,
   TERPJAR_LOCAL_PORT,
 } from "./server.mjs";
+import { renderQrSvg } from "tailscale-app-kit";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /** Where the Tailscale App Hub listens on this PC. */
 const HUB_LOCAL_PORT = 47800;
 const PROJECT_ROOT = path.resolve(__dirname, "..");
+
+function resolveUnpackedAsset(...parts) {
+  const direct = path.join(PROJECT_ROOT, ...parts);
+  if (PROJECT_ROOT.includes("app.asar")) {
+    const unpacked = path.join(PROJECT_ROOT.replace(/app\.asar(?![.])/i, "app.asar.unpacked"), ...parts);
+    if (fs.existsSync(unpacked)) return unpacked;
+  }
+  return direct;
+}
+
 const DIST_DIR = path.join(PROJECT_ROOT, "dist");
 const DIST_INDEX_URL = pathToFileURL(path.join(DIST_DIR, "index.html")).href;
 const SAMPLE_JSON_PATH = path.join(PROJECT_ROOT, "sample-data", "terpjar-sample.json");
-const ICON_PATH = path.join(PROJECT_ROOT, "build", "icon.ico");
-const TRAY_PNG_PATH = path.join(PROJECT_ROOT, "build", "32x32.png");
+const ICON_PATH = resolveUnpackedAsset("build", "icon.ico");
+const TRAY_PNG_PATH = resolveUnpackedAsset("build", "32x32.png");
 const MAX_IPC_PHOTO_URL_LEN = 18 * 1024 * 1024;
 const MAX_IPC_THUMB_URL_LEN = 1 * 1024 * 1024;
 
@@ -62,6 +78,7 @@ let remoteServer = null;
 let dataDir = null;
 let isQuitting = false;
 let bootServerError = null;
+let trayRefreshPending = false;
 
 function getValidatedDevUrl() {
   if (app.isPackaged || !process.env.TERPJAR_DEV_URL) return null;
@@ -180,12 +197,26 @@ function showNotification(body) {
   }
 }
 
-function emitSyncAndRefreshTray() {
+function scheduleTrayRefresh() {
+  if (trayRefreshPending || isQuitting || !tray || !db) return;
+  trayRefreshPending = true;
+  setImmediate(() => {
+    trayRefreshPending = false;
+    if (isQuitting || !tray || !db) return;
+    refreshTrayMenu();
+  });
+}
+
+function emitSyncAndRefreshTray(excludeSender = null) {
   if (remoteServer) remoteServer.broadcastSync();
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    (!excludeSender || mainWindow.webContents !== excludeSender)
+  ) {
     mainWindow.webContents.send("terpjar:sync");
   }
-  refreshTrayMenu();
+  scheduleTrayRefresh();
 }
 
 function triggerQuickHit(fromHotkeyOrTray) {
@@ -238,9 +269,8 @@ function revealWindow(win) {
 
 function refreshTrayMenu() {
   if (!tray || !db) return;
-  const batches = db.listBatches();
+  const activeBatches = db.getTrayActiveBatches(12);
   const pools = db.getPools();
-  const activeBatches = batches.filter((b) => b.status === "active");
   const pinned = activeBatches.find((b) => b.is_pinned) || activeBatches[0] || null;
 
   let quickLabel = "+1 Bong Rip · Flower Stash";
@@ -337,6 +367,10 @@ function configureSessionSecurity() {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
   });
+  // The app needs no web permissions: answer synchronous checks and device
+  // (HID / serial / USB) lookups with "no" too, not only interactive requests.
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setDevicePermissionHandler(() => false);
 
   const devUrl = getValidatedDevUrl();
   const csp = devUrl
@@ -402,22 +436,6 @@ function configureSessionSecurity() {
     }
   });
 
-  session.defaultSession.webRequest.onBeforeSendHeaders(
-    {
-      urls: [
-        `http://127.0.0.1:${TERPJAR_LOCAL_PORT}/*`,
-        `http://localhost:${TERPJAR_LOCAL_PORT}/*`,
-      ],
-    },
-    (details, callback) => {
-      const requestHeaders = { ...details.requestHeaders };
-      if (remoteServer?.kit) {
-        requestHeaders["X-TS-Desktop-Token"] = remoteServer.kit.getDesktopToken();
-      }
-      callback({ requestHeaders });
-    },
-  );
-
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
       responseHeaders: {
@@ -434,6 +452,7 @@ function createMainWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize;
   const startSize = (full, roomy, floor) =>
     Math.max(floor, Math.min(full - 40, Math.max(roomy, Math.round(full * 0.75))));
+  const bg = db?.getSettings()?.theme === "light" ? "#f6f6f3" : "#0e0e0e";
   mainWindow = new BrowserWindow({
     width: startSize(area.width, 1500, 980),
     height: startSize(area.height, 960, 660),
@@ -445,7 +464,7 @@ function createMainWindow() {
     show: false,
     icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     autoHideMenuBar: true,
-    backgroundColor: "#070b09",
+    backgroundColor: bg,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -497,167 +516,191 @@ function createMainWindow() {
   });
 }
 
-function registerIpc() {
-  handleIpc("cmd_bootstrap", () => db.bootstrap());
+function ensureRemoteServer() {
+  if (!remoteServer) {
+    remoteServer = new LocalRemoteServer({
+      db,
+      photos,
+      staticDir: DIST_DIR,
+      localPort: TERPJAR_LOCAL_PORT,
+      httpsPort: TERPJAR_HTTPS_PORT,
+      isDesktopWindowOpen: () =>
+        Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+      onShutdown: () => {
+        isQuitting = true;
+        app.quit();
+      },
+      exitProcessOnShutdown: false,
+      onChange: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("terpjar:sync");
+        }
+        scheduleTrayRefresh();
+      },
+    });
+  }
+  return remoteServer;
+}
 
-  handleIpc("cmd_log_hit", (_e, input) => {
+function registerIpc() {
+  handleIpc("cmd_bootstrap", (_e, opts) => (opts?.lean ? db.bootstrapWire() : db.bootstrap()));
+
+  handleIpc("cmd_log_hit", (event, input) => {
     const out = db.logHit(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return out;
   });
 
-  handleIpc("cmd_delete_hit", (_e, hitId) => {
+  handleIpc("cmd_delete_hit", (event, hitId) => {
     db.deleteHit(hitId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_create_batch", (_e, input) => {
+  handleIpc("cmd_create_batch", (event, input) => {
     const b = db.createBatch(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return b;
   });
 
-  handleIpc("cmd_update_batch", (_e, input) => {
+  handleIpc("cmd_update_batch", (event, input) => {
     const prev = input && typeof input.id === "string" ? db.getBatch(input.id) : null;
     const prevPhotos = prev ? prev.photos : [];
     const b = db.updateBatch(input);
     const removed = prevPhotos.filter((p) => !b.photos.includes(p));
-    for (const orphan of db.getUnreferencedPhotos(removed)) {
-      photos.delete(orphan);
-    }
-    emitSyncAndRefreshTray();
+    deleteOrphanPhotos(db, photos, removed);
+    emitSyncAndRefreshTray(event.sender);
     return b;
   });
 
-  handleIpc("cmd_delete_batch", (_e, batchId) => {
+  handleIpc("cmd_delete_batch", (event, batchId) => {
     const removed = db.deleteBatch(batchId);
     for (const p of removed) photos.delete(p);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_pin_batch", (_e, batchId) => {
+  handleIpc("cmd_pin_batch", (event, batchId) => {
     const b = db.pinBatch(batchId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return b;
   });
 
-  handleIpc("cmd_mark_batch_empty", (_e, batchId) => {
+  handleIpc("cmd_mark_batch_empty", (event, batchId) => {
     const res = db.markBatchEmpty(batchId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return res;
   });
 
-  handleIpc("cmd_apply_calibration", (_e, method, newDose, unit = null) => {
+  handleIpc("cmd_apply_calibration", (event, method, newDose, unit = null) => {
     const s = db.applyCalibration(method, newDose, unit);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return s;
   });
 
-  handleIpc("cmd_set_pool_total", (_e, category, remainingAmount) => {
+  handleIpc("cmd_set_pool_total", (event, category, remainingAmount) => {
     const pools = db.setPoolTotal(category, remainingAmount);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return pools;
   });
 
-  handleIpc("cmd_upsert_review", (_e, input) => {
+  handleIpc("cmd_upsert_review", (event, input) => {
     const r = db.upsertReview(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return r;
   });
 
-  handleIpc("cmd_delete_review", (_e, reviewId) => {
+  handleIpc("cmd_delete_review", (event, reviewId) => {
     db.deleteReview(reviewId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_add_checkin", (_e, input) => {
+  handleIpc("cmd_add_checkin", (event, input) => {
     const c = db.addCheckin(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return c;
   });
 
-  handleIpc("cmd_update_checkin", (_e, checkinId, input) => {
+  handleIpc("cmd_update_checkin", (event, checkinId, input) => {
     const c = db.updateCheckin(checkinId, input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return c;
   });
 
-  handleIpc("cmd_delete_checkin", (_e, checkinId) => {
+  handleIpc("cmd_delete_checkin", (event, checkinId) => {
     db.deleteCheckin(checkinId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_save_terpene", (_e, input) => {
+  handleIpc("cmd_save_terpene", (event, input) => {
     const t = db.saveTerpene(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return t;
   });
 
-  handleIpc("cmd_delete_terpene", (_e, name) => {
+  handleIpc("cmd_delete_terpene", (event, name) => {
     db.deleteTerpene(name);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_save_terpene_layout", (_e, input) => {
+  handleIpc("cmd_save_terpene_layout", (event, input) => {
     const layout = db.saveTerpeneLayout(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return layout;
   });
 
-  handleIpc("cmd_save_smell_word", (_e, input) => {
+  handleIpc("cmd_save_smell_word", (event, input) => {
     const w = db.saveSmellWord(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return w;
   });
 
-  handleIpc("cmd_delete_smell_word", (_e, name) => {
+  handleIpc("cmd_delete_smell_word", (event, name) => {
     db.deleteSmellWord(name);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_reset_smell_words", () => {
+  handleIpc("cmd_reset_smell_words", (event) => {
     db.resetSmellWords();
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_update_strain", (_e, id, name, strainType, lineage, notes, sativaPct) => {
+  handleIpc("cmd_update_strain", (event, id, name, strainType, lineage, notes, sativaPct) => {
     const s = db.updateStrain(id, name, strainType, lineage, notes, sativaPct);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return s;
   });
 
-  handleIpc("cmd_save_strain_review", (_e, strainId, review) => {
+  handleIpc("cmd_save_strain_review", (event, strainId, review) => {
     const r = db.saveStrainReview(strainId, review);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return r;
   });
 
-  handleIpc("cmd_merge_strains", (_e, sourceId, targetId) => {
+  handleIpc("cmd_merge_strains", (event, sourceId, targetId) => {
     const s = db.mergeStrains(sourceId, targetId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return s;
   });
 
-  handleIpc("cmd_delete_strain", (_e, strainId) => {
+  handleIpc("cmd_delete_strain", (event, strainId) => {
     db.deleteStrain(strainId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
-  handleIpc("cmd_add_note", (_e, input) => {
+  handleIpc("cmd_add_note", (event, input) => {
     const n = db.addNote(input);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return n;
   });
 
-  handleIpc("cmd_update_note", (_e, noteId, body, target = null) => {
+  handleIpc("cmd_update_note", (event, noteId, body, target = null) => {
     const n = db.updateNote(noteId, body, target);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return n;
   });
 
-  handleIpc("cmd_delete_note", (_e, noteId) => {
+  handleIpc("cmd_delete_note", (event, noteId) => {
     db.deleteNote(noteId);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
   });
 
   handleIpc("cmd_save_photo", (_e, dataUrl, thumbDataUrl) => {
@@ -686,14 +729,12 @@ function registerIpc() {
   });
   handleIpc("cmd_delete_photo", (_e, filename) => {
     if (typeof filename === "string") {
-      for (const orphan of db.getUnreferencedPhotos([filename])) {
-        photos.delete(orphan);
-      }
+      deleteOrphanPhotos(db, photos, [filename]);
     }
     return { ok: true };
   });
 
-  handleIpc("cmd_save_settings", (_e, next) => {
+  handleIpc("cmd_save_settings", (event, next) => {
     const prev = db.getSettings();
     if (prev.hotkey !== next?.hotkey) {
       try {
@@ -710,18 +751,18 @@ function registerIpc() {
     }
     const saved = db.saveSettings(next);
     remoteServer?.syncAllowedUserFromSettings();
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return saved;
   });
 
   handleIpc("cmd_export_json", () => db.exportJson());
   handleIpc("cmd_export_csv", () => db.exportCsv());
-  handleIpc("cmd_import_json", (_e, json) => {
+  handleIpc("cmd_import_json", (event, json) => {
     const msg = db.importJson(json);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return msg;
   });
-  handleIpc("cmd_load_sample_data", () => {
+  handleIpc("cmd_load_sample_data", (event) => {
     if (!fs.existsSync(SAMPLE_JSON_PATH)) {
       throw new Error("Sample data file (sample-data/terpjar-sample.json) was not found.");
     }
@@ -778,13 +819,13 @@ function registerIpc() {
       jsonToImport = raw;
     }
     const msg = db.importJson(jsonToImport);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return msg;
   });
-  handleIpc("cmd_clear_all_data", () => {
+  handleIpc("cmd_clear_all_data", (event) => {
     const removed = db.clearAllData();
     for (const p of removed) photos.delete(p);
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return { ok: true };
   });
   handleIpc("cmd_get_data_dir", () => dataDir);
@@ -804,7 +845,8 @@ function registerIpc() {
   };
 
   const mapKitStatus = async () => {
-    const kit = remoteServer.kit;
+    const srv = ensureRemoteServer();
+    const kit = srv.kit;
     let st = null;
     let installed = true;
     let error = null;
@@ -839,13 +881,13 @@ function registerIpc() {
       serve_url: serveActive ? directUrl : null,
       direct_url: directUrl,
       port_conflict: st?.portConflictLocalPort != null,
-      server_running: remoteServer.isRunning(),
-      local_port: remoteServer.port ?? TERPJAR_LOCAL_PORT,
+      server_running: srv.isRunning(),
+      local_port: srv.port ?? TERPJAR_LOCAL_PORT,
       hub_managed: Boolean(kit.hubManaged),
       hub_running: hubRunning,
       hub_serve_active: Boolean(hubRule && hubRule.localPort === HUB_LOCAL_PORT),
       hub_url: hubUrl,
-      error: error || (!remoteServer.isRunning() ? bootServerError : null),
+      error: error || (!srv.isRunning() ? bootServerError : null),
     };
   };
 
@@ -853,64 +895,75 @@ function registerIpc() {
     return mapKitStatus();
   });
 
-  handleIpc("cmd_set_tailscale_enabled", async (_e, enabled) => {
+  handleIpc("cmd_set_tailscale_enabled", async (event, enabled) => {
+    const srv = ensureRemoteServer();
     const settings = db.getSettings();
     if (enabled) {
       // The local server already runs on the port the Hub knows; only start it if it stopped
-      if (!remoteServer.isRunning()) {
-        await remoteServer.start(TERPJAR_LOCAL_PORT);
+      if (!srv.isRunning()) {
+        await srv.start(TERPJAR_LOCAL_PORT);
         bootServerError = null;
       }
-      const info = await remoteServer.kit.getStatus();
+      const info = await srv.kit.getStatus();
       if (!settings.tailscale_allowed_user && info.selfUserLogin) {
         settings.tailscale_allowed_user = info.selfUserLogin;
       }
-      await remoteServer.kit.enableTailscaleServe();
+      await srv.kit.enableTailscaleServe();
       settings.tailscale_enabled = true;
       db.saveSettings(settings);
-      remoteServer.syncAllowedUserFromSettings();
+      srv.syncAllowedUserFromSettings();
     } else {
-      await remoteServer.kit.disableTailscaleServe();
+      await srv.kit.disableTailscaleServe();
       settings.tailscale_enabled = false;
       db.saveSettings(settings);
     }
-    emitSyncAndRefreshTray();
+    emitSyncAndRefreshTray(event.sender);
     return mapKitStatus();
   });
 
   handleIpc("cmd_create_pairing_ticket", async () => {
-    const st = await remoteServer.kit.getStatus();
-    const pair = remoteServer.kit.generatePairingCode();
+    const srv = ensureRemoteServer();
+    const st = await srv.kit.getStatus();
+    const pair = srv.kit.generatePairingCode();
     const baseUrl =
       st.httpsUrl ||
       (st.dnsName ? `https://${st.dnsName}:${TERPJAR_HTTPS_PORT}` : null);
     const pairUrl = baseUrl
       ? `${baseUrl.replace(/\/+$/, "")}/#pair=${encodeURIComponent(pair.code)}`
       : null;
+    const svg = pairUrl
+      ? renderQrSvg(pairUrl, { sizePx: 220, quietZone: 2, darkColor: "#111111", lightColor: "#ffffff" })
+      : null;
+    const qr_data_url = svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : null;
     return {
       code: pair.code,
       expires_at: new Date(pair.expiresAt).toISOString(),
       pair_url: pairUrl,
+      qr_data_url,
     };
   });
 
   handleIpc("cmd_list_paired_devices", () =>
-    remoteServer.kit.listSessions().map((s) => ({
-      id: s.id,
-      label: s.deviceLabel || "Paired Device",
-      user_agent: s.userAgent || "",
-      tailscale_user: s.userLogin || null,
-      created_at: new Date(s.createdAt).toISOString(),
-      last_seen_at: new Date(s.lastSeenAt).toISOString(),
-    })),
+    ensureRemoteServer()
+      .kit.listSessions()
+      .map((s) => ({
+        id: s.id,
+        label: s.deviceLabel || "Paired Device",
+        user_agent: s.userAgent || "",
+        tailscale_user: s.userLogin || null,
+        created_at: new Date(s.createdAt).toISOString(),
+        last_seen_at: new Date(s.lastSeenAt).toISOString(),
+      })),
   );
   handleIpc("cmd_revoke_device", (_e, id) => {
-    remoteServer.kit.revokeSession(id);
-    if (remoteServer) remoteServer.disconnectDevice(id);
+    const srv = ensureRemoteServer();
+    srv.kit.revokeSession(id);
+    srv.disconnectDevice(id);
   });
   handleIpc("cmd_revoke_all_devices", () => {
-    remoteServer.kit.revokeAllSessions();
-    if (remoteServer) remoteServer.disconnectAll();
+    const srv = ensureRemoteServer();
+    srv.kit.revokeAllSessions();
+    srv.disconnectAll();
   });
 }
 
@@ -926,29 +979,6 @@ if (gotLock) {
 
     db = new TerpDatabase(path.join(dataDir, "terpjar.db"));
     photos = new PhotoStore(dataDir);
-    for (const orphan of db.getUnreferencedPhotos(photos.listAllFilenames())) {
-      photos.delete(orphan);
-    }
-    remoteServer = new LocalRemoteServer({
-      db,
-      photos,
-      staticDir: DIST_DIR,
-      localPort: TERPJAR_LOCAL_PORT,
-      httpsPort: TERPJAR_HTTPS_PORT,
-      isDesktopWindowOpen: () =>
-        Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
-      onShutdown: () => {
-        isQuitting = true;
-        app.quit();
-      },
-      exitProcessOnShutdown: false,
-      onChange: () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send("terpjar:sync");
-        }
-        refreshTrayMenu();
-      },
-    });
 
     configureSessionSecurity();
     registerIpc();
@@ -957,30 +987,54 @@ if (gotLock) {
       createMainWindow();
     }
 
-    const trayIcon = fs.existsSync(TRAY_PNG_PATH)
-      ? nativeImage.createFromPath(TRAY_PNG_PATH)
-      : nativeImage.createEmpty();
-    tray = new Tray(trayIcon);
-    tray.on("click", () => showMainWindow());
-    refreshTrayMenu();
+    setImmediate(() => {
+      if (isQuitting || !db) return;
+      const trayIcon = fs.existsSync(TRAY_PNG_PATH)
+        ? nativeImage.createFromPath(TRAY_PNG_PATH)
+        : nativeImage.createEmpty();
+      tray = new Tray(trayIcon);
+      tray.on("click", () => showMainWindow());
+      refreshTrayMenu();
 
-    const settings = db.getSettings();
-    try {
-      registerUserHotkey(settings.hotkey);
-    } catch {
-      // ignore if another app holds the default hotkey
-    }
-
-    try {
-      await remoteServer.start(TERPJAR_LOCAL_PORT);
-      bootServerError = null;
-      // Started by the Hub, the Hub opens and closes the private address itself
-      if (settings.tailscale_enabled && !remoteServer.kit.hubManaged) {
-        await remoteServer.kit.enableTailscaleServe().catch(() => {});
+      const settings = db.getSettings();
+      try {
+        registerUserHotkey(settings.hotkey);
+      } catch {
+        // ignore if another app holds the default hotkey
       }
-    } catch (err) {
-      bootServerError = err instanceof Error ? err.message : String(err);
+    });
+
+    const startServerAndSync = async () => {
+      if (isQuitting || !db) return;
+      try {
+        const srv = ensureRemoteServer();
+        if (!srv.isRunning()) {
+          await srv.start(TERPJAR_LOCAL_PORT);
+        }
+        bootServerError = null;
+        const settings = db.getSettings();
+        // Started by the Hub, the Hub opens and closes the private address itself
+        if (settings.tailscale_enabled && !srv.kit.hubManaged) {
+          await srv.kit.enableTailscaleServe().catch(() => {});
+        }
+      } catch (err) {
+        bootServerError = err instanceof Error ? err.message : String(err);
+      }
+    };
+
+    if (startHidden) {
+      await startServerAndSync();
+    } else {
+      setTimeout(() => {
+        void startServerAndSync();
+      }, 1200);
     }
+
+    setTimeout(() => {
+      if (!isQuitting && db && photos) {
+        deleteOrphanPhotos(db, photos, photos.listAllFilenames());
+      }
+    }, 4000).unref?.();
   });
 }
 
