@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "start": "npm run build && electron .",
+    "start": "node scripts/ensure-build.mjs && electron .",
     "electron": "electron .",
     "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1",
     "dist:win": "npm run build && electron-builder --win",

@@ -58,41 +58,83 @@ import { DashboardView } from "./views/DashboardView";
 import type { StrainActions } from "./views/StrainsView";
 import { FingerprintContext, type FingerprintDetail } from "./components/TerpFingerprint";
 
+const loadStashView = () => import("./views/StashView");
+const loadStrainsView = () => import("./views/StrainsView");
+const loadTerpenesView = () => import("./views/TerpenesView");
+const loadAnalyticsView = () => import("./views/AnalyticsView");
+const loadPotencyView = () => import("./views/PotencyView");
+const loadSettingsView = () => import("./views/SettingsView");
+const loadBatchModal = () => import("./components/BatchModal");
+const loadReviewModal = () => import("./components/ReviewModal");
+const loadQuickLogModal = () => import("./components/QuickLogModal");
+const loadCalibrateModal = () => import("./components/CalibrateModal");
+const loadJarNotesModal = () => import("./components/JarNotesModal");
+const loadTerpDetailModal = () => import("./components/TerpDetail");
+const loadTerpeneEditor = () => import("./components/TerpeneEditor");
+const loadFamilyEditor = () => import("./components/FamilyEditor");
+const loadSmellMapEditor = () => import("./components/SmellMapEditor");
+
+function preloadViewChunk(tab: NavTab) {
+  switch (tab) {
+    case "stash":
+      void loadStashView();
+      break;
+    case "strains":
+      void loadStrainsView();
+      break;
+    case "terpenes":
+      void loadTerpenesView();
+      break;
+    case "analytics":
+      void loadAnalyticsView();
+      void loadPotencyView();
+      break;
+    case "settings":
+      void loadSettingsView();
+      break;
+    default:
+      break;
+  }
+}
+
+let earlyDesktopBootstrap: Promise<BootstrapPayload> | null =
+  api.isDesktop() ? api.bootstrap() : null;
+
 const PairingGate = lazy(() =>
   import("./components/PairingGate").then((m) => ({ default: m.PairingGate })),
 );
 const BatchModal = lazy(() =>
-  import("./components/BatchModal").then((m) => ({ default: m.BatchModal })),
+  loadBatchModal().then((m) => ({ default: m.BatchModal })),
 );
 const ReviewModal = lazy(() =>
-  import("./components/ReviewModal").then((m) => ({ default: m.ReviewModal })),
+  loadReviewModal().then((m) => ({ default: m.ReviewModal })),
 );
 const QuickLogModal = lazy(() =>
-  import("./components/QuickLogModal").then((m) => ({ default: m.QuickLogModal })),
+  loadQuickLogModal().then((m) => ({ default: m.QuickLogModal })),
 );
 const CalibrateModal = lazy(() =>
-  import("./components/CalibrateModal").then((m) => ({ default: m.CalibrateModal })),
+  loadCalibrateModal().then((m) => ({ default: m.CalibrateModal })),
 );
 const JarNotesModal = lazy(() =>
-  import("./components/JarNotesModal").then((m) => ({ default: m.JarNotesModal })),
+  loadJarNotesModal().then((m) => ({ default: m.JarNotesModal })),
 );
 const TerpDetailModal = lazy(() =>
-  import("./components/TerpDetail").then((m) => ({ default: m.TerpDetailModal })),
+  loadTerpDetailModal().then((m) => ({ default: m.TerpDetailModal })),
 );
 const StashView = lazy(() =>
-  import("./views/StashView").then((m) => ({ default: m.StashView })),
+  loadStashView().then((m) => ({ default: m.StashView })),
 );
 const StrainsView = lazy(() =>
-  import("./views/StrainsView").then((m) => ({ default: m.StrainsView })),
+  loadStrainsView().then((m) => ({ default: m.StrainsView })),
 );
 const TerpenesView = lazy(() =>
-  import("./views/TerpenesView").then((m) => ({ default: m.TerpenesView })),
+  loadTerpenesView().then((m) => ({ default: m.TerpenesView })),
 );
 const AnalyticsView = lazy(() =>
-  import("./views/AnalyticsView").then((m) => ({ default: m.AnalyticsView })),
+  loadAnalyticsView().then((m) => ({ default: m.AnalyticsView })),
 );
 const SettingsView = lazy(() =>
-  import("./views/SettingsView").then((m) => ({ default: m.SettingsView })),
+  loadSettingsView().then((m) => ({ default: m.SettingsView })),
 );
 
 function resolveThemeMode(pref: "system" | "light" | "dark", systemDark?: boolean): "light" | "dark" {
@@ -152,6 +194,7 @@ export function App() {
   const [fpDetail, setFpDetail] = useState<FingerprintDetail | null>(null);
   const [notesBatchId, setNotesBatchId] = useState<string | null>(null);
   const [libraryFocusId, setLibraryFocusId] = useState<string | null>(null);
+  const [noseReady, setNoseReady] = useState(false);
   const clearLibraryFocus = useCallback(() => setLibraryFocusId(null), []);
 
   const pushToast = useCallback(
@@ -186,7 +229,9 @@ export function App() {
           loadDirtyRef.current = false;
           const seq = ++loadSeqRef.current;
           try {
-            const payload = await api.bootstrap();
+            const pendingEarly = earlyDesktopBootstrap;
+            earlyDesktopBootstrap = null;
+            const payload = pendingEarly ? await pendingEarly : await api.bootstrap();
             if (seq !== loadSeqRef.current) return dataRef.current;
             // Terpene notes, smell map, and custom methods/sub-types are read at render time
             applyTerpeneEdits(payload.terpenes ?? [], payload.terpene_layout);
@@ -263,12 +308,50 @@ export function App() {
     return unsub;
   }, [paired, loadData, pushToast]);
 
-  // One-time idle backfill of sidecar thumbnails for pre-existing desktop photos
+  // One-time idle backfill + background chunk/nose warm-up after Today paints
   const hasBootstrapped = Boolean(data);
   useEffect(() => {
-    if (!isDesktop || !hasBootstrapped) return;
-    void backfillDesktopThumbnails();
+    if (!hasBootstrapped) return;
+    const tViews = window.setTimeout(() => {
+      void loadStashView();
+      void loadStrainsView();
+      void loadTerpenesView();
+      void loadAnalyticsView();
+      void loadPotencyView();
+      void loadSettingsView();
+    }, 50);
+    const tModals = window.setTimeout(() => {
+      void loadBatchModal();
+      void loadReviewModal();
+      void loadTerpDetailModal();
+      void loadQuickLogModal();
+      void loadCalibrateModal();
+      void loadJarNotesModal();
+      void loadTerpeneEditor();
+      void loadFamilyEditor();
+      void loadSmellMapEditor();
+    }, 180);
+    const tNose = window.setTimeout(() => {
+      setNoseReady(true);
+    }, 350);
+    const tThumbs = isDesktop
+      ? window.setTimeout(() => {
+          void backfillDesktopThumbnails();
+        }, 2500)
+      : undefined;
+    return () => {
+      window.clearTimeout(tViews);
+      window.clearTimeout(tModals);
+      window.clearTimeout(tNose);
+      if (tThumbs !== undefined) window.clearTimeout(tThumbs);
+    };
   }, [isDesktop, hasBootstrapped]);
+
+  useEffect(() => {
+    if (batchModalOpen || reviewDialog !== null) {
+      setNoseReady(true);
+    }
+  }, [batchModalOpen, reviewDialog]);
 
   // Track live OS colour-scheme changes when theme is set to "system"
   useEffect(() => {
@@ -769,7 +852,13 @@ export function App() {
     ? data?.batches.find((b) => b.id === reviewDialog.batchId) ?? null
     : null;
   const noseBatches = useMemo(() => data?.batches ?? [], [data?.batches]);
-  const terpeneSmellsMap = useMemo(() => analyzeNose(noseBatches).smells, [noseBatches]);
+  const terpeneSmellsMap = useMemo(
+    () => (noseReady ? analyzeNose(noseBatches).smells : null),
+    [noseReady, noseBatches],
+  );
+  const handleHoverNewBatch = useCallback(() => {
+    void loadBatchModal();
+  }, []);
   const strainScores = useMemo(
     () =>
       new Map(
@@ -852,6 +941,8 @@ export function App() {
                 <Shell
                   activeTab={activeTab}
                   onSelectTab={setActiveTab}
+                  onHoverTab={preloadViewChunk}
+                  onHoverNewBatch={handleHoverNewBatch}
                   resolvedMode={resolvedTheme}
                   onToggleMode={handleToggleTheme}
                   onOpenNewBatch={() => {

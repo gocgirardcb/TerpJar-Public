@@ -1095,6 +1095,8 @@ export function deleteOrphanPhotos(db, photoStore, candidates) {
   }
 }
 
+const SCHEMA_USER_VERSION = 7;
+
 export class TerpDatabase {
   constructor(dbPath) {
     this.dbPath = dbPath;
@@ -1161,6 +1163,16 @@ export class TerpDatabase {
   }
 
   migrate() {
+    if (this.dbPath !== ":memory:") {
+      const uv = this.db.prepare("PRAGMA user_version").get()?.user_version;
+      const hasBatches = this.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'batches'")
+        .get();
+      if (uv === SCHEMA_USER_VERSION && hasBatches) {
+        this.migrateLegacyStrainNotes();
+        return;
+      }
+    }
     this._clearStmts();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS strains (
@@ -1747,6 +1759,7 @@ export class TerpDatabase {
       CREATE INDEX IF NOT EXISTS idx_checkins_partner ON checkins(partner_batch_id);
       CREATE INDEX IF NOT EXISTS idx_checkins_hit ON checkins(hit_id);
       CREATE INDEX IF NOT EXISTS idx_notes_order ON notes(created_at DESC, id ASC);
+      PRAGMA user_version = ${SCHEMA_USER_VERSION};
     `);
     this._clearStmts();
   }
@@ -4465,6 +4478,7 @@ export class TerpDatabase {
     ).all();
 
     const ms7d = now.getTime() - 7 * 86400_000;
+    const ms14d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14).getTime();
     const ms30d = now.getTime() - 30 * 86400_000;
 
     let todayHits = 0;
@@ -4577,7 +4591,6 @@ export class TerpDatabase {
       const dt = new Date(h.logged_at);
       if (Number.isNaN(dt.getTime())) continue;
       const ts = dt.getTime();
-      const dKey = localDateKey(dt);
       const dow = (dt.getDay() + 6) % 7; // Mon=0..Sun=6
       const hr = dt.getHours();
 
@@ -4586,17 +4599,20 @@ export class TerpDatabase {
       hourlyTotals[hr] += sessionCount;
 
       const thcMg = hitThcMg;
-      const dp = dailyMap.get(dKey) || { hits: 0, grams: 0, cost: 0, thc_mg: 0 };
-      dp.hits += sessionCount;
-      if (h.unit === "g") dp.grams += hAmount;
-      dp.cost += hCost;
-      if (thcMg != null) dp.thc_mg += thcMg;
-      dailyMap.set(dKey, dp);
+      if (ts >= ms14d) {
+        const dKey = localDateKey(dt);
+        const dp = dailyMap.get(dKey) || { hits: 0, grams: 0, cost: 0, thc_mg: 0 };
+        dp.hits += sessionCount;
+        if (h.unit === "g") dp.grams += hAmount;
+        dp.cost += hCost;
+        if (thcMg != null) dp.thc_mg += thcMg;
+        dailyMap.set(dKey, dp);
 
-      if (dKey === todayKey) {
-        todayHits += sessionCount;
-        if (h.unit === "g") todayGrams += hAmount;
-        todayCost += hCost;
+        if (dKey === todayKey) {
+          todayHits += sessionCount;
+          if (h.unit === "g") todayGrams += hAmount;
+          todayCost += hCost;
+        }
       }
 
       if (ts >= ms7d) {

@@ -2972,6 +2972,16 @@ test("single-row getBatch, analytics revision cache invalidation, and bootstrapW
     assert.equal(wire.batches.length, full.batches.length);
   } finally {
     db.close();
+  }
+
+  // Reopening on-disk DB hits SCHEMA_USER_VERSION fast-path cleanly and retains all data
+  const reopened = new TerpDatabase(path.join(dir, "cache.db"));
+  try {
+    const boot2 = reopened.bootstrapWire();
+    assert.equal(boot2.batches.length, 1);
+    assert.equal(boot2.analytics.burn_rate.today_hits, 2);
+  } finally {
+    reopened.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

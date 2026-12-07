@@ -464,6 +464,7 @@ function createMainWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize;
   const startSize = (full, roomy, floor) =>
     Math.max(floor, Math.min(full - 40, Math.max(roomy, Math.round(full * 0.75))));
+  const bg = db?.getSettings()?.theme === "light" ? "#f6f6f3" : "#0e0e0e";
   mainWindow = new BrowserWindow({
     width: startSize(area.width, 1500, 980),
     height: startSize(area.height, 960, 660),
@@ -475,7 +476,7 @@ function createMainWindow() {
     show: false,
     icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     autoHideMenuBar: true,
-    backgroundColor: "#070b09",
+    backgroundColor: bg,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -957,7 +958,6 @@ if (gotLock) {
 
     db = new TerpDatabase(path.join(dataDir, "terpjar.db"));
     photos = new PhotoStore(dataDir);
-    deleteOrphanPhotos(db, photos, photos.listAllFilenames());
     remoteServer = new LocalRemoteServer({
       db,
       photos,
@@ -984,32 +984,58 @@ if (gotLock) {
 
     if (!startHidden) {
       createMainWindow();
+      setImmediate(() => {
+        if (!isQuitting && db) db.computeAnalytics();
+      });
     }
 
-    const trayIcon = fs.existsSync(TRAY_PNG_PATH)
-      ? nativeImage.createFromPath(TRAY_PNG_PATH)
-      : nativeImage.createEmpty();
-    tray = new Tray(trayIcon);
-    tray.on("click", () => showMainWindow());
-    refreshTrayMenu();
+    setImmediate(() => {
+      if (isQuitting || !db) return;
+      const trayIcon = fs.existsSync(TRAY_PNG_PATH)
+        ? nativeImage.createFromPath(TRAY_PNG_PATH)
+        : nativeImage.createEmpty();
+      tray = new Tray(trayIcon);
+      tray.on("click", () => showMainWindow());
+      refreshTrayMenu();
 
-    const settings = db.getSettings();
-    try {
-      registerUserHotkey(settings.hotkey);
-    } catch {
-      // ignore if another app holds the default hotkey
-    }
-
-    try {
-      await remoteServer.start(TERPJAR_LOCAL_PORT);
-      bootServerError = null;
-      // Started by the Hub, the Hub opens and closes the private address itself
-      if (settings.tailscale_enabled && !remoteServer.kit.hubManaged) {
-        await remoteServer.kit.enableTailscaleServe().catch(() => {});
+      const settings = db.getSettings();
+      try {
+        registerUserHotkey(settings.hotkey);
+      } catch {
+        // ignore if another app holds the default hotkey
       }
-    } catch (err) {
-      bootServerError = err instanceof Error ? err.message : String(err);
+    });
+
+    const startServerAndSync = async () => {
+      if (isQuitting || !remoteServer || !db) return;
+      try {
+        if (!remoteServer.isRunning()) {
+          await remoteServer.start(TERPJAR_LOCAL_PORT);
+        }
+        bootServerError = null;
+        const settings = db.getSettings();
+        // Started by the Hub, the Hub opens and closes the private address itself
+        if (settings.tailscale_enabled && !remoteServer.kit.hubManaged) {
+          await remoteServer.kit.enableTailscaleServe().catch(() => {});
+        }
+      } catch (err) {
+        bootServerError = err instanceof Error ? err.message : String(err);
+      }
+    };
+
+    if (startHidden) {
+      await startServerAndSync();
+    } else {
+      setTimeout(() => {
+        void startServerAndSync();
+      }, 150);
     }
+
+    setTimeout(() => {
+      if (!isQuitting && db && photos) {
+        deleteOrphanPhotos(db, photos, photos.listAllFilenames());
+      }
+    }, 4000).unref?.();
   });
 }
 

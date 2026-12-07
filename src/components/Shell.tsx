@@ -16,6 +16,8 @@ const NAV_ITEMS: { id: NavTab; label: string; short: string }[] = [
 interface ShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  onHoverTab?: (tab: NavTab) => void;
+  onHoverNewBatch?: () => void;
   resolvedMode: "light" | "dark";
   onToggleMode: () => void;
   onOpenNewBatch: () => void;
@@ -35,6 +37,8 @@ function isTypingTarget(el: EventTarget | null) {
 export function Shell({
   activeTab,
   onSelectTab,
+  onHoverTab,
+  onHoverNewBatch,
   resolvedMode,
   onToggleMode,
   onOpenNewBatch,
@@ -78,7 +82,13 @@ export function Shell({
           <small>{isDesktop ? "Connoisseur journal" : "Remote · Tailscale"}</small>
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={onOpenNewBatch}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onOpenNewBatch}
+          onMouseEnter={onHoverNewBatch}
+          onFocus={onHoverNewBatch}
+        >
           Log a new buy
         </button>
 
@@ -90,6 +100,8 @@ export function Shell({
               className={activeTab === item.id ? "on" : ""}
               aria-current={activeTab === item.id ? "page" : undefined}
               onClick={() => onSelectTab(item.id)}
+              onMouseEnter={() => onHoverTab?.(item.id)}
+              onFocus={() => onHoverTab?.(item.id)}
             >
               {item.label}
               <span className="k">{i + 1}</span>
@@ -167,6 +179,7 @@ export function Shell({
             aria-current={activeTab === item.id ? "page" : undefined}
             style={{ minHeight: 44 }}
             onClick={() => onSelectTab(item.id)}
+            onTouchStart={() => onHoverTab?.(item.id)}
           >
             {item.short}
           </button>
