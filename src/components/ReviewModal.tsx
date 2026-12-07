@@ -90,7 +90,7 @@ function AxisScoreRow({
         aria-label={label}
       />
       <span className="score-val-wrap">
-        <span className={`score-val num ${isSet ? "set" : "unset"}`}>
+        <span className={`score-val num ${isSet ? "is-set" : "is-unset"}`}>
           {isSet ? value.toFixed(1) : "—"}
         </span>
         {isSet && (

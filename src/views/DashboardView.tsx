@@ -25,7 +25,6 @@ import {
   formatConcentrateKind,
   formatMethodLabel,
   formatMoney,
-  formatStrainTypeLabel,
   isPooledCategory,
   slugifyTaxonomyId,
 } from "../types/domain";
@@ -869,11 +868,6 @@ export function DashboardView({
                     <div style={{ minWidth: 0 }}>
                       <div className="chosen-jar-kicker">
                         <span className="lbl">Active next rip</span>
-                        {taggedBatch.strain_type && (
-                          <span className={`badge badge-${taggedBatch.strain_type}`}>
-                            {formatStrainTypeLabel(taggedBatch.strain_type, taggedBatch.sativa_pct)}
-                          </span>
-                        )}
                       </div>
                       <h3 className="chosen-jar-title">{batchTitle(taggedBatch)}</h3>
                       <div className="chosen-jar-sub">

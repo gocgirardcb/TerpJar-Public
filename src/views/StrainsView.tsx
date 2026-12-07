@@ -724,63 +724,68 @@ function StrainPage({
         </div>
       </header>
 
-      <section className={`lib-verdict ${s.strain.review ? "" : "lib-verdict-open"}`} aria-label="Strain review">
+      <section
+        className={`lib-verdict ${s.strain.review ? "lib-verdict-reviewed" : "lib-verdict-open"}`}
+        aria-label="Strain review"
+      >
         {s.strain.review ? (
           <>
-            <div className="lib-verdict-text">
+            <div className="lib-verdict-head">
               <span className="lbl">Your strain review</span>
-              {(s.strain.review.time_of_day?.length ?? 0) > 0 && (
-                <div className="chips">
-                  {s.strain.review.time_of_day!.map((tod) => (
-                    <span key={tod} className="chip selected">
-                      {tod}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {(s.strain.review.aromas?.length ?? 0) > 0 && (
-                <div className="lib-verdict-palate">
-                  <span className="tn-label">Signature aroma</span>
-                  <GroupedTagPills tags={s.strain.review.aromas!} />
-                </div>
-              )}
-              {(s.strain.review.flavors?.length ?? 0) > 0 && (
-                <div className="lib-verdict-palate">
-                  <span className="tn-label">Signature taste</span>
-                  <GroupedTagPills tags={s.strain.review.flavors!} />
-                </div>
-              )}
-              {s.strain.review.effects.length > 0 && (
-                <div className="chips">
-                  {s.strain.review.effects.map((e) => (
-                    <span key={e} className="chip">
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {s.strain.review.negatives.length > 0 && (
-                <div className="chips">
-                  {s.strain.review.negatives.map((e) => (
-                    <span key={e} className="chip selected-danger">
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {s.strain.review.notes && <p>{s.strain.review.notes}</p>}
-              {!s.strain.review.notes &&
-                s.strain.review.effects.length === 0 &&
-                s.strain.review.negatives.length === 0 &&
-                (s.strain.review.aromas?.length ?? 0) === 0 &&
-                (s.strain.review.flavors?.length ?? 0) === 0 &&
-                (s.strain.review.time_of_day?.length ?? 0) === 0 && (
-                  <p className="lib-fine">A score only. Add time of day, palate, effects or notes whenever you like.</p>
-                )}
+              <button type="button" className="btn btn-sm" onClick={onReview}>
+                Edit strain review
+              </button>
             </div>
-            <button type="button" className="btn btn-sm" onClick={onReview}>
-              Edit strain review
-            </button>
+            {((s.strain.review.time_of_day?.length ?? 0) > 0 ||
+              (s.strain.review.aromas?.length ?? 0) > 0 ||
+              (s.strain.review.flavors?.length ?? 0) > 0 ||
+              s.strain.review.effects.length > 0 ||
+              s.strain.review.negatives.length > 0) && (
+              <div className="tn-grid lib-verdict-grid">
+                {(s.strain.review.time_of_day?.length ?? 0) > 0 && (
+                  <>
+                    <span className="tn-label">Best time</span>
+                    <span className="tn-tags">
+                      {s.strain.review.time_of_day!.map((tod) => (
+                        <span key={tod} className="tn-tag tn-tag-ink">
+                          {tod}
+                        </span>
+                      ))}
+                    </span>
+                  </>
+                )}
+                {(s.strain.review.aromas?.length ?? 0) > 0 && (
+                  <GroupedTagLine label="Signature aroma" tags={s.strain.review.aromas!} />
+                )}
+                {(s.strain.review.flavors?.length ?? 0) > 0 && (
+                  <GroupedTagLine label="Signature taste" tags={s.strain.review.flavors!} />
+                )}
+                {s.strain.review.effects.length > 0 && (
+                  <TagLine label="Effects" tags={s.strain.review.effects} />
+                )}
+                {s.strain.review.negatives.length > 0 && (
+                  <>
+                    <span className="tn-label">Downsides</span>
+                    <span className="tn-tags">
+                      {s.strain.review.negatives.map((e) => (
+                        <span key={e} className="tn-tag tn-tag-danger">
+                          {e}
+                        </span>
+                      ))}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+            {s.strain.review.notes && <p className="lib-verdict-notes">{s.strain.review.notes}</p>}
+            {!s.strain.review.notes &&
+              s.strain.review.effects.length === 0 &&
+              s.strain.review.negatives.length === 0 &&
+              (s.strain.review.aromas?.length ?? 0) === 0 &&
+              (s.strain.review.flavors?.length ?? 0) === 0 &&
+              (s.strain.review.time_of_day?.length ?? 0) === 0 && (
+                <p className="lib-fine">A score only. Add time of day, palate, effects or notes whenever you like.</p>
+              )}
           </>
         ) : (
           <>
