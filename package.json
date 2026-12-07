@@ -13,10 +13,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:docs": "node scripts/build-docs-html.mjs",
     "start": "node scripts/ensure-build.mjs && electron .",
     "electron": "electron .",
     "build:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1",
-    "dist:win": "npm run build && electron-builder --win",
+    "dist:win": "npm run build && npm run build:docs && electron-builder --win",
     "sample": "node scripts/build-sample-db.mjs",
     "test:backend": "node --test electron/backend.test.mjs",
     "test:unit": "node --import ./scripts/ts-loader.mjs --test src/*.test.ts"
@@ -62,12 +63,15 @@
       "!node_modules/tailscale-app-kit/dist/index.cjs"
     ],
     "extraFiles": [
-      "README.md",
-      "LICENSE",
       {
-        "from": "docs/TAILSCALE_SETUP.md",
-        "to": "docs/TAILSCALE_SETUP.md"
+        "from": "dist-docs/README.html",
+        "to": "README.html"
       },
+      {
+        "from": "dist-docs/TAILSCALE_SETUP.html",
+        "to": "TAILSCALE_SETUP.html"
+      },
+      "LICENSE",
       {
         "from": "sample-data/README.md",
         "to": "sample-data/README.md"

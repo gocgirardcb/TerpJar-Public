@@ -55,9 +55,13 @@ jobs:
           npm run test:backend
           npm run test:unit
 
-      - name: Build frontend and package Windows executables
+      - name: Build frontend, HTML docs, and package Windows executables
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           npm run build
+          node scripts/build-docs-html.mjs --out dist-docs --ref "$env:RELEASE_TAG"
           npx electron-builder --win --publish never
 
       - name: Stage release assets
@@ -80,8 +84,8 @@ jobs:
           if (-not $portableExe) { throw "Portable executable not found in release/" }
           Copy-Item $portableExe.FullName -Destination "dist-assets/TerpJar.$ver.exe"
 
-          Copy-Item "README.md" -Destination "dist-assets/README.md"
-          Copy-Item "docs/TAILSCALE_SETUP.md" -Destination "dist-assets/TAILSCALE_SETUP.md"
+          Copy-Item "dist-docs/README.html" -Destination "dist-assets/README.html"
+          Copy-Item "dist-docs/TAILSCALE_SETUP.html" -Destination "dist-assets/TAILSCALE_SETUP.html"
           Copy-Item "sample-data/terpjar-sample.json" -Destination "dist-assets/terpjar-sample.json"
           git archive --format=zip --prefix="TerpJar-$ver/" --output="dist-assets/TerpJar-$ver-source.zip" HEAD
 
