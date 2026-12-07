@@ -367,6 +367,10 @@ function configureSessionSecurity() {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
   });
+  // The app needs no web permissions: answer synchronous checks and device
+  // (HID / serial / USB) lookups with "no" too, not only interactive requests.
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setDevicePermissionHandler(() => false);
 
   const devUrl = getValidatedDevUrl();
   const csp = devUrl
@@ -431,22 +435,6 @@ function configureSessionSecurity() {
       });
     }
   });
-
-  session.defaultSession.webRequest.onBeforeSendHeaders(
-    {
-      urls: [
-        `http://127.0.0.1:${TERPJAR_LOCAL_PORT}/*`,
-        `http://localhost:${TERPJAR_LOCAL_PORT}/*`,
-      ],
-    },
-    (details, callback) => {
-      const requestHeaders = { ...details.requestHeaders };
-      if (remoteServer?.kit) {
-        requestHeaders["X-TS-Desktop-Token"] = remoteServer.kit.getDesktopToken();
-      }
-      callback({ requestHeaders });
-    },
-  );
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({

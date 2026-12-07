@@ -14,15 +14,17 @@ on:
         default: true
         type: boolean
 
+# Read-only by default. Only the publish job, which runs no repository or
+# dependency code, gets a token that can write releases.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release-windows:
+  build-windows:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Dependency install scripts run in this job; do not leave the
           # write-scoped token in .git/config for them to read.
@@ -40,7 +42,7 @@ jobs:
           if ($tag -ne "v$pkgVer") { throw "Tag '$tag' does not match package.json version '$pkgVer'" }
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: "npm"
@@ -90,24 +92,46 @@ jobs:
 
           Get-ChildItem dist-assets | Format-Table Name, Length -AutoSize
 
+      - name: Hand release assets to the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-assets
+          path: dist-assets/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-assets
+          path: dist-assets
+
       - name: Upload assets and publish GitHub Release
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
           PUBLISH_RELEASE: ${{ inputs.publish }}
         run: |
-          $ErrorActionPreference = "Stop"
-          $tag = $env:RELEASE_TAG.Trim()
-          $files = Get-ChildItem dist-assets -File | ForEach-Object { $_.FullName }
+          set -euo pipefail
+          tag="$(printf '%s' "$RELEASE_TAG" | tr -d '[:space:]')"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag '$tag' must look like v1.2.3"; exit 1; }
 
-          gh release view $tag -R ${{ github.repository }} | Out-Null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag @files -R ${{ github.repository }} --target $env:GITHUB_SHA --title "TerpJar $tag" --generate-notes --draft
-          } else {
-            gh release upload $tag @files -R ${{ github.repository }} --clobber
-          }
+          (cd dist-assets && tr -d '\r' < SHA256SUMS.txt | sha256sum --check --strict -)
 
-          if ($env:PUBLISH_RELEASE -eq "true") {
-            gh release edit $tag -R ${{ github.repository }} --draft=false --latest
-          }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist-assets/* --clobber
+          else
+            gh release create "$tag" dist-assets/* --target "$GITHUB_SHA" --title "TerpJar $tag" --generate-notes --draft
+          fi
+
+          if [[ "$PUBLISH_RELEASE" == "true" ]]; then
+            gh release edit "$tag" --draft=false --latest
+          fi

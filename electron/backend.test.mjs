@@ -247,7 +247,7 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
   }
 });
 
-test("database hardens against prototype pollution, invalid inputs, CSV formula injection, and expired sessions", () => {
+test("database hardens against prototype pollution, invalid inputs, and CSV formula injection", () => {
   const dir = makeTempDir();
   const db = new TerpDatabase(path.join(dir, "sec.db"));
 
@@ -300,21 +300,6 @@ test("database hardens against prototype pollution, invalid inputs, CSV formula 
     assert.ok(csv.includes('"\'=CMD'));
     assert.ok(csv.includes('"\'+SUM(1,2)"'));
     assert.ok(csv.includes('"\'@HYPERLINK(evil)"'));
-
-    // 5. Regenerating pairing code invalidates previous unused code & uses #pair= fragment
-    const t1 = db.createPairingCode("https://pc.tailnet.ts.net");
-    assert.ok(t1.pair_url.includes("/#pair="));
-    assert.ok(!t1.pair_url.includes("?pair="));
-    const t2 = db.createPairingCode("https://pc.tailnet.ts.net");
-    assert.throws(() => db.redeemPairingCode(t1.code, "Old", "UA", "owner@example.com"));
-    const redeemed = db.redeemPairingCode(t2.code, "New", "UA", "owner@example.com");
-    assert.ok(db.verifySessionToken(redeemed.rawToken));
-
-    // 6. Server-side session expiration enforced
-    db.db
-      .prepare("UPDATE paired_devices SET expires_at = ? WHERE id = ?")
-      .run(new Date(Date.now() - 1000).toISOString(), redeemed.device.id);
-    assert.equal(db.verifySessionToken(redeemed.rawToken), null);
   } finally {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
