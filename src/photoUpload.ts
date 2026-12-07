@@ -139,11 +139,6 @@ export async function preparePhotoAssets(
   }
 }
 
-export async function preparePhotoDataUrl(file: File): Promise<string> {
-  const { dataUrl } = await preparePhotoAssets(file);
-  return dataUrl;
-}
-
 /** Uploads one or more picked files and returns their stored filenames. */
 export async function uploadPhotoFiles(
   files: FileList | File[],

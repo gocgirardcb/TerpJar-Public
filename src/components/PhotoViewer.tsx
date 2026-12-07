@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "./Icons";
 import { getPhotoUrl } from "../api/client";
 import { PhotoThumb } from "./PhotoThumb";
 

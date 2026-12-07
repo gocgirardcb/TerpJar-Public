@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { AnalyticsSnapshot, Batch, BatchCategory } from "../types/domain";
 import { CATEGORY_LABELS, batchTitle, formatMoney } from "../types/domain";
 
@@ -122,6 +123,35 @@ function BandTable({ head, rows }: { head: string; rows: BandRow[] }) {
 
 export function PotencyView({ analytics, batches, currency }: PotencyViewProps) {
   const { potency, daily_trend_14d: trend } = analytics;
+  const [doseHoverIdx, setDoseHoverIdx] = useState<number | null>(null);
+  const [doseFocusIdx, setDoseFocusIdx] = useState<number | null>(null);
+  const [doseTapIdx, setDoseTapIdx] = useState<number | null>(null);
+  const doseBarsRef = useRef<HTMLDivElement>(null);
+
+  const [feltHoverId, setFeltHoverId] = useState<string | null>(null);
+  const [feltFocusId, setFeltFocusId] = useState<string | null>(null);
+  const [feltTapId, setFeltTapId] = useState<string | null>(null);
+  const scatterRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    if (doseTapIdx === null) return;
+    function onPointerDown(e: PointerEvent) {
+      if (doseBarsRef.current?.contains(e.target as Node)) return;
+      setDoseTapIdx(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [doseTapIdx]);
+
+  useEffect(() => {
+    if (feltTapId === null) return;
+    function onPointerDown(e: PointerEvent) {
+      if (scatterRef.current?.contains(e.target as Node)) return;
+      setFeltTapId(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [feltTapId]);
 
   const smokable = batches.filter((b) => b.category !== "edible");
   const labelled = smokable.filter((b) => b.thc_pct != null);
@@ -312,24 +342,62 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
           <div className="group-h">
             <h2>THC a day</h2>
             <span className="lbl num">
-              {mg(thisWeek)} mg this week · {mg(lastWeek)} mg last week
+              {(() => {
+                const idx = doseHoverIdx ?? doseFocusIdx ?? doseTapIdx;
+                const d = idx != null ? trend[idx] : undefined;
+                return d
+                  ? `${SHORT_FMT.format(new Date(`${d.date}T12:00:00`))} · ${mg(d.thc_mg)} mg THC · ${plural(d.hits, "session")}`
+                  : `${mg(thisWeek)} mg this week · ${mg(lastWeek)} mg last week`;
+              })()}
             </span>
           </div>
           {anyDose ? (
             <>
               <div
+                ref={doseBarsRef}
                 className="bars report-bars"
-                role="img"
+                role="group"
                 aria-label={`Milligrams of THC a day over the last 14 days: ${mg(thisWeek)} this week, ${mg(lastWeek)} the week before`}
+                onMouseLeave={() => setDoseHoverIdx(null)}
               >
-                {trend.map((d, i) => (
-                  <i
-                    key={d.date}
-                    className={`${i < trend.length - 7 ? "prev" : ""} ${i === trend.length - 1 ? "now" : ""}`}
-                    style={{ height: `${(d.thc_mg / trendMax) * 100}%` }}
-                    title={`${d.date}: ${mg(d.thc_mg)} mg THC · ${plural(d.hits, "session")}`}
-                  />
-                ))}
+                {trend.map((d, i) => {
+                  const activeIdx = doseHoverIdx ?? doseFocusIdx ?? doseTapIdx;
+                  const isActive = activeIdx === i;
+                  const label = `${SHORT_FMT.format(new Date(`${d.date}T12:00:00`))}: ${mg(d.thc_mg)} mg THC · ${plural(d.hits, "session")}`;
+                  return (
+                    <button
+                      key={d.date}
+                      type="button"
+                      aria-label={label}
+                      aria-pressed={doseTapIdx === i}
+                      title={label}
+                      onMouseEnter={() => setDoseHoverIdx(i)}
+                      onFocus={() => setDoseFocusIdx(i)}
+                      onBlur={() => setDoseFocusIdx((prev) => (prev === i ? null : prev))}
+                      onClick={() => setDoseTapIdx((prev) => (prev === i ? null : i))}
+                      style={{
+                        flex: 1,
+                        height: "100%",
+                        display: "flex",
+                        alignItems: "flex-end",
+                        padding: 0,
+                        border: 0,
+                        background: "transparent",
+                        cursor: "pointer",
+                        opacity: activeIdx !== null && !isActive ? 0.45 : 1,
+                      }}
+                    >
+                      <i
+                        className={`${i < trend.length - 7 ? "prev" : ""} ${i === trend.length - 1 ? "now" : ""}`}
+                        style={{
+                          width: "100%",
+                          height: `${(d.thc_mg / trendMax) * 100}%`,
+                          ...(isActive ? { opacity: 1, background: "var(--accent)" } : null),
+                        }}
+                      />
+                    </button>
+                  );
+                })}
               </div>
               <div className="bars-x">
                 <span>{SHORT_FMT.format(new Date(`${trend[0].date}T12:00:00`))}</span>
@@ -424,7 +492,17 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
         <section className="report-sec">
           <div className="group-h">
             <h2>Label vs felt</h2>
-            <span className="lbl">Lab THC % against your potency score</span>
+            {(() => {
+              const activeFeltId = feltHoverId ?? feltFocusId ?? feltTapId;
+              const activeFelt = activeFeltId ? felt.find((f) => f.b.id === activeFeltId) : undefined;
+              return (
+                <span className={activeFelt ? "lbl num" : "lbl"}>
+                  {activeFelt
+                    ? `${batchTitle(activeFelt.b)} · ${activeFelt.thc.toFixed(1)}% THC vs ${activeFelt.score.toFixed(1)} felt`
+                    : "Lab THC % against your potency score"}
+                </span>
+              );
+            })()}
           </div>
           {felt.length < 2 ? (
             <p className="report-empty">Review a few flower buys to see which jars hit harder than their label.</p>
@@ -432,10 +510,22 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
             <>
               <div className="scatter">
                 <svg
+                  ref={scatterRef}
                   viewBox="0 0 400 190"
-                  role="img"
+                  role="group"
                   aria-label={`Label THC percent against your potency score for ${felt.length} flower jars`}
+                  onMouseLeave={() => setFeltHoverId(null)}
                 >
+                  <line
+                    x1={px(xLo)}
+                    y1={py(yLo)}
+                    x2={px(xHi)}
+                    y2={py(10)}
+                    stroke="var(--line)"
+                    strokeWidth={1}
+                    strokeDasharray="4 4"
+                    aria-hidden="true"
+                  />
                   {yTicks.map((t) => (
                     <g key={t}>
                       <line className="scatter-grid" x1="30" x2="390" y1={py(t)} y2={py(t)} />
@@ -455,17 +545,44 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                       {t}%{i === xTicks.length - 1 ? " THC" : ""}
                     </text>
                   ))}
-                  {felt.map((f) => (
-                    <circle
-                      key={f.b.id}
-                      className={`scatter-dot ${outliers.get(f.b.id) ?? ""}`}
-                      cx={px(f.thc)}
-                      cy={py(f.score)}
-                      r={outliers.has(f.b.id) ? 6 : 5}
-                    >
-                      <title>{`${batchTitle(f.b)}: ${f.thc.toFixed(1)}% THC, felt ${f.score.toFixed(1)}`}</title>
-                    </circle>
-                  ))}
+                  {felt.map((f) => {
+                    const activeId = feltHoverId ?? feltFocusId ?? feltTapId;
+                    const isActive = activeId === f.b.id;
+                    const dotLabel = `${batchTitle(f.b)}: ${f.thc.toFixed(1)}% THC, felt ${f.score.toFixed(1)}`;
+                    const baseR = outliers.has(f.b.id) ? 6 : 5;
+                    return (
+                      <g
+                        key={f.b.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={dotLabel}
+                        aria-pressed={feltTapId === f.b.id}
+                        style={{ cursor: "pointer" }}
+                        onMouseEnter={() => setFeltHoverId(f.b.id)}
+                        onFocus={() => setFeltFocusId(f.b.id)}
+                        onBlur={() => setFeltFocusId((prev) => (prev === f.b.id ? null : prev))}
+                        onClick={() => setFeltTapId((prev) => (prev === f.b.id ? null : f.b.id))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setFeltTapId((prev) => (prev === f.b.id ? null : f.b.id));
+                          }
+                        }}
+                      >
+                        <circle cx={px(f.thc)} cy={py(f.score)} r={12} fill="transparent" />
+                        <circle
+                          className={`scatter-dot ${outliers.get(f.b.id) ?? ""}`}
+                          cx={px(f.thc)}
+                          cy={py(f.score)}
+                          r={isActive ? baseR + 1.5 : baseR}
+                          stroke={isActive ? "var(--ink)" : undefined}
+                          strokeWidth={isActive ? 2 : undefined}
+                        >
+                          <title>{dotLabel}</title>
+                        </circle>
+                      </g>
+                    );
+                  })}
                 </svg>
               </div>
               {harder.length + softer.length > 0 ? (

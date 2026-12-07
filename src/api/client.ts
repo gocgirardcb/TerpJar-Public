@@ -39,7 +39,7 @@ declare global {
   }
 }
 
-export function isDesktopApp(): boolean {
+function isDesktopApp(): boolean {
   return typeof window !== "undefined" && Boolean(window.terpjarDesktop);
 }
 
@@ -128,8 +128,27 @@ export const api = {
   },
 
   async bootstrap(): Promise<BootstrapPayload> {
-    if (isDesktopApp()) return desktop().invoke("cmd_bootstrap");
-    return httpJson("/api/bootstrap");
+    const payload = isDesktopApp()
+      ? await desktop().invoke<BootstrapPayload>("cmd_bootstrap", { lean: true })
+      : await httpJson<BootstrapPayload>("/api/bootstrap?lean=1");
+    if (payload.strains.some((s) => !s.batches || s.batches.length === 0)) {
+      const byStrain = new Map<string, Batch[]>();
+      for (const b of payload.batches) {
+        if (!b.strain_id) continue;
+        let list = byStrain.get(b.strain_id);
+        if (!list) {
+          list = [];
+          byStrain.set(b.strain_id, list);
+        }
+        list.push(b);
+      }
+      for (const s of payload.strains) {
+        if (!s.batches || s.batches.length === 0) {
+          s.batches = byStrain.get(s.strain.id) ?? [];
+        }
+      }
+    }
+    return payload;
   },
 
   async logHit(input: LogHitInput): Promise<{ hit: Hit; batch: Batch | null; pools?: StashPools }> {
@@ -487,7 +506,9 @@ export const api = {
     connect();
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
-      onSync();
+      if (!es || es.readyState !== EventSource.OPEN) {
+        onSync();
+      }
       if (es && es.readyState === EventSource.CLOSED && !retryTimer) connect();
     };
     document.addEventListener("visibilitychange", onVis);

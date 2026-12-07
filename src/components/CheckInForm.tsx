@@ -245,7 +245,6 @@ export function CheckInForm({
       existingCheckin?.tastes ?? last?.tastes ?? [],
       existingCheckin?.effects ?? [],
       existingCheckin?.negatives ?? [],
-      existingCheckin?.moments ?? [],
       existingCheckin?.note ?? "",
     ]),
   );
@@ -263,7 +262,6 @@ export function CheckInForm({
       tastes,
       effects,
       negatives,
-      moments,
       note,
     ]) !== initialSnap.current || deductHit;
 

@@ -24,7 +24,7 @@ export function useSlashToFocus(ref: RefObject<HTMLInputElement | null>) {
       if (
         e.key === "/" &&
         !typing &&
-        !document.querySelector(".modal-backdrop, .lib-quick-pop, .menu-list")
+        !document.querySelector(".modal-backdrop, .menu-list")
       ) {
         e.preventDefault();
         ref.current?.focus();
@@ -50,12 +50,21 @@ export function useAccessionNumbers(batches: Batch[]) {
 
 /** Top terpenes as plain name / % rows (Ledger adds dotted leaders via CSS). */
 export function TopTerps({ terpenes, limit = 3 }: { terpenes: TerpeneEntry[]; limit?: number }) {
-  if (terpenes.length === 0 || limit <= 0) return null;
-  const measured = terpenes.filter((t) => t.pct > 0).sort((x, y) => y.pct - x.pct);
-  const named = terpenes.filter((t) => !(t.pct > 0));
-  const sorted = [...measured, ...named];
-  const shown = sorted.slice(0, limit);
-  const rest = sorted.length - shown.length;
+  const { shown, rest, restTitle } = useMemo(() => {
+    if (terpenes.length === 0 || limit <= 0) {
+      return { shown: [] as TerpeneEntry[], rest: 0, restTitle: "" };
+    }
+    const measured = terpenes.filter((t) => t.pct > 0).sort((x, y) => y.pct - x.pct);
+    const named = terpenes.filter((t) => !(t.pct > 0));
+    const sorted = [...measured, ...named];
+    const sliced = sorted.slice(0, limit);
+    return {
+      shown: sliced,
+      rest: sorted.length - sliced.length,
+      restTitle: sorted.slice(limit).map((t) => t.name).join(", "),
+    };
+  }, [terpenes, limit]);
+  if (shown.length === 0) return null;
   return (
     <div className="terps">
       {shown.map((t) => (
@@ -70,7 +79,7 @@ export function TopTerps({ terpenes, limit = 3 }: { terpenes: TerpeneEntry[]; li
         </div>
       ))}
       {rest > 0 && (
-        <div className="terp terp-more" title={sorted.slice(limit).map((t) => t.name).join(", ")}>
+        <div className="terp terp-more" title={restTitle}>
           +{rest} more
         </div>
       )}
@@ -78,7 +87,7 @@ export function TopTerps({ terpenes, limit = 3 }: { terpenes: TerpeneEntry[]; li
   );
 }
 
-function fmtDoseMg(n: number): string {
+export function fmtDoseMg(n: number): string {
   const r = Math.round(n * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
@@ -187,34 +196,111 @@ export function MoreMenu({ items, label = "More" }: { items: MenuItem[]; label?:
       });
     };
     updatePosition();
+    const raf = window.requestAnimationFrame(() => {
+      const first = listRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
+      first?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [open, items.length]);
 
   useEffect(() => {
     if (!open) return;
+
+    const startScroll = new Map<EventTarget, { x: number; y: number }>();
+    startScroll.set(document, { x: window.scrollX, y: window.scrollY });
+    startScroll.set(window, { x: window.scrollX, y: window.scrollY });
+    let ancestor: HTMLElement | null = wrapRef.current;
+    while (ancestor) {
+      startScroll.set(ancestor, { x: ancestor.scrollLeft, y: ancestor.scrollTop });
+      ancestor = ancestor.parentElement;
+    }
+
+    function closeWithFocusIfInside() {
+      const inside = Boolean(listRef.current?.contains(document.activeElement));
+      setOpen(false);
+      if (inside) {
+        btnRef.current?.focus({ preventScroll: true });
+      }
+    }
+
     function onDown(e: MouseEvent) {
       const target = e.target as Node;
       if (wrapRef.current?.contains(target) || listRef.current?.contains(target)) return;
       setOpen(false);
     }
+
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        btnRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (e.key === "Tab") {
+        if (listRef.current?.contains(document.activeElement)) {
+          btnRef.current?.focus({ preventScroll: true });
+        }
+        setOpen(false);
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      const menuItems = listRef.current
+        ? [...listRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
+        : [];
+      if (menuItems.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = menuItems.indexOf(document.activeElement as HTMLButtonElement);
+      let nextIdx = 0;
+      if (e.key === "ArrowDown") {
+        nextIdx = idx < 0 ? 0 : (idx + 1) % menuItems.length;
+      } else if (e.key === "ArrowUp") {
+        nextIdx = idx < 0 ? menuItems.length - 1 : (idx - 1 + menuItems.length) % menuItems.length;
+      } else if (e.key === "Home") {
+        nextIdx = 0;
+      } else if (e.key === "End") {
+        nextIdx = menuItems.length - 1;
+      }
+      menuItems[nextIdx]?.focus({ preventScroll: true });
+    }
+
+    function onScroll(e: Event) {
+      const target = e.target;
+      if (!target) return;
+      if (target instanceof Node && listRef.current?.contains(target)) return;
+      const base = startScroll.get(target);
+      if (!base) return;
+      const x =
+        target === document || target === window
+          ? window.scrollX
+          : target instanceof HTMLElement
+            ? target.scrollLeft
+            : 0;
+      const y =
+        target === document || target === window
+          ? window.scrollY
+          : target instanceof HTMLElement
+            ? target.scrollTop
+            : 0;
+      if (Math.abs(x - base.x) >= 8 || Math.abs(y - base.y) >= 8) {
+        closeWithFocusIfInside();
       }
     }
-    function onScrollOrResize() {
-      setOpen(false);
+
+    function onResize() {
+      closeWithFocusIfInside();
     }
+
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onScrollOrResize);
-    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onResize);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onScrollOrResize);
-      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
 
@@ -246,6 +332,7 @@ export function MoreMenu({ items, label = "More" }: { items: MenuItem[]; label?:
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpen(false);
+                  btnRef.current?.focus({ preventScroll: true });
                   it.onSelect();
                 }}
               >

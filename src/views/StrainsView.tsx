@@ -7,7 +7,6 @@ import type {
   StrainReviewInput,
   StrainSummary,
   StrainType,
-  TerpeneEntry,
   UpdateCheckInInput,
 } from "../types/domain";
 import {
@@ -25,8 +24,8 @@ import {
 import { TerpFingerprint, terpColorVar } from "../components/TerpFingerprint";
 import { PhotoThumb } from "../components/PhotoThumb";
 import { PhotoViewer, type PhotoSlide } from "../components/PhotoViewer";
-import { jarClock, strainClock } from "../clock";
-import { entriesOf, journalOfStrain, profileOf, type JournalEntry } from "../tasting";
+import { jarClock, strainClock, type ClockModel } from "../clock";
+import { entriesOf, journalOfStrain, type JournalEntry } from "../tasting";
 import { CheckInForm, TREND_LABELS } from "../components/CheckInForm";
 import { FlavorDrawer, GroupedTagPills } from "../components/FlavorDrawer";
 import { MoreMenu, shortDate, useAccessionNumbers, useSlashToFocus, type MenuItem } from "../components/JarParts";
@@ -35,6 +34,8 @@ import type { ReviewDialogMode } from "../components/ReviewModal";
 import { MergeStrainModal, RenameStrainModal, StrainReviewModal } from "../components/StrainDialogs";
 import { similarStrains } from "../strainMatch";
 import { usePrefs } from "../prefs";
+
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 export interface StrainActions {
   rename: (summary: StrainSummary, name: string) => Promise<void>;
@@ -131,7 +132,10 @@ export function StrainsView({
   useSlashToFocus(searchRef);
 
   const accession = useAccessionNumbers(batches);
-  const profiles = useMemo(() => new Map(strains.map((s) => [s.strain.id, profileOf(s.batches)])), [strains]);
+  const strainClocks = useMemo(
+    () => new Map(strains.map((s) => [s.strain.id, strainClock(s.batches)])),
+    [strains],
+  );
   const [renaming, setRenaming] = useState<StrainSummary | null>(null);
   const [reviewing, setReviewing] = useState<StrainSummary | null>(null);
   const [merging, setMerging] = useState<{ source: StrainSummary; targetId?: string } | null>(null);
@@ -153,13 +157,12 @@ export function StrainsView({
     onFocusHandled();
   }, [focusStrainId, strains, onFocusHandled]);
 
-  const q = query.trim().toLowerCase();
-  const filtered = strains
-    .filter((s) => {
-      if (typeFilter !== "all" && s.strain.strain_type !== typeFilter) return false;
-      if (buyAgainOnly && !s.rebuy) return false;
-      if (q) {
-        const hay = [
+  const searchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of strains) {
+      map.set(
+        s.strain.id,
+        [
           s.strain.name,
           s.strain.lineage,
           ...(s.strain.review ? [s.strain.review.notes, ...s.strain.review.effects, ...s.strain.review.negatives] : []),
@@ -181,18 +184,31 @@ export function StrainsView({
           ...s.batches.flatMap((b) => b.checkins.flatMap((c) => [...c.aromas, ...c.tastes, c.note])),
         ]
           .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      const byName = a.strain.name.localeCompare(b.strain.name, undefined, { sensitivity: "base" });
-      if (sort === "rating") return (b.avg_rating ?? -1) - (a.avg_rating ?? -1) || byName;
-      if (sort === "recent") return lastBought(b).localeCompare(lastBought(a)) || byName;
-      if (sort === "most") return b.batch_count - a.batch_count || b.total_hits - a.total_hits || byName;
-      return byName;
-    });
+          .toLowerCase(),
+      );
+    }
+    return map;
+  }, [strains]);
+
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      strains
+        .filter((s) => {
+          if (typeFilter !== "all" && s.strain.strain_type !== typeFilter) return false;
+          if (buyAgainOnly && !s.rebuy) return false;
+          if (q && !(searchIndex.get(s.strain.id) ?? "").includes(q)) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const byName = NAME_COLLATOR.compare(a.strain.name, b.strain.name);
+          if (sort === "rating") return (b.avg_rating ?? -1) - (a.avg_rating ?? -1) || byName;
+          if (sort === "recent") return lastBought(b).localeCompare(lastBought(a)) || byName;
+          if (sort === "most") return b.batch_count - a.batch_count || b.total_hits - a.total_hits || byName;
+          return byName;
+        }),
+    [strains, typeFilter, buyAgainOnly, q, searchIndex, sort],
+  );
 
   const current = filtered.find((s) => s.strain.id === selectedId) ?? filtered[0] ?? null;
 
@@ -203,9 +219,14 @@ export function StrainsView({
     if (singleColumn()) document.querySelector(".main-viewport")?.scrollTo({ top: 0 });
   }
 
-  const totalBuys = strains.reduce((n, s) => n + s.batch_count, 0);
-  const totalSpent = strains.reduce((n, s) => n + s.total_spent, 0);
-  const rebuyCount = strains.filter((s) => s.rebuy).length;
+  const { totalBuys, totalSpent, rebuyCount } = useMemo(
+    () => ({
+      totalBuys: strains.reduce((n, s) => n + s.batch_count, 0),
+      totalSpent: strains.reduce((n, s) => n + s.total_spent, 0),
+      rebuyCount: strains.filter((s) => s.rebuy).length,
+    }),
+    [strains],
+  );
 
   return (
     <>
@@ -315,7 +336,7 @@ export function StrainsView({
                     aria-current={selected ? "true" : undefined}
                     onClick={() => openStrain(s.strain.id)}
                   >
-                    <TerpFingerprint model={strainClock(s.batches)} size={30} />
+                    <TerpFingerprint model={strainClocks.get(s.strain.id)} size={30} />
                     <span className="lib-row-text">
                       <span className="lib-row-name">{s.strain.name}</span>
                       <span className="lib-row-sub num">
@@ -355,7 +376,7 @@ export function StrainsView({
               key={current.strain.id}
               summary={current}
               accession={accession}
-              profile={profiles.get(current.strain.id) ?? []}
+              clockModel={strainClocks.get(current.strain.id) ?? strainClock(current.batches)}
               currency={currency}
               onBack={() => {
                 setPageOpen(false);
@@ -418,7 +439,7 @@ export function StrainsView({
 interface StrainPageProps {
   summary: StrainSummary;
   accession: Map<string, string>;
-  profile: TerpeneEntry[];
+  clockModel: ClockModel;
   currency: string;
   strains: StrainSummary[];
   settings?: AppSettings;
@@ -439,7 +460,7 @@ interface StrainPageProps {
 function StrainPage({
   summary,
   accession,
-  profile,
+  clockModel,
   currency,
   strains,
   settings,
@@ -452,7 +473,10 @@ function StrainPage({
   onMerge,
 }: StrainPageProps) {
   const s = summary;
-  const lookalike = similarStrains(s.strain.name, strains, s.strain.id)[0] ?? null;
+  const lookalike = useMemo(
+    () => similarStrains(s.strain.name, strains, s.strain.id)[0] ?? null,
+    [s.strain.name, strains, s.strain.id],
+  );
   const withLabel = s.batches.filter((b) => b.terpenes.length).length;
   const menu: MenuItem[] = [
     { label: s.strain.review ? "Edit strain review…" : "Rate this strain…", onSelect: onReview },
@@ -476,8 +500,12 @@ function StrainPage({
         ]
       : []),
   ];
-  const batches = [...s.batches].sort(
-    (a, b) => b.purchase_date.localeCompare(a.purchase_date) || b.created_at.localeCompare(a.created_at),
+  const batches = useMemo(
+    () =>
+      [...s.batches].sort(
+        (a, b) => b.purchase_date.localeCompare(a.purchase_date) || b.created_at.localeCompare(a.created_at),
+      ),
+    [s.batches],
   );
   const reviews = batches.flatMap((b) => (b.reviews?.length ? b.reviews : b.review ? [b.review] : []));
   const last = lastBought(s);
@@ -491,10 +519,14 @@ function StrainPage({
   const effectiveScope = scoped ? scope : "all";
   const shown = scoped ? [scoped] : batches;
 
-  const entryCount = batches.reduce((n, b) => n + entriesOf(b).length, 0);
+  const entriesByBatch = useMemo(() => new Map(batches.map((b) => [b.id, entriesOf(b)])), [batches]);
+  const entryCount = useMemo(
+    () => batches.reduce((n, b) => n + (entriesByBatch.get(b.id)?.length ?? 0), 0),
+    [batches, entriesByBatch],
+  );
   // The newest entry on the most recent buy that has any
   // First-impression entries carry no score, so they don't count as "rated"
-  const scored = (b: Batch) => entriesOf(b).filter((e) => e.overall != null);
+  const scored = (b: Batch) => (entriesByBatch.get(b.id) ?? []).filter((e) => e.overall != null);
   const latestRated = batches.find((b) => scored(b).length > 0) ?? null;
   const latestOverall = latestRated ? scored(latestRated)[0].overall : null;
 
@@ -506,11 +538,15 @@ function StrainPage({
   };
   const ratedBatches = batches.filter((b) => batchScore(b) != null);
   /** A batch's downsides, with what was wrong with the batch/hardware itself listed first. */
-  const flawsOf = (b: Batch) => {
-    const bRevs = b.reviews?.length ? b.reviews : b.review ? [b.review] : [];
-    const all = [...new Set([...(b.bud_flaws ?? []), ...bRevs.flatMap((r) => r.negatives)])];
-    return [...all.filter((n) => isConditionTag(n)), ...all.filter((n) => !isConditionTag(n))];
-  };
+  const flawsByBatch = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const b of batches) {
+      const bRevs = b.reviews?.length ? b.reviews : b.review ? [b.review] : [];
+      const all = [...new Set([...(b.bud_flaws ?? []), ...bRevs.flatMap((r) => r.negatives)])];
+      map.set(b.id, [...all.filter((n) => isConditionTag(n)), ...all.filter((n) => !isConditionTag(n))]);
+    }
+    return map;
+  }, [batches]);
 
   const scoreBatch = scoped ?? batches.find((b) => b.review) ?? null;
   const scoreEntry = scoped ? scored(scoped)[0] ?? null : latestRated ? scored(latestRated)[0] : null;
@@ -528,9 +564,9 @@ function StrainPage({
   ];
 
   // Terpenes: scoped buy or strain average next to the measured range across buys
-  const labelled = batches.filter((b) => b.terpenes.length > 0);
-  const activeClock = scoped ? jarClock(scoped.terpenes) : strainClock(batches);
-  const batchClocks = labelled.map((b) => jarClock(b.terpenes));
+  const labelled = useMemo(() => batches.filter((b) => b.terpenes.length > 0), [batches]);
+  const activeClock = scoped ? jarClock(scoped.terpenes) : clockModel;
+  const batchClocks = useMemo(() => labelled.map((b) => jarClock(b.terpenes)), [labelled]);
   const terpRows = [...activeClock.spokes, ...activeClock.off]
     .filter((s) => s.kind !== "none")
     .map((s) => {
@@ -549,7 +585,7 @@ function StrainPage({
         hasRange,
       };
     })
-    .sort((a, b) => Number(b.pct > 0) - Number(a.pct > 0) || b.pct - a.pct || a.name.localeCompare(b.name))
+    .sort((a, b) => Number(b.pct > 0) - Number(a.pct > 0) || b.pct - a.pct || NAME_COLLATOR.compare(a.name, b.name))
     .slice(0, 6);
   const terpScale = Math.max(0.1, ...terpRows.map((r) => r.hi)) * 1.08;
   const hasAnyRange = terpRows.some((r) => r.hasRange);
@@ -664,8 +700,7 @@ function StrainPage({
 
       <header className="lib-head">
         <TerpFingerprint
-          model={strainClock(s.batches)}
-          terpenes={profile}
+          model={clockModel}
           size={88}
           detail={{
             title: s.strain.name,
@@ -818,6 +853,7 @@ function StrainPage({
               const n = batchScore(b);
               const low = n != null && s.avg_rating != null && n <= s.avg_rating - 3; // 1.5 on the old 1-5 scale
               const bNum = batchNumber(b);
+              const batchFlaws = flawsByBatch.get(b.id) ?? [];
               return (
                 <button
                   key={b.id}
@@ -832,7 +868,7 @@ function StrainPage({
                     <span className="lib-batch-s">
                       {shortDate(b.purchase_date)}
                       {n == null ? " · not reviewed" : ""}
-                      {flawsOf(b).length ? ` · ${flawsOf(b).slice(0, 3).join(", ").toLowerCase()}` : ""}
+                      {batchFlaws.length ? ` · ${batchFlaws.slice(0, 3).join(", ").toLowerCase()}` : ""}
                     </span>
                     {bNum && <span className="lib-batch-code num">{bNum}</span>}
                   </span>
@@ -1351,7 +1387,17 @@ function JournalLogSection({
       )}
 
       {composer === "nose" && targetNoseBatch && (
-        <div className="jlog-composer">
+        <div
+          className="jlog-composer"
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              if (noseAromas.length > 0 || noseFlaws.length > 0 || noseNote.trim().length > 0) {
+                void submitNewFirstImpression();
+              }
+            }
+          }}
+        >
           <div className="jlog-comp-head">
             <b>Log first impression</b>
             {batches.length > 1 && (
@@ -1451,6 +1497,12 @@ function JournalLogSection({
             placeholder="Where this works best, cure change, pairing, or reminder…"
             value={noteBody}
             onChange={(e) => setNoteBody(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                e.preventDefault();
+                void submitNewNote();
+              }
+            }}
           />
           <div className="ci-foot">
             <button type="button" className="btn btn-sm" onClick={() => setComposer("none")}>
@@ -1702,7 +1754,15 @@ function JournalEntryRow({
   if (editing && entry.kind === "nose" && entry.batch) {
     const condTags = conditionTagsForCategory(entry.batch.category, settings);
     return (
-      <div className="tn-entry tn-entry-edit">
+      <div
+        className="tn-entry tn-entry-edit"
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            e.preventDefault();
+            void saveFirstImpressionEdit();
+          }
+        }}
+      >
         <div className="tn-head">
           <b>{shortDate(entry.date)}</b>
           <span className="tn-kind">Edit first impression</span>
@@ -1786,6 +1846,12 @@ function JournalEntryRow({
           maxLength={4000}
           value={noteDraft}
           onChange={(e) => setNoteDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              void saveNoteEdit();
+            }
+          }}
         />
         <div className="ci-foot">
           <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>

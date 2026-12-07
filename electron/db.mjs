@@ -147,11 +147,6 @@ export const DEFAULT_MIX_PRESETS = [
   },
 ];
 
-export const ALLOWED_INGESTIBLE_KINDS = new Set([
-  "",
-  ...DEFAULT_INGESTIBLE_KINDS.map((k) => k.id),
-  ...Object.keys(LEGACY_INGESTIBLE_LABELS),
-]);
 export const POOLED_CATEGORIES = new Set(["flower", "concentrate"]);
 export const ALLOWED_UNITS = new Set(["g", "mL", "mg"]);
 export const ALLOWED_STATUSES = new Set(["active", "empty", "archived"]);
@@ -186,8 +181,6 @@ export const ALLOWED_THEMES = new Set(["system", "light", "dark"]);
 export const ALLOWED_CURRENCIES = new Set(["$", "€", "£"]);
 
 export const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90 days
-const PAIR_WINDOW_MS = 15 * 60 * 1000;
-const MAX_PAIR_FAILS = 5;
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
 const MAX_IMPORT_ITEMS = 50_000;
 
@@ -596,6 +589,24 @@ function parseSmellAngle(val) {
   return val;
 }
 
+const CANON_TERPENE_CACHE_MAX = 2048;
+const _canonTerpeneCache = new Map();
+const _strippedTerpeneCache = new Map();
+
+function clearCanonicalTerpeneCache() {
+  _canonTerpeneCache.clear();
+  _strippedTerpeneCache.clear();
+}
+
+function cacheBoundedSet(map, key, val) {
+  if (map.size >= CANON_TERPENE_CACHE_MAX) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+  return val;
+}
+
 /**
  * Folds lab-label spellings onto one name: "β-Pinene" and "alpha-pinene" both
  * become "Pinene", "d-Limonene" becomes "Limonene". Unknown names pass through.
@@ -603,26 +614,49 @@ function parseSmellAngle(val) {
 export function canonicalTerpeneName(raw, extraNames = null) {
   const name = String(raw || "").trim();
   if (!name) return "";
+  let hasExtra = false;
+  if (extraNames != null) {
+    if (Array.isArray(extraNames)) hasExtra = extraNames.length > 0;
+    else if (typeof extraNames.size === "number") hasExtra = extraNames.size > 0;
+    else hasExtra = true;
+  }
+  if (!hasExtra && _canonTerpeneCache.has(name)) {
+    return _canonTerpeneCache.get(name);
+  }
   const lower = name.toLowerCase();
   const findExtra = (key) => {
-    if (!extraNames) return null;
+    if (!hasExtra) return null;
     for (const n of extraNames) {
       if (n.toLowerCase() === key) return n;
     }
     return null;
   };
-  if (CANONICAL_BY_KEY.has(lower)) return CANONICAL_BY_KEY.get(lower);
-  if (TERPENE_ALIASES.has(lower)) return TERPENE_ALIASES.get(lower);
-  const directExtra = findExtra(lower);
-  if (directExtra) return directExtra;
-  const stripped = lower
-    .replace(/^(?:(?:\([+-rsze]+\)|alpha|beta|gamma|delta|trans|cis|[αβγδΔabdl])[\s-]+)+/iu, "")
-    .replace(/^(delta[\s-]*|δ|Δ)?3[\s-]+/iu, "");
-  if (CANONICAL_BY_KEY.has(stripped)) return CANONICAL_BY_KEY.get(stripped);
-  if (TERPENE_ALIASES.has(stripped)) return TERPENE_ALIASES.get(stripped);
-  const strippedExtra = findExtra(stripped);
-  if (strippedExtra) return strippedExtra;
-  return name;
+  let resolved;
+  if (CANONICAL_BY_KEY.has(lower)) resolved = CANONICAL_BY_KEY.get(lower);
+  else if (TERPENE_ALIASES.has(lower)) resolved = TERPENE_ALIASES.get(lower);
+  else {
+    const directExtra = findExtra(lower);
+    if (directExtra) resolved = directExtra;
+    else {
+      let stripped = _strippedTerpeneCache.get(lower);
+      if (stripped === undefined) {
+        stripped = lower
+          .replace(/^(?:(?:\([+-rsze]+\)|alpha|beta|gamma|delta|trans|cis|[αβγδΔabdl])[\s-]+)+/iu, "")
+          .replace(/^(delta[\s-]*|δ|Δ)?3[\s-]+/iu, "");
+        cacheBoundedSet(_strippedTerpeneCache, lower, stripped);
+      }
+      if (CANONICAL_BY_KEY.has(stripped)) resolved = CANONICAL_BY_KEY.get(stripped);
+      else if (TERPENE_ALIASES.has(stripped)) resolved = TERPENE_ALIASES.get(stripped);
+      else {
+        const strippedExtra = findExtra(stripped);
+        resolved = strippedExtra || name;
+      }
+    }
+  }
+  if (!hasExtra) {
+    cacheBoundedSet(_canonTerpeneCache, name, resolved);
+  }
+  return resolved;
 }
 
 /** Canonical names, with variants of one terpene summed into a single entry. */
@@ -1027,6 +1061,40 @@ function sanitizeSettingsObject(settings, fallback = defaultSettings()) {
   };
 }
 
+export function pickRemoteSafeSettings(incoming, current) {
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
+    throw new ValidationError("Invalid settings payload.");
+  }
+  return {
+    ...current,
+    ...(incoming.theme !== undefined ? { theme: incoming.theme } : {}),
+    ...(incoming.currency_symbol !== undefined ? { currency_symbol: incoming.currency_symbol } : {}),
+    ...(incoming.default_doses !== undefined ? { default_doses: incoming.default_doses } : {}),
+    ...(incoming.custom_methods !== undefined ? { custom_methods: incoming.custom_methods } : {}),
+    ...(incoming.methods_by_category !== undefined
+      ? { methods_by_category: incoming.methods_by_category }
+      : {}),
+    ...(incoming.concentrate_kinds !== undefined
+      ? { concentrate_kinds: incoming.concentrate_kinds }
+      : {}),
+    ...(incoming.ingestible_kinds !== undefined
+      ? { ingestible_kinds: incoming.ingestible_kinds }
+      : {}),
+    ...(incoming.condition_tags_by_category !== undefined
+      ? { condition_tags_by_category: incoming.condition_tags_by_category }
+      : {}),
+    ...(incoming.mix_presets !== undefined ? { mix_presets: incoming.mix_presets } : {}),
+    ...(incoming.buy_defaults !== undefined ? { buy_defaults: incoming.buy_defaults } : {}),
+  };
+}
+
+export function deleteOrphanPhotos(db, photoStore, candidates) {
+  if (!db || !photoStore) return;
+  for (const orphan of db.getUnreferencedPhotos(candidates)) {
+    photoStore.delete(orphan);
+  }
+}
+
 export class TerpDatabase {
   constructor(dbPath) {
     this.dbPath = dbPath;
@@ -1043,15 +1111,57 @@ export class TerpDatabase {
       PRAGMA foreign_keys = ON;
       PRAGMA busy_timeout = 5000;
       PRAGMA synchronous = NORMAL;
+      PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -32000;
+      PRAGMA mmap_size = 268435456;
     `);
+    this._stmts = new Map();
+    this._settingsCache = null;
+    this._analyticsCache = null;
+    this._customTerpenesCache = null;
+    this._dataRev = 0;
     this.migrate();
   }
 
+  _stmt(sql) {
+    let stmt = this._stmts.get(sql);
+    if (stmt) {
+      this._stmts.delete(sql);
+      this._stmts.set(sql, stmt);
+      return stmt;
+    }
+    stmt = this.db.prepare(sql);
+    if (sql.length <= 400 || !sql.includes(" IN (")) {
+      if (this._stmts.size >= 512) {
+        const oldest = this._stmts.keys().next().value;
+        if (oldest !== undefined) this._stmts.delete(oldest);
+      }
+      this._stmts.set(sql, stmt);
+    }
+    return stmt;
+  }
+
+  _clearStmts() {
+    this._stmts.clear();
+  }
+
+  _bumpRev() {
+    this._dataRev += 1;
+    this._analyticsCache = null;
+  }
+
   close() {
+    try {
+      this.db.exec("PRAGMA optimize;");
+    } catch {
+      // ignore if already closed
+    }
+    this._clearStmts();
     this.db.close();
   }
 
   migrate() {
+    this._clearStmts();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS strains (
         id TEXT PRIMARY KEY,
@@ -1627,30 +1737,38 @@ export class TerpDatabase {
         upd.run(new Date(baseMs + SESSION_TTL_MS).toISOString(), r.id);
       }
     }
+
+    // Covering & ordering indexes created after all column/table migrations finish
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_hits_batch_method_count ON hits(batch_id, method, count);
+      CREATE INDEX IF NOT EXISTS idx_batches_cat_status ON batches(category, status, purchase_date DESC, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_reviews_batch_order ON reviews(batch_id, created_at DESC, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_checkins_order ON checkins(created_at DESC, id ASC);
+      CREATE INDEX IF NOT EXISTS idx_checkins_partner ON checkins(partner_batch_id);
+      CREATE INDEX IF NOT EXISTS idx_checkins_hit ON checkins(hit_id);
+      CREATE INDEX IF NOT EXISTS idx_notes_order ON notes(created_at DESC, id ASC);
+    `);
+    this._clearStmts();
   }
 
   getPoolWeightedPricePerUnit(category) {
     if (!isPooledCategory(category)) return 0;
-    const active = this.db
-      .prepare(
-        `SELECT COALESCE(SUM(price), 0) AS total_price,
-                COALESCE(SUM(initial_amount), 0) AS total_amt
-         FROM batches
-         WHERE status = 'active' AND category = ? AND unit = 'g' AND initial_amount > 0 AND price > 0`,
-      )
-      .get(category);
+    const active = this._stmt(
+      `SELECT COALESCE(SUM(price), 0) AS total_price,
+              COALESCE(SUM(initial_amount), 0) AS total_amt
+       FROM batches
+       WHERE status = 'active' AND category = ? AND unit = 'g' AND initial_amount > 0 AND price > 0`,
+    ).get(category);
     if (active && Number(active.total_amt) > 0) {
       return Number(active.total_price) / Number(active.total_amt);
     }
-    const recent = this.db
-      .prepare(
-        `SELECT price, initial_amount
-         FROM batches
-         WHERE category = ? AND unit = 'g' AND initial_amount > 0 AND price > 0
-         ORDER BY purchase_date DESC, created_at DESC
-         LIMIT 5`,
-      )
-      .all(category);
+    const recent = this._stmt(
+      `SELECT price, initial_amount
+       FROM batches
+       WHERE category = ? AND unit = 'g' AND initial_amount > 0 AND price > 0
+       ORDER BY purchase_date DESC, created_at DESC
+       LIMIT 5`,
+    ).all(category);
     const totalAmt = recent.reduce((s, r) => s + Number(r.initial_amount), 0);
     const totalPrice = recent.reduce((s, r) => s + Number(r.price), 0);
     return totalAmt > 0 ? totalPrice / totalAmt : 0;
@@ -1660,15 +1778,11 @@ export class TerpDatabase {
     if (!isPooledCategory(category)) {
       throw new ValidationError("Invalid stash pool category.");
     }
-    const row = this.db
-      .prepare("SELECT * FROM stash_pools WHERE category = ?")
-      .get(category);
-    const activeRow = this.db
-      .prepare(
-        `SELECT COUNT(*) AS c, COALESCE(SUM(initial_amount), 0) AS active_init
-         FROM batches WHERE status = 'active' AND category = ?`,
-      )
-      .get(category);
+    const row = this._stmt("SELECT * FROM stash_pools WHERE category = ?").get(category);
+    const activeRow = this._stmt(
+      `SELECT COUNT(*) AS c, COALESCE(SUM(initial_amount), 0) AS active_init
+       FROM batches WHERE status = 'active' AND category = ?`,
+    ).get(category);
     const avgPrice = this.getPoolWeightedPricePerUnit(category);
     return {
       category,
@@ -1705,42 +1819,32 @@ export class TerpDatabase {
         : Math.max(cur.cycle_bought_amount, rounded);
     const nextHits = rounded === 0 && cur.active_batch_count === 0 ? 0 : cur.cycle_hits;
 
-    this.db
-      .prepare(
-        `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(category) DO UPDATE SET
-           remaining_amount = excluded.remaining_amount,
-           cycle_bought_amount = excluded.cycle_bought_amount,
-           cycle_hits = excluded.cycle_hits,
-           updated_at = excluded.updated_at`,
-      )
-      .run(category, rounded, nextBought, nextHits, now);
+    this._stmt(
+      `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(category) DO UPDATE SET
+         remaining_amount = excluded.remaining_amount,
+         cycle_bought_amount = excluded.cycle_bought_amount,
+         cycle_hits = excluded.cycle_hits,
+         updated_at = excluded.updated_at`,
+    ).run(category, rounded, nextBought, nextHits, now);
     if (rounded === 0 && cur.active_batch_count === 0) {
       // Weighed down to nothing with no jar open: the cycle is over
-      this.db.prepare("UPDATE stash_pools SET cycle_id = cycle_id + 1 WHERE category = ?").run(category);
+      this._stmt("UPDATE stash_pools SET cycle_id = cycle_id + 1 WHERE category = ?").run(category);
     }
+    this._bumpRev();
     return this.getPools();
   }
 
   /** Ends a pool's cycle: nothing left, nothing bought, and a new cycle id. */
   resetPool(category) {
-    this.db
-      .prepare(
-        `UPDATE stash_pools
-         SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
-             cycle_id = cycle_id + 1, updated_at = ?
-         WHERE category = ?`,
-      )
-      .run(new Date().toISOString(), category);
-  }
-
-  /** Remembers which pool cycle a hit was taken from (see deleteHit). */
-  stampHitCycle(hitId, category) {
-    if (!isPooledCategory(category)) return;
-    this.db
-      .prepare("UPDATE hits SET pool_cycle = ? WHERE id = ?")
-      .run(this.getPool(category).cycle_id, hitId);
+    this._stmt(
+      `UPDATE stash_pools
+       SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
+           cycle_id = cycle_id + 1, updated_at = ?
+       WHERE category = ?`,
+    ).run(new Date().toISOString(), category);
+    this._bumpRev();
   }
 
   adjustPoolDelta(category, remainingDelta, boughtDelta = 0, hitsDelta = 0) {
@@ -1753,116 +1857,121 @@ export class TerpDatabase {
     );
     const nextHits = Math.max(0, Math.round(cur.cycle_hits + hitsDelta));
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(category) DO UPDATE SET
-           remaining_amount = excluded.remaining_amount,
-           cycle_bought_amount = excluded.cycle_bought_amount,
-           cycle_hits = excluded.cycle_hits,
-           updated_at = excluded.updated_at`,
-      )
-      .run(category, nextRem, nextBought, nextHits, now);
+    this._stmt(
+      `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(category) DO UPDATE SET
+         remaining_amount = excluded.remaining_amount,
+         cycle_bought_amount = excluded.cycle_bought_amount,
+         cycle_hits = excluded.cycle_hits,
+         updated_at = excluded.updated_at`,
+    ).run(category, nextRem, nextBought, nextHits, now);
+    this._bumpRev();
   }
 
   getSettings() {
-    const row = this.db
-      .prepare("SELECT value FROM settings WHERE key = 'app_settings'")
-      .get();
-    const defs = defaultSettings();
-    if (!row) return defs;
-    const parsed = safeJsonParse(row.value, defs);
-    try {
-      const upgraded = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? { ...parsed } : defs;
-      if (Array.isArray(upgraded.ingestible_kinds)) {
-        const ingSig = upgraded.ingestible_kinds.map((k) => k?.id).join(",");
-        if (ingSig === "gummies,chocolate,capsules,oil,drink,rso") {
-          upgraded.ingestible_kinds = DEFAULT_INGESTIBLE_KINDS.map((k) => ({ ...k }));
-        }
-      }
-      if (Array.isArray(upgraded.concentrate_kinds)) {
-        upgraded.concentrate_kinds = upgraded.concentrate_kinds.map((k) =>
-          k && k.id === "distillate" && k.label === "Distillate / RSO"
-            ? { ...k, label: "Distillate" }
-            : k,
-        );
-      }
-      // v0.1.5 moved capsules from grams to mg and tincture from grams to mL. A stored
-      // dose that is still the old gram default (0.05) would now log 0.05 mg / 0.05 mL.
-      if (upgraded.default_doses && typeof upgraded.default_doses === "object") {
-        const doses = { ...upgraded.default_doses };
-        if (Number(doses.capsules) === 0.05) doses.capsules = defs.default_doses.capsules;
-        if (Number(doses.tincture) === 0.05) doses.tincture = defs.default_doses.tincture;
-        upgraded.default_doses = doses;
-      }
-      if (upgraded.methods_by_category && typeof upgraded.methods_by_category === "object") {
-        const defMbc = defaultMethodsByCategory();
-        const fSig = Array.isArray(upgraded.methods_by_category.flower)
-          ? upgraded.methods_by_category.flower.join(",")
-          : "";
-        const cSig = Array.isArray(upgraded.methods_by_category.concentrate)
-          ? upgraded.methods_by_category.concentrate.join(",")
-          : "";
-        const kSig = Array.isArray(upgraded.methods_by_category.cart)
-          ? upgraded.methods_by_category.cart.join(",")
-          : "";
-        const eSig = Array.isArray(upgraded.methods_by_category.edible)
-          ? upgraded.methods_by_category.edible.join(",")
-          : "";
-        const nextMbc = { ...upgraded.methods_by_category };
-        if (fSig === "bong,joint,pipe,dry_herb_vape") {
-          nextMbc.flower = defMbc.flower;
-        }
-        if (
-          cSig === "dab,edible,capsules,tincture,hash" ||
-          cSig === "dab,hash,dry_herb_vape,bong,pipe,joint"
-        ) {
-          nextMbc.concentrate = defMbc.concentrate;
-        }
-        if (kSig === "cart" && eSig === "edible,capsules,tincture,rso") {
-          nextMbc.cart = defMbc.cart;
-        }
-        if (eSig === "edible" || eSig === "edible,capsules,tincture,rso") {
-          nextMbc.edible = defMbc.edible;
-        }
-        upgraded.methods_by_category = nextMbc;
-      }
-      return sanitizeSettingsObject(upgraded, defs);
-    } catch {
-      return defs;
+    if (this._settingsCache) {
+      return structuredClone(this._settingsCache);
     }
+    const row = this._stmt("SELECT value FROM settings WHERE key = 'app_settings'").get();
+    const defs = defaultSettings();
+    let result = defs;
+    if (row) {
+      const parsed = safeJsonParse(row.value, defs);
+      try {
+        const upgraded = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? { ...parsed } : defs;
+        if (Array.isArray(upgraded.ingestible_kinds)) {
+          const ingSig = upgraded.ingestible_kinds.map((k) => k?.id).join(",");
+          if (ingSig === "gummies,chocolate,capsules,oil,drink,rso") {
+            upgraded.ingestible_kinds = DEFAULT_INGESTIBLE_KINDS.map((k) => ({ ...k }));
+          }
+        }
+        if (Array.isArray(upgraded.concentrate_kinds)) {
+          upgraded.concentrate_kinds = upgraded.concentrate_kinds.map((k) =>
+            k && k.id === "distillate" && k.label === "Distillate / RSO"
+              ? { ...k, label: "Distillate" }
+              : k,
+          );
+        }
+        // v0.1.5 moved capsules from grams to mg and tincture from grams to mL. A stored
+        // dose that is still the old gram default (0.05) would now log 0.05 mg / 0.05 mL.
+        if (upgraded.default_doses && typeof upgraded.default_doses === "object") {
+          const doses = { ...upgraded.default_doses };
+          if (Number(doses.capsules) === 0.05) doses.capsules = defs.default_doses.capsules;
+          if (Number(doses.tincture) === 0.05) doses.tincture = defs.default_doses.tincture;
+          upgraded.default_doses = doses;
+        }
+        if (upgraded.methods_by_category && typeof upgraded.methods_by_category === "object") {
+          const defMbc = defaultMethodsByCategory();
+          const fSig = Array.isArray(upgraded.methods_by_category.flower)
+            ? upgraded.methods_by_category.flower.join(",")
+            : "";
+          const cSig = Array.isArray(upgraded.methods_by_category.concentrate)
+            ? upgraded.methods_by_category.concentrate.join(",")
+            : "";
+          const kSig = Array.isArray(upgraded.methods_by_category.cart)
+            ? upgraded.methods_by_category.cart.join(",")
+            : "";
+          const eSig = Array.isArray(upgraded.methods_by_category.edible)
+            ? upgraded.methods_by_category.edible.join(",")
+            : "";
+          const nextMbc = { ...upgraded.methods_by_category };
+          if (fSig === "bong,joint,pipe,dry_herb_vape") {
+            nextMbc.flower = defMbc.flower;
+          }
+          if (
+            cSig === "dab,edible,capsules,tincture,hash" ||
+            cSig === "dab,hash,dry_herb_vape,bong,pipe,joint"
+          ) {
+            nextMbc.concentrate = defMbc.concentrate;
+          }
+          if (kSig === "cart" && eSig === "edible,capsules,tincture,rso") {
+            nextMbc.cart = defMbc.cart;
+          }
+          if (eSig === "edible" || eSig === "edible,capsules,tincture,rso") {
+            nextMbc.edible = defMbc.edible;
+          }
+          upgraded.methods_by_category = nextMbc;
+        }
+        result = sanitizeSettingsObject(upgraded, defs);
+      } catch {
+        result = defs;
+      }
+    }
+    this._settingsCache = result;
+    return structuredClone(result);
   }
 
   saveSettings(settings) {
     const current = this.getSettings();
     const sanitized = sanitizeSettingsObject(settings, current);
-    this.db
-      .prepare(
-        `INSERT INTO settings (key, value) VALUES ('app_settings', ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      )
-      .run(JSON.stringify(sanitized));
+    this._stmt(
+      `INSERT INTO settings (key, value) VALUES ('app_settings', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    ).run(JSON.stringify(sanitized));
+    this._settingsCache = null;
+    this._bumpRev();
     return sanitized;
   }
 
   getUnreferencedPhotos(candidates) {
     if (!Array.isArray(candidates) || candidates.length === 0) return [];
+    const validUnique = [];
+    const seen = new Set();
+    for (const c of candidates) {
+      if (typeof c === "string" && isValidPhotoFilename(c) && !seen.has(c)) {
+        seen.add(c);
+        validUnique.push(c);
+      }
+    }
+    if (validUnique.length === 0) return [];
     const referenced = new Set();
-    for (const row of this.db.prepare("SELECT photos_json FROM batches").all()) {
+    for (const row of this._stmt("SELECT photos_json FROM batches").all()) {
       for (const p of safeJsonParse(row.photos_json, [])) {
         if (typeof p === "string") referenced.add(p);
       }
     }
-    const unreferenced = [];
-    const seen = new Set();
-    for (const c of candidates) {
-      if (typeof c === "string" && isValidPhotoFilename(c) && !referenced.has(c) && !seen.has(c)) {
-        seen.add(c);
-        unreferenced.push(c);
-      }
-    }
-    return unreferenced;
+    return validUnique.filter((c) => !referenced.has(c));
   }
 
   /**
@@ -1871,14 +1980,12 @@ export class TerpDatabase {
    * left as it was so an older TerpJar still shows it.
    */
   migrateLegacyStrainNotes() {
-    const rows = this.db
-      .prepare("SELECT id, notes, created_at FROM strains WHERE notes_migrated = 0")
-      .all();
+    const rows = this._stmt("SELECT id, notes, created_at FROM strains WHERE notes_migrated = 0").all();
     if (rows.length === 0) return;
-    const ins = this.db.prepare(
+    const ins = this._stmt(
       "INSERT INTO notes (id, strain_id, batch_id, body, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?)",
     );
-    const mark = this.db.prepare("UPDATE strains SET notes_migrated = 1 WHERE id = ?");
+    const mark = this._stmt("UPDATE strains SET notes_migrated = 1 WHERE id = ?");
     this.db.exec("BEGIN");
     try {
       for (const r of rows) {
@@ -1891,14 +1998,19 @@ export class TerpDatabase {
       this.db.exec("ROLLBACK");
       throw err;
     }
+    this._bumpRev();
   }
 
   customTerpeneNames() {
-    return this.db
-      .prepare("SELECT name FROM terpene_edits")
+    if (this._customTerpenesCache) {
+      return this._customTerpenesCache;
+    }
+    const list = this._stmt("SELECT name FROM terpene_edits")
       .all()
       .map((r) => r.name)
       .filter((n) => !CANONICAL_BY_KEY.has(n.toLowerCase()));
+    this._customTerpenesCache = list;
+    return list;
   }
 
   findOrCreateStrain(name, strainType, lineage, sativaPct = undefined, { allowClearLineage = false } = {}) {
@@ -1909,9 +2021,9 @@ export class TerpDatabase {
     const safeLineage = cleanStr(lineage, 160);
     const parsedSativa = assertOptionalInt(sativaPct, 0, 100, "sativa_pct");
 
-    const existing = this.db
-      .prepare("SELECT id, strain_type, sativa_pct, lineage FROM strains WHERE LOWER(name) = LOWER(?)")
-      .get(trimmed);
+    const existing = this._stmt(
+      "SELECT id, strain_type, sativa_pct, lineage FROM strains WHERE name = ? COLLATE NOCASE",
+    ).get(trimmed);
 
     if (existing) {
       const nextType = strainType ? safeType : existing.strain_type;
@@ -1924,21 +2036,24 @@ export class TerpDatabase {
               ? Number(existing.sativa_pct)
               : 50
           : null;
-      this.db
-        .prepare("UPDATE strains SET strain_type = ?, sativa_pct = ?, lineage = ? WHERE id = ?")
-        .run(nextType, nextSativa, nextLineage, existing.id);
+      this._stmt("UPDATE strains SET strain_type = ?, sativa_pct = ?, lineage = ? WHERE id = ?").run(
+        nextType,
+        nextSativa,
+        nextLineage,
+        existing.id,
+      );
+      this._bumpRev();
       return existing.id;
     }
 
     const finalSativa = safeType === "hybrid" ? (parsedSativa ?? 50) : null;
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO strains (id, name, strain_type, sativa_pct, lineage, notes, notes_migrated, created_at)
-         VALUES (?, ?, ?, ?, ?, '', 1, ?)`,
-      )
-      .run(id, trimmed, safeType, finalSativa, safeLineage, now);
+    this._stmt(
+      `INSERT INTO strains (id, name, strain_type, sativa_pct, lineage, notes, notes_migrated, created_at)
+       VALUES (?, ?, ?, ?, ?, '', 1, ?)`,
+    ).run(id, trimmed, safeType, finalSativa, safeLineage, now);
+    this._bumpRev();
     return id;
   }
 
@@ -2024,62 +2139,59 @@ export class TerpDatabase {
     const cbgPct = assertFiniteOptional(input.cbg_pct, 0, 100, "cbg_pct");
     const totalTerpsPct = assertFiniteOptional(input.total_terps_pct, 0, 100, "total_terps_pct");
 
-    const pinnedCount = this.db
-      .prepare("SELECT COUNT(*) AS c FROM batches WHERE is_pinned = 1 AND status = 'active'")
-      .get().c;
+    const pinnedCount = this._stmt(
+      "SELECT COUNT(*) AS c FROM batches WHERE is_pinned = 1 AND status = 'active'",
+    ).get().c;
     const shouldPin = Boolean(input.pin_active) || pinnedCount === 0;
     if (shouldPin) {
-      this.db.prepare("UPDATE batches SET is_pinned = 0").run();
+      this._stmt("UPDATE batches SET is_pinned = 0").run();
     }
 
-    this.db
-      .prepare(
-        `INSERT INTO batches (
-          id, strain_id, product_name, batch_strain_type, batch_sativa_pct, ingestible_kind, concentrate_kind,
-          category, grower, dispensary, purchase_date, harvest_date, date_kind,
-          batch_code, initial_amount, remaining_amount, unit, pieces_total, pieces_remaining,
-          price, thc_pct, cbd_pct, cbg_pct, total_terps_pct, terpenes_json, status, is_pinned,
-          photos_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
-      )
-      .run(
-        id,
-        strainId,
-        productName,
-        batchStrainType,
-        batchSativaPct,
-        ingestibleKind,
-        concentrateKind,
-        category,
-        cleanStr(input.grower, 160),
-        cleanStr(input.dispensary, 160),
-        purchaseDate,
-        cleanStr(input.harvest_date, 32),
-        assertEnum(input.date_kind, ALLOWED_DATE_KINDS, "packaged", "date_kind"),
-        cleanStr(input.batch_code, 80),
-        initAmt,
-        initAmt,
-        unit,
-        pieces,
-        pieces,
-        price,
-        thcPct,
-        cbdPct,
-        cbgPct,
-        totalTerpsPct,
-        JSON.stringify(cleanTerpenes(input.terpenes, this.customTerpeneNames())),
-        shouldPin ? 1 : 0,
-        JSON.stringify(cleanPhotos(input.photos)),
-        now,
-      );
-    this.db
-      .prepare("UPDATE batches SET bud_flaws_json = ? WHERE id = ?")
-      .run(JSON.stringify(cleanStringArray(input.bud_flaws, 20, 60)), id);
+    this._stmt(
+      `INSERT INTO batches (
+        id, strain_id, product_name, batch_strain_type, batch_sativa_pct, ingestible_kind, concentrate_kind,
+        category, grower, dispensary, purchase_date, harvest_date, date_kind,
+        batch_code, initial_amount, remaining_amount, unit, pieces_total, pieces_remaining,
+        price, thc_pct, cbd_pct, cbg_pct, total_terps_pct, terpenes_json, status, is_pinned,
+        photos_json, bud_flaws_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+    ).run(
+      id,
+      strainId,
+      productName,
+      batchStrainType,
+      batchSativaPct,
+      ingestibleKind,
+      concentrateKind,
+      category,
+      cleanStr(input.grower, 160),
+      cleanStr(input.dispensary, 160),
+      purchaseDate,
+      cleanStr(input.harvest_date, 32),
+      assertEnum(input.date_kind, ALLOWED_DATE_KINDS, "packaged", "date_kind"),
+      cleanStr(input.batch_code, 80),
+      initAmt,
+      initAmt,
+      unit,
+      pieces,
+      pieces,
+      price,
+      thcPct,
+      cbdPct,
+      cbgPct,
+      totalTerpsPct,
+      JSON.stringify(cleanTerpenes(input.terpenes, this.customTerpeneNames())),
+      shouldPin ? 1 : 0,
+      JSON.stringify(cleanPhotos(input.photos)),
+      JSON.stringify(cleanStringArray(input.bud_flaws, 20, 60)),
+      now,
+    );
 
     if (isPooledCategory(category) && unit === "g" && initAmt > 0) {
       this.adjustPoolDelta(category, initAmt, initAmt, 0);
     }
 
+    this._bumpRev();
     return this.getBatch(id);
   }
 
@@ -2182,61 +2294,60 @@ export class TerpDatabase {
 
     const nextPinned = status === "active" ? (existing.is_pinned ? 1 : 0) : 0;
 
-    this.db
-      .prepare(
-        `UPDATE batches SET
-          strain_id = ?, product_name = ?, batch_strain_type = ?, batch_sativa_pct = ?,
-          ingestible_kind = ?, concentrate_kind = ?, category = ?, grower = ?, dispensary = ?,
-          purchase_date = ?, harvest_date = ?, date_kind = ?, batch_code = ?,
-          initial_amount = ?, remaining_amount = ?, unit = ?,
-          pieces_total = ?, pieces_remaining = ?, price = ?,
-          thc_pct = ?, cbd_pct = ?, cbg_pct = ?, total_terps_pct = ?,
-          terpenes_json = ?, status = ?, is_pinned = ?, photos_json = ?
-         WHERE id = ?`,
-      )
-      .run(
-        strainId,
-        productName,
-        batchStrainType,
-        batchSativaPct,
-        ingestibleKind,
-        concentrateKind,
-        category,
-        cleanStr(keep("grower"), 160),
-        cleanStr(keep("dispensary"), 160),
-        cleanStr(input.purchase_date, 32) || existing.purchase_date,
-        cleanStr(keep("harvest_date"), 32),
-        assertEnum(input.date_kind, ALLOWED_DATE_KINDS, existing.date_kind, "date_kind"),
-        cleanStr(keep("batch_code"), 80),
-        initAmt,
-        status === "empty" ? 0 : remAmt,
-        unit,
-        piecesTotal,
-        status === "empty" && piecesTotal != null ? 0 : piecesRem,
-        price,
-        thcPct,
-        cbdPct,
-        cbgPct,
-        totalTerpsPct,
-        JSON.stringify(cleanTerpenes(keep("terpenes"), this.customTerpeneNames())),
-        status,
-        nextPinned,
-        JSON.stringify(cleanPhotos(keep("photos"))),
-        batchId,
-      );
+    this._stmt(
+      `UPDATE batches SET
+        strain_id = ?, product_name = ?, batch_strain_type = ?, batch_sativa_pct = ?,
+        ingestible_kind = ?, concentrate_kind = ?, category = ?, grower = ?, dispensary = ?,
+        purchase_date = ?, harvest_date = ?, date_kind = ?, batch_code = ?,
+        initial_amount = ?, remaining_amount = ?, unit = ?,
+        pieces_total = ?, pieces_remaining = ?, price = ?,
+        thc_pct = ?, cbd_pct = ?, cbg_pct = ?, total_terps_pct = ?,
+        terpenes_json = ?, status = ?, is_pinned = ?, photos_json = ?
+       WHERE id = ?`,
+    ).run(
+      strainId,
+      productName,
+      batchStrainType,
+      batchSativaPct,
+      ingestibleKind,
+      concentrateKind,
+      category,
+      cleanStr(keep("grower"), 160),
+      cleanStr(keep("dispensary"), 160),
+      cleanStr(input.purchase_date, 32) || existing.purchase_date,
+      cleanStr(keep("harvest_date"), 32),
+      assertEnum(input.date_kind, ALLOWED_DATE_KINDS, existing.date_kind, "date_kind"),
+      cleanStr(keep("batch_code"), 80),
+      initAmt,
+      status === "empty" ? 0 : remAmt,
+      unit,
+      piecesTotal,
+      status === "empty" && piecesTotal != null ? 0 : piecesRem,
+      price,
+      thcPct,
+      cbdPct,
+      cbgPct,
+      totalTerpsPct,
+      JSON.stringify(cleanTerpenes(keep("terpenes"), this.customTerpeneNames())),
+      status,
+      nextPinned,
+      JSON.stringify(cleanPhotos(keep("photos"))),
+      batchId,
+    );
     // An older phone client doesn't send the list; leave what is stored alone then
     if (Array.isArray(input.bud_flaws)) {
-      this.db
-        .prepare("UPDATE batches SET bud_flaws_json = ? WHERE id = ?")
-        .run(JSON.stringify(cleanStringArray(input.bud_flaws, 20, 60)), batchId);
+      this._stmt("UPDATE batches SET bud_flaws_json = ? WHERE id = ?").run(
+        JSON.stringify(cleanStringArray(input.bud_flaws, 20, 60)),
+        batchId,
+      );
     }
 
     if (existing.is_pinned && status !== "active") {
-      const nextActive = this.db
-        .prepare("SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1")
-        .get();
+      const nextActive = this._stmt(
+        "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
+      ).get();
       if (nextActive) {
-        this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+        this._stmt("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
       }
     }
 
@@ -2257,26 +2368,27 @@ export class TerpDatabase {
     } else if (wasPooledActive && !isPooledActive) {
       if (status === "empty" && existing.category === category) {
         // Its weight stays counted in this cycle (it was smoked from the pool)
-        this.db
-          .prepare("UPDATE batches SET pool_cycle = ? WHERE id = ?")
-          .run(this.getPool(existing.category).cycle_id, batchId);
+        this._stmt("UPDATE batches SET pool_cycle = ? WHERE id = ?").run(
+          this.getPool(existing.category).cycle_id,
+          batchId,
+        );
         const remainingActive = Number(
-          this.db
-            .prepare("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?")
-            .get(existing.category).c || 0,
+          this._stmt("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?").get(
+            existing.category,
+          ).c || 0,
         );
         if (remainingActive === 0) {
           this.resetPool(existing.category);
         }
       } else {
         this.adjustPoolDelta(existing.category, -existing.initial_amount, -existing.initial_amount, 0);
-        this.db.prepare("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
+        this._stmt("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
       }
     } else if (!wasPooledActive && isPooledActive) {
       // A jar finished earlier in this same cycle is still counted in the pool's
       // bought total; putting it back on the shelf must not add its weight twice.
       // (If some is really left, a re-weigh corrects the pool.)
-      const stamp = this.db.prepare("SELECT pool_cycle FROM batches WHERE id = ?").get(batchId);
+      const stamp = this._stmt("SELECT pool_cycle FROM batches WHERE id = ?").get(batchId);
       const stillCounted =
         stamp?.pool_cycle != null &&
         existing.category === category &&
@@ -2284,9 +2396,10 @@ export class TerpDatabase {
       if (!stillCounted) {
         this.adjustPoolDelta(category, initAmt, initAmt, 0);
       }
-      this.db.prepare("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
+      this._stmt("UPDATE batches SET pool_cycle = NULL WHERE id = ?").run(batchId);
     }
 
+    this._bumpRev();
     const updated = this.getBatch(batchId);
     if (!updated) throw new NotFoundError("Batch not found.");
     return updated;
@@ -2299,26 +2412,27 @@ export class TerpDatabase {
     if (existing && isPooledCategory(existing.category) && existing.unit === "g" && existing.status === "active") {
       this.adjustPoolDelta(existing.category, -existing.initial_amount, -existing.initial_amount, 0);
     }
-    this.db.prepare("UPDATE checkins SET partner_batch_id = '' WHERE partner_batch_id = ?").run(id);
-    this.db.prepare("DELETE FROM batches WHERE id = ?").run(id);
+    this._stmt("UPDATE checkins SET partner_batch_id = '' WHERE partner_batch_id = ?").run(id);
+    this._stmt("DELETE FROM batches WHERE id = ?").run(id);
     if (existing?.is_pinned) {
-      const nextActive = this.db
-        .prepare("SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1")
-        .get();
+      const nextActive = this._stmt(
+        "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
+      ).get();
       if (nextActive) {
-        this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+        this._stmt("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
       }
     }
     if (existing && isPooledCategory(existing.category)) {
       const remainingActive = Number(
-        this.db
-          .prepare("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?")
-          .get(existing.category).c || 0,
+        this._stmt("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?").get(
+          existing.category,
+        ).c || 0,
       );
       if (remainingActive === 0) {
         this.resetPool(existing.category);
       }
     }
+    this._bumpRev();
     return this.getUnreferencedPhotos(photos);
   }
 
@@ -2329,81 +2443,76 @@ export class TerpDatabase {
     if (existing.status !== "active") {
       throw new ValidationError("Only active items can be pinned.");
     }
-    this.db.prepare("UPDATE batches SET is_pinned = 0").run();
-    this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(id);
+    this._stmt("UPDATE batches SET is_pinned = 0").run();
+    this._stmt("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(id);
+    this._bumpRev();
     return this.getBatch(id);
   }
 
-  getBatch(batchId) {
-    return this.listBatches().find((b) => b.id === batchId) || null;
+  _formatReviewRow(r) {
+    return {
+      id: r.id,
+      batch_id: r.batch_id,
+      label: r.label || "",
+      overall_rating: Number(r.overall_rating),
+      flavor_score: Number(r.flavor_score),
+      potency_score: Number(r.potency_score),
+      smoothness_score: Number(r.smoothness_score),
+      burn_score: Number(r.burn_score) || 0,
+      bag_appeal_score: Number(r.bag_appeal_score),
+      value_score: Number(r.value_score),
+      effects: safeJsonParse(r.effects_json, []),
+      aromas: safeJsonParse(r.aromas_json, []),
+      flavors: safeJsonParse(r.flavors_json, []),
+      negatives: safeJsonParse(r.negatives_json, []),
+      would_buy_again: Boolean(r.would_buy_again),
+      notes: r.notes || "",
+      created_at: r.created_at || r.updated_at,
+      updated_at: r.updated_at,
+    };
   }
 
-  listBatches() {
-    const reviewsByBatch = new Map();
-    for (const r of this.db
-      .prepare("SELECT * FROM reviews ORDER BY created_at DESC, updated_at DESC, rowid DESC")
-      .all()) {
-      const item = {
-        id: r.id,
-        batch_id: r.batch_id,
-        label: r.label || "",
-        overall_rating: Number(r.overall_rating),
-        flavor_score: Number(r.flavor_score),
-        potency_score: Number(r.potency_score),
-        smoothness_score: Number(r.smoothness_score),
-        burn_score: Number(r.burn_score) || 0,
-        bag_appeal_score: Number(r.bag_appeal_score),
-        value_score: Number(r.value_score),
-        effects: safeJsonParse(r.effects_json, []),
-        aromas: safeJsonParse(r.aromas_json, []),
-        flavors: safeJsonParse(r.flavors_json, []),
-        negatives: safeJsonParse(r.negatives_json, []),
-        would_buy_again: Boolean(r.would_buy_again),
-        notes: r.notes || "",
-        created_at: r.created_at || r.updated_at,
-        updated_at: r.updated_at,
-      };
-      if (!reviewsByBatch.has(r.batch_id)) reviewsByBatch.set(r.batch_id, []);
-      reviewsByBatch.get(r.batch_id).push(item);
-    }
+  _formatCheckinRow(c) {
+    const rating = Number(c.overall_rating);
+    const entryKind =
+      c.entry_kind === "nose" || (rating === 0 && c.entry_kind !== "sesh") ? "nose" : "sesh";
+    return {
+      id: c.id,
+      batch_id: c.batch_id,
+      entry_kind: entryKind,
+      overall_rating: rating,
+      trend: ALLOWED_TRENDS.has(c.trend) ? c.trend : "",
+      method: c.method || "",
+      setup_note: c.setup_note || "",
+      partner_batch_id: c.partner_batch_id || null,
+      mix_summary: c.mix_summary || "",
+      hit_id: c.hit_id || null,
+      aromas: safeJsonParse(c.aromas_json, []),
+      tastes: safeJsonParse(c.tastes_json, []),
+      effects: safeJsonParse(c.effects_json, []),
+      negatives: safeJsonParse(c.negatives_json, []),
+      moments: cleanMoments(safeJsonParse(c.moments_json, [])),
+      note: c.note || "",
+      created_at: c.created_at,
+      updated_at: c.updated_at || null,
+    };
+  }
 
-    const checkinsByBatch = new Map();
-    for (const c of this.listCheckins()) {
-      if (!checkinsByBatch.has(c.batch_id)) checkinsByBatch.set(c.batch_id, []);
-      checkinsByBatch.get(c.batch_id).push(c);
-      if (c.partner_batch_id && c.partner_batch_id !== c.batch_id) {
-        if (!checkinsByBatch.has(c.partner_batch_id)) checkinsByBatch.set(c.partner_batch_id, []);
-        checkinsByBatch.get(c.partner_batch_id).push(c);
-      }
-    }
+  _formatNoteRow(n) {
+    return {
+      id: n.id,
+      strain_id: n.strain_id ?? null,
+      batch_id: n.batch_id ?? null,
+      body: n.body,
+      created_at: n.created_at,
+      updated_at: n.updated_at,
+    };
+  }
 
-    const notesByBatch = new Map();
-    for (const n of this.listNotes()) {
-      if (!n.batch_id) continue;
-      if (!notesByBatch.has(n.batch_id)) notesByBatch.set(n.batch_id, []);
-      notesByBatch.get(n.batch_id).push(n);
-    }
-
-    const hitCounts = new Map();
-    for (const row of this.db
-      .prepare("SELECT batch_id, COALESCE(SUM(count), 0) AS c FROM hits GROUP BY batch_id")
-      .all()) {
-      hitCounts.set(row.batch_id, Number(row.c));
-    }
-
+  _hydrateBatchRows(batchRows, reviewsByBatch, checkinsByBatch, notesByBatch, hitCountsByBatch) {
+    if (batchRows.length === 0) return [];
     const customTerps = this.customTerpeneNames();
-    const rows = this.db
-      .prepare(
-        `SELECT b.*, s.name AS strain_name, s.strain_type, s.sativa_pct, s.lineage
-         FROM batches b
-         LEFT JOIN strains s ON s.id = b.strain_id
-         ORDER BY b.is_pinned DESC,
-                  CASE b.status WHEN 'active' THEN 0 WHEN 'empty' THEN 1 ELSE 2 END,
-                  b.purchase_date DESC, b.created_at DESC`,
-      )
-      .all();
-
-    return rows.map((r) => {
+    return batchRows.map((r) => {
       const hasStrain = Boolean(r.strain_id && r.strain_name);
       const ownType = ALLOWED_STRAIN_TYPES.has(r.batch_strain_type) ? r.batch_strain_type : null;
       const effectiveType = hasStrain ? r.strain_type : ownType;
@@ -2450,7 +2559,7 @@ export class TerpDatabase {
         photos: safeJsonParse(r.photos_json, []),
         bud_flaws: safeJsonParse(r.bud_flaws_json, []),
         created_at: r.created_at,
-        hit_count: hitCounts.get(r.id) || 0,
+        hit_count: hitCountsByBatch.get(r.id) || 0,
         review: batchReviews[0] || null,
         reviews: batchReviews,
         checkins: checkinsByBatch.get(r.id) || [],
@@ -2459,36 +2568,141 @@ export class TerpDatabase {
     });
   }
 
+  getBatch(batchId) {
+    const id = cleanStr(batchId, 64);
+    if (!id) return null;
+    const row = this._stmt(
+      `SELECT b.*, s.name AS strain_name, s.strain_type, s.sativa_pct, s.lineage
+       FROM batches b
+       LEFT JOIN strains s ON s.id = b.strain_id
+       WHERE b.id = ?`,
+    ).get(id);
+    if (!row) return null;
+
+    const reviews = this._stmt(
+      "SELECT * FROM reviews WHERE batch_id = ? ORDER BY created_at DESC, updated_at DESC, rowid DESC",
+    )
+      .all(id)
+      .map((r) => this._formatReviewRow(r));
+    const reviewsByBatch = new Map([[id, reviews]]);
+
+    const checkins = this._stmt(
+      `SELECT * FROM checkins
+       WHERE batch_id = ? OR partner_batch_id = ?
+       ORDER BY created_at DESC, id ASC`,
+    )
+      .all(id, id)
+      .map((c) => this._formatCheckinRow(c));
+    const checkinsByBatch = new Map([[id, checkins]]);
+
+    const notes = this._stmt(
+      "SELECT * FROM notes WHERE batch_id = ? ORDER BY created_at DESC, id ASC",
+    )
+      .all(id)
+      .map((n) => this._formatNoteRow(n));
+    const notesByBatch = new Map([[id, notes]]);
+
+    const hitRow = this._stmt(
+      "SELECT COALESCE(SUM(count), 0) AS c FROM hits WHERE batch_id = ?",
+    ).get(id);
+    const hitCountsByBatch = new Map([[id, Number(hitRow?.c || 0)]]);
+
+    return this._hydrateBatchRows(
+      [row],
+      reviewsByBatch,
+      checkinsByBatch,
+      notesByBatch,
+      hitCountsByBatch,
+    )[0];
+  }
+
+  getTrayActiveBatches(limit = 12) {
+    const safeLimit = Math.max(1, Math.min(100, Number(limit) || 12));
+    const rows = this._stmt(
+      `SELECT b.id, b.strain_id, b.product_name, b.category, b.initial_amount,
+              b.remaining_amount, b.unit, b.pieces_remaining, b.status, b.is_pinned,
+              s.name AS strain_name
+       FROM batches b
+       LEFT JOIN strains s ON s.id = b.strain_id
+       WHERE b.status = 'active'
+       ORDER BY b.is_pinned DESC, b.purchase_date DESC, b.created_at DESC
+       LIMIT ?`,
+    ).all(safeLimit);
+    return rows.map((r) => {
+      const hasStrain = Boolean(r.strain_id && r.strain_name);
+      return {
+        id: r.id,
+        product_name: r.product_name || "",
+        strain_name: hasStrain ? r.strain_name : "",
+        category: r.category,
+        initial_amount: Number(r.initial_amount),
+        remaining_amount: Number(r.remaining_amount),
+        unit: r.unit,
+        pieces_remaining: r.pieces_remaining != null ? Number(r.pieces_remaining) : null,
+        status: r.status,
+        is_pinned: Boolean(r.is_pinned),
+      };
+    });
+  }
+
+  listBatches(prefetchedNotes = null) {
+    const reviewsByBatch = new Map();
+    for (const r of this._stmt(
+      "SELECT * FROM reviews ORDER BY created_at DESC, updated_at DESC, rowid DESC",
+    ).all()) {
+      const item = this._formatReviewRow(r);
+      if (!reviewsByBatch.has(r.batch_id)) reviewsByBatch.set(r.batch_id, []);
+      reviewsByBatch.get(r.batch_id).push(item);
+    }
+
+    const checkinsByBatch = new Map();
+    for (const c of this.listCheckins()) {
+      if (!checkinsByBatch.has(c.batch_id)) checkinsByBatch.set(c.batch_id, []);
+      checkinsByBatch.get(c.batch_id).push(c);
+      if (c.partner_batch_id && c.partner_batch_id !== c.batch_id) {
+        if (!checkinsByBatch.has(c.partner_batch_id)) checkinsByBatch.set(c.partner_batch_id, []);
+        checkinsByBatch.get(c.partner_batch_id).push(c);
+      }
+    }
+
+    const notesByBatch = new Map();
+    for (const n of prefetchedNotes ?? this.listNotes()) {
+      if (!n.batch_id) continue;
+      if (!notesByBatch.has(n.batch_id)) notesByBatch.set(n.batch_id, []);
+      notesByBatch.get(n.batch_id).push(n);
+    }
+
+    const hitCounts = new Map();
+    for (const row of this._stmt(
+      "SELECT batch_id, COALESCE(SUM(count), 0) AS c FROM hits WHERE batch_id IS NOT NULL GROUP BY batch_id",
+    ).all()) {
+      hitCounts.set(row.batch_id, Number(row.c));
+    }
+
+    const rows = this._stmt(
+      `SELECT b.*, s.name AS strain_name, s.strain_type, s.sativa_pct, s.lineage
+       FROM batches b
+       LEFT JOIN strains s ON s.id = b.strain_id
+       ORDER BY b.is_pinned DESC,
+                CASE b.status WHEN 'active' THEN 0 WHEN 'empty' THEN 1 ELSE 2 END,
+                b.purchase_date DESC, b.created_at DESC`,
+    ).all();
+
+    return this._hydrateBatchRows(rows, reviewsByBatch, checkinsByBatch, notesByBatch, hitCounts);
+  }
+
   /** Live sesh reviews & first impressions, newest first. */
   listCheckins() {
-    return this.db
-      .prepare("SELECT * FROM checkins ORDER BY created_at DESC, id ASC")
+    return this._stmt("SELECT * FROM checkins ORDER BY created_at DESC, id ASC")
       .all()
-      .map((c) => {
-        const rating = Number(c.overall_rating);
-        const entryKind =
-          c.entry_kind === "nose" || (rating === 0 && c.entry_kind !== "sesh") ? "nose" : "sesh";
-        return {
-          id: c.id,
-          batch_id: c.batch_id,
-          entry_kind: entryKind,
-          overall_rating: rating,
-          trend: ALLOWED_TRENDS.has(c.trend) ? c.trend : "",
-          method: c.method || "",
-          setup_note: c.setup_note || "",
-          partner_batch_id: c.partner_batch_id || null,
-          mix_summary: c.mix_summary || "",
-          hit_id: c.hit_id || null,
-          aromas: safeJsonParse(c.aromas_json, []),
-          tastes: safeJsonParse(c.tastes_json, []),
-          effects: safeJsonParse(c.effects_json, []),
-          negatives: safeJsonParse(c.negatives_json, []),
-          moments: cleanMoments(safeJsonParse(c.moments_json, [])),
-          note: c.note || "",
-          created_at: c.created_at,
-          updated_at: c.updated_at || null,
-        };
-      });
+      .map((c) => this._formatCheckinRow(c));
+  }
+
+  getCheckin(checkinId) {
+    const id = cleanStr(checkinId, 64);
+    if (!id) return null;
+    const c = this._stmt("SELECT * FROM checkins WHERE id = ?").get(id);
+    return c ? this._formatCheckinRow(c) : null;
   }
 
   addCheckin(input) {
@@ -2496,7 +2710,7 @@ export class TerpDatabase {
       throw new ValidationError("Invalid check-in payload.");
     }
     const batchId = cleanStr(input.batch_id, 64);
-    if (!batchId || !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
+    if (!batchId || !this._stmt("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
       throw new NotFoundError("Batch not found.");
     }
     const rating = Number(input.overall_rating ?? 0);
@@ -2512,41 +2726,40 @@ export class TerpDatabase {
     const rawPartner = input.partner_batch_id ? cleanStr(input.partner_batch_id, 64) : "";
     let partnerBatchId = "";
     if (rawPartner && rawPartner !== batchId) {
-      if (!this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
+      if (!this._stmt("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
         throw new NotFoundError("Partner batch not found.");
       }
       partnerBatchId = rawPartner;
     }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO checkins (
-           id, batch_id, entry_kind, overall_rating, trend, method, setup_note,
-           partner_batch_id, mix_summary, hit_id, aromas_json, tastes_json,
-           effects_json, negatives_json, moments_json, note, created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-      )
-      .run(
-        id,
-        batchId,
-        entryKind,
-        rating,
-        ALLOWED_TRENDS.has(input.trend) ? input.trend : "",
-        cleanStr(input.method, 64),
-        cleanStr(input.setup_note, 120),
-        partnerBatchId,
-        cleanStr(input.mix_summary, 200),
-        cleanStr(input.hit_id, 64),
-        JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
-        JSON.stringify(cleanStringArray(input.tastes, 30, 60)),
-        JSON.stringify(cleanStringArray(input.effects, 30, 60)),
-        JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
-        JSON.stringify(cleanMoments(input.moments)),
-        cleanStr(input.note, 1000),
-        now,
-      );
-    return this.listCheckins().find((c) => c.id === id);
+    this._stmt(
+      `INSERT INTO checkins (
+         id, batch_id, entry_kind, overall_rating, trend, method, setup_note,
+         partner_batch_id, mix_summary, hit_id, aromas_json, tastes_json,
+         effects_json, negatives_json, moments_json, note, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    ).run(
+      id,
+      batchId,
+      entryKind,
+      rating,
+      ALLOWED_TRENDS.has(input.trend) ? input.trend : "",
+      cleanStr(input.method, 64),
+      cleanStr(input.setup_note, 120),
+      partnerBatchId,
+      cleanStr(input.mix_summary, 200),
+      cleanStr(input.hit_id, 64),
+      JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
+      JSON.stringify(cleanStringArray(input.tastes, 30, 60)),
+      JSON.stringify(cleanStringArray(input.effects, 30, 60)),
+      JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
+      JSON.stringify(cleanMoments(input.moments)),
+      cleanStr(input.note, 1000),
+      now,
+    );
+    this._bumpRev();
+    return this.getCheckin(id);
   }
 
   updateCheckin(checkinId, input) {
@@ -2554,11 +2767,11 @@ export class TerpDatabase {
       throw new ValidationError("Invalid check-in payload.");
     }
     const id = cleanStr(checkinId, 64);
-    const existing = this.db.prepare("SELECT * FROM checkins WHERE id = ?").get(id);
+    const existing = this._stmt("SELECT * FROM checkins WHERE id = ?").get(id);
     if (!existing) throw new NotFoundError("Check-in not found.");
 
     const nextBatchId = input.batch_id !== undefined ? cleanStr(input.batch_id, 64) : existing.batch_id;
-    if (!nextBatchId || !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(nextBatchId)) {
+    if (!nextBatchId || !this._stmt("SELECT 1 FROM batches WHERE id = ?").get(nextBatchId)) {
       throw new NotFoundError("Batch not found.");
     }
     const nextRating =
@@ -2576,7 +2789,7 @@ export class TerpDatabase {
     if (input.partner_batch_id !== undefined) {
       const rawPartner = input.partner_batch_id ? cleanStr(input.partner_batch_id, 64) : "";
       if (rawPartner && rawPartner !== nextBatchId) {
-        if (!this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
+        if (!this._stmt("SELECT 1 FROM batches WHERE id = ?").get(rawPartner)) {
           throw new NotFoundError("Partner batch not found.");
         }
         nextPartner = rawPartner;
@@ -2623,58 +2836,61 @@ export class TerpDatabase {
         : cleanMoments(safeJsonParse(existing.moments_json, []));
     const nextNote = input.note !== undefined ? cleanStr(input.note, 1000) : existing.note || "";
 
-    this.db
-      .prepare(
-        `UPDATE checkins SET
-           batch_id = ?, entry_kind = ?, overall_rating = ?, trend = ?, method = ?, setup_note = ?,
-           partner_batch_id = ?, mix_summary = ?, hit_id = ?, aromas_json = ?, tastes_json = ?,
-           effects_json = ?, negatives_json = ?, moments_json = ?, note = ?, updated_at = ?
-         WHERE id = ?`,
-      )
-      .run(
-        nextBatchId,
-        nextKind,
-        nextRating,
-        nextTrend,
-        nextMethod,
-        nextSetup,
-        nextPartner,
-        nextMixSummary,
-        nextHitId,
-        JSON.stringify(nextAromas),
-        JSON.stringify(nextTastes),
-        JSON.stringify(nextEffects),
-        JSON.stringify(nextNegatives),
-        JSON.stringify(nextMoments),
-        nextNote,
-        new Date().toISOString(),
-        id,
-      );
-    return this.listCheckins().find((c) => c.id === id);
+    this._stmt(
+      `UPDATE checkins SET
+         batch_id = ?, entry_kind = ?, overall_rating = ?, trend = ?, method = ?, setup_note = ?,
+         partner_batch_id = ?, mix_summary = ?, hit_id = ?, aromas_json = ?, tastes_json = ?,
+         effects_json = ?, negatives_json = ?, moments_json = ?, note = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      nextBatchId,
+      nextKind,
+      nextRating,
+      nextTrend,
+      nextMethod,
+      nextSetup,
+      nextPartner,
+      nextMixSummary,
+      nextHitId,
+      JSON.stringify(nextAromas),
+      JSON.stringify(nextTastes),
+      JSON.stringify(nextEffects),
+      JSON.stringify(nextNegatives),
+      JSON.stringify(nextMoments),
+      nextNote,
+      new Date().toISOString(),
+      id,
+    );
+    this._bumpRev();
+    return this.getCheckin(id);
   }
 
   deleteCheckin(checkinId) {
-    const res = this.db.prepare("DELETE FROM checkins WHERE id = ?").run(cleanStr(checkinId, 64));
+    const res = this._stmt("DELETE FROM checkins WHERE id = ?").run(cleanStr(checkinId, 64));
     if (res.changes === 0) throw new NotFoundError("Check-in not found.");
+    this._bumpRev();
+  }
+
+  _formatTerpeneEditRow(r) {
+    return {
+      name: r.name,
+      family: r.family,
+      aroma: r.aroma,
+      taste: r.taste,
+      also_in: r.also_in,
+      notes: r.notes,
+      aroma_tags: r.aroma_tags_json ? cleanTagList(safeJsonParse(r.aroma_tags_json, null)) : null,
+      taste_tags: r.taste_tags_json ? cleanTagList(safeJsonParse(r.taste_tags_json, null)) : null,
+      custom: !CANONICAL_BY_KEY.has(r.name.toLowerCase()),
+      updated_at: r.updated_at,
+    };
   }
 
   /** Edited built-in terpenes and the user's own, by name. */
   listTerpeneEdits() {
-    return this.db
-      .prepare("SELECT * FROM terpene_edits ORDER BY name COLLATE NOCASE")
+    return this._stmt("SELECT * FROM terpene_edits ORDER BY name COLLATE NOCASE")
       .all()
-      .map((r) => ({
-        name: r.name,
-        family: r.family,
-        aroma: r.aroma,
-        taste: r.taste,
-        also_in: r.also_in,
-        notes: r.notes,
-        aroma_tags: r.aroma_tags_json ? cleanTagList(safeJsonParse(r.aroma_tags_json, null)) : null,
-        taste_tags: r.taste_tags_json ? cleanTagList(safeJsonParse(r.taste_tags_json, null)) : null,
-        custom: !CANONICAL_BY_KEY.has(r.name.toLowerCase()),
-        updated_at: r.updated_at,
-      }));
+      .map((r) => this._formatTerpeneEditRow(r));
   }
 
   /** Smell family ids a terpene may use: the built-in ones plus any the user added. */
@@ -2686,7 +2902,7 @@ export class TerpDatabase {
 
   /** The user's smell families and clock spokes, or null while the defaults are in use. */
   getTerpeneLayout() {
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = 'terpene_layout'").get();
+    const row = this._stmt("SELECT value FROM settings WHERE key = 'terpene_layout'").get();
     if (!row) return null;
     try {
       return sanitizeTerpeneLayout(safeJsonParse(row.value, null));
@@ -2698,16 +2914,16 @@ export class TerpDatabase {
   /** Saves the smell families and clock spokes; null puts the defaults back. */
   saveTerpeneLayout(input) {
     if (input == null) {
-      this.db.prepare("DELETE FROM settings WHERE key = 'terpene_layout'").run();
+      this._stmt("DELETE FROM settings WHERE key = 'terpene_layout'").run();
+      this._bumpRev();
       return null;
     }
     const layout = sanitizeTerpeneLayout(input);
-    this.db
-      .prepare(
-        `INSERT INTO settings (key, value) VALUES ('terpene_layout', ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      )
-      .run(JSON.stringify(layout));
+    this._stmt(
+      `INSERT INTO settings (key, value) VALUES ('terpene_layout', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    ).run(JSON.stringify(layout));
+    this._bumpRev();
     return layout;
   }
 
@@ -2735,7 +2951,7 @@ export class TerpDatabase {
     if (keyChanging && CANONICAL_BY_KEY.has(original.toLowerCase())) {
       throw new ValidationError("Built-in terpenes can't be renamed.");
     }
-    const exists = Boolean(this.db.prepare("SELECT 1 FROM terpene_edits WHERE name = ?").get(name));
+    const exists = Boolean(this._stmt("SELECT 1 FROM terpene_edits WHERE name = ?").get(name));
     if ((!original || keyChanging) && (builtin || exists)) {
       throw new ValidationError(`${name} already exists: edit that one instead.`);
     }
@@ -2746,11 +2962,11 @@ export class TerpDatabase {
     this.inTransaction(() => {
       if (renaming) {
         if (keyChanging) {
-          this.db.prepare("DELETE FROM terpene_edits WHERE name = ?").run(original);
+          this._stmt("DELETE FROM terpene_edits WHERE name = ?").run(original);
         }
         const extraNames = [...this.customTerpeneNames().filter((n) => n.toLowerCase() !== original.toLowerCase()), name];
-        const update = this.db.prepare("UPDATE batches SET terpenes_json = ? WHERE id = ?");
-        for (const b of this.db.prepare("SELECT id, terpenes_json FROM batches").all()) {
+        const update = this._stmt("UPDATE batches SET terpenes_json = ? WHERE id = ?");
+        for (const b of this._stmt("SELECT id, terpenes_json FROM batches").all()) {
           const list = cleanTerpenesLoose(safeJsonParse(b.terpenes_json, []));
           if (!list.some((t) => t.name.toLowerCase() === original.toLowerCase())) continue;
           const renamed = list.map((t) => (t.name.toLowerCase() === original.toLowerCase() ? { ...t, name } : t));
@@ -2764,49 +2980,55 @@ export class TerpDatabase {
           });
         }
       }
-      this.db
-        .prepare(
-          `INSERT INTO terpene_edits (name, family, aroma, taste, also_in, notes, aroma_tags_json, taste_tags_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(name) DO UPDATE SET
-             name = excluded.name, family = excluded.family, aroma = excluded.aroma, taste = excluded.taste,
-             also_in = excluded.also_in, notes = excluded.notes, aroma_tags_json = excluded.aroma_tags_json,
-             taste_tags_json = excluded.taste_tags_json, updated_at = excluded.updated_at`,
-        )
-        .run(
-          name,
-          family,
-          cleanStr(input.aroma, 160),
-          cleanStr(input.taste, 160),
-          cleanStr(input.also_in, 160),
-          cleanStr(input.notes, 400),
-          aromaTags ? JSON.stringify(aromaTags) : null,
-          tasteTags ? JSON.stringify(tasteTags) : null,
-          new Date().toISOString(),
-        );
+      this._stmt(
+        `INSERT INTO terpene_edits (name, family, aroma, taste, also_in, notes, aroma_tags_json, taste_tags_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET
+           name = excluded.name, family = excluded.family, aroma = excluded.aroma, taste = excluded.taste,
+           also_in = excluded.also_in, notes = excluded.notes, aroma_tags_json = excluded.aroma_tags_json,
+           taste_tags_json = excluded.taste_tags_json, updated_at = excluded.updated_at`,
+      ).run(
+        name,
+        family,
+        cleanStr(input.aroma, 160),
+        cleanStr(input.taste, 160),
+        cleanStr(input.also_in, 160),
+        cleanStr(input.notes, 400),
+        aromaTags ? JSON.stringify(aromaTags) : null,
+        tasteTags ? JSON.stringify(tasteTags) : null,
+        new Date().toISOString(),
+      );
     });
-    return this.listTerpeneEdits().find((t) => t.name === name);
+    this._customTerpenesCache = null;
+    clearCanonicalTerpeneCache();
+    this._bumpRev();
+    const saved = this._stmt("SELECT * FROM terpene_edits WHERE name = ?").get(name);
+    return saved ? this._formatTerpeneEditRow(saved) : null;
   }
 
   /** Puts a built-in terpene back to its original notes, or removes one of the user's own. */
   deleteTerpene(name) {
-    const res = this.db.prepare("DELETE FROM terpene_edits WHERE name = ?").run(cleanStr(name, 40));
+    const res = this._stmt("DELETE FROM terpene_edits WHERE name = ?").run(cleanStr(name, 40));
     if (res.changes === 0) throw new NotFoundError("Terpene not found.");
+    this._customTerpenesCache = null;
+    clearCanonicalTerpeneCache();
+    this._bumpRev();
+  }
+
+  _formatSmellWordRow(r) {
+    const builtin = BUILTIN_SMELL_BY_KEY.get(r.name.toLowerCase());
+    return {
+      name: builtin ? builtin.name : r.name,
+      angle: r.angle == null ? null : Number(r.angle),
+      custom: !builtin,
+      updated_at: r.updated_at,
+    };
   }
 
   listSmellWords() {
-    return this.db
-      .prepare("SELECT name, angle, updated_at FROM smell_words ORDER BY name COLLATE NOCASE ASC")
+    return this._stmt("SELECT name, angle, updated_at FROM smell_words ORDER BY name COLLATE NOCASE ASC")
       .all()
-      .map((r) => {
-        const builtin = BUILTIN_SMELL_BY_KEY.get(r.name.toLowerCase());
-        return {
-          name: builtin ? builtin.name : r.name,
-          angle: r.angle == null ? null : Number(r.angle),
-          custom: !builtin,
-          updated_at: r.updated_at,
-        };
-      });
+      .map((r) => this._formatSmellWordRow(r));
   }
 
   /**
@@ -2858,13 +3080,14 @@ export class TerpDatabase {
     }
 
     const changingKey = !original || original.toLowerCase() !== name.toLowerCase();
-    const exists = Boolean(this.db.prepare("SELECT 1 FROM smell_words WHERE name = ?").get(name));
+    const exists = Boolean(this._stmt("SELECT 1 FROM smell_words WHERE name = ?").get(name));
     if (changingKey && (Boolean(builtin) || exists)) {
       throw new ValidationError(`${name} already exists.`);
     }
 
     if (builtin && angle === builtin.angle) {
-      this.db.prepare("DELETE FROM smell_words WHERE name = ?").run(name);
+      this._stmt("DELETE FROM smell_words WHERE name = ?").run(name);
+      this._bumpRev();
       return {
         name,
         angle,
@@ -2904,52 +3127,53 @@ export class TerpDatabase {
     this.inTransaction(() => {
       if (original && !builtin && original !== name) {
         if (original.toLowerCase() !== name.toLowerCase()) {
-          this.db.prepare("DELETE FROM smell_words WHERE name = ?").run(original);
+          this._stmt("DELETE FROM smell_words WHERE name = ?").run(original);
         }
         // The family's custom sub-notes ("Family: Sub") move to the new name or casing
         if (!isSubNote) {
           const prefix = `${original.toLowerCase()}: `;
-          for (const row of this.db.prepare("SELECT name, updated_at FROM smell_words").all()) {
+          for (const row of this._stmt("SELECT name, updated_at FROM smell_words").all()) {
             if (!row.name.toLowerCase().startsWith(prefix)) continue;
             const nextSubName = `${name}${row.name.slice(original.length)}`;
             if (row.name !== nextSubName) {
-              this.db.prepare("DELETE FROM smell_words WHERE name = ?").run(row.name);
-              this.db
-                .prepare("INSERT OR REPLACE INTO smell_words (name, angle, updated_at) VALUES (?, NULL, ?)")
-                .run(nextSubName, row.updated_at);
+              this._stmt("DELETE FROM smell_words WHERE name = ?").run(row.name);
+              this._stmt("INSERT OR REPLACE INTO smell_words (name, angle, updated_at) VALUES (?, NULL, ?)").run(
+                nextSubName,
+                row.updated_at,
+              );
             }
           }
         }
-        const updReview = this.db.prepare("UPDATE reviews SET aromas_json = ?, flavors_json = ? WHERE id = ?");
-        for (const r of this.db.prepare("SELECT id, aromas_json, flavors_json FROM reviews").all()) {
+        const updReview = this._stmt("UPDATE reviews SET aromas_json = ?, flavors_json = ? WHERE id = ?");
+        for (const r of this._stmt("SELECT id, aromas_json, flavors_json FROM reviews").all()) {
           const ar = dedupeRename(safeJsonParse(r.aromas_json, []));
           const fl = dedupeRename(safeJsonParse(r.flavors_json, []));
           if (ar.changed || fl.changed) {
             updReview.run(JSON.stringify(ar.next), JSON.stringify(fl.next), r.id);
           }
         }
-        const updCheckin = this.db.prepare("UPDATE checkins SET aromas_json = ?, tastes_json = ? WHERE id = ?");
-        for (const c of this.db.prepare("SELECT id, aromas_json, tastes_json FROM checkins").all()) {
+        const updCheckin = this._stmt("UPDATE checkins SET aromas_json = ?, tastes_json = ? WHERE id = ?");
+        for (const c of this._stmt("SELECT id, aromas_json, tastes_json FROM checkins").all()) {
           const ar = dedupeRename(safeJsonParse(c.aromas_json, []));
           const ta = dedupeRename(safeJsonParse(c.tastes_json, []));
           if (ar.changed || ta.changed) {
             updCheckin.run(JSON.stringify(ar.next), JSON.stringify(ta.next), c.id);
           }
         }
-        const updStrainRev = this.db.prepare(
+        const updStrainRev = this._stmt(
           "UPDATE strain_reviews SET aromas_json = ?, flavors_json = ? WHERE strain_id = ?",
         );
-        for (const sr of this.db.prepare("SELECT strain_id, aromas_json, flavors_json FROM strain_reviews").all()) {
+        for (const sr of this._stmt("SELECT strain_id, aromas_json, flavors_json FROM strain_reviews").all()) {
           const ar = dedupeRename(safeJsonParse(sr.aromas_json, []));
           const fl = dedupeRename(safeJsonParse(sr.flavors_json, []));
           if (ar.changed || fl.changed) {
             updStrainRev.run(JSON.stringify(ar.next), JSON.stringify(fl.next), sr.strain_id);
           }
         }
-        const updTerpTags = this.db.prepare(
+        const updTerpTags = this._stmt(
           "UPDATE terpene_edits SET aroma_tags_json = ?, taste_tags_json = ? WHERE name = ?",
         );
-        for (const te of this.db.prepare("SELECT name, aroma_tags_json, taste_tags_json FROM terpene_edits").all()) {
+        for (const te of this._stmt("SELECT name, aroma_tags_json, taste_tags_json FROM terpene_edits").all()) {
           const arRaw = te.aroma_tags_json ? safeJsonParse(te.aroma_tags_json, null) : null;
           const taRaw = te.taste_tags_json ? safeJsonParse(te.taste_tags_json, null) : null;
           const ar = arRaw ? dedupeRename(arRaw) : { changed: false, next: null };
@@ -2963,17 +3187,17 @@ export class TerpDatabase {
           }
         }
       }
-      this.db
-        .prepare(
-          `INSERT INTO smell_words (name, angle, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(name) DO UPDATE SET
-             name = excluded.name, angle = excluded.angle, updated_at = excluded.updated_at`,
-        )
-        .run(name, angle, new Date().toISOString());
+      this._stmt(
+        `INSERT INTO smell_words (name, angle, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(name) DO UPDATE SET
+           name = excluded.name, angle = excluded.angle, updated_at = excluded.updated_at`,
+      ).run(name, angle, new Date().toISOString());
     });
 
-    return this.listSmellWords().find((w) => w.name === name);
+    this._bumpRev();
+    const row = this._stmt("SELECT name, angle, updated_at FROM smell_words WHERE name = ?").get(name);
+    return row ? this._formatSmellWordRow(row) : null;
   }
 
   /** Puts a built-in smell word back to its default angle, or removes a custom one. */
@@ -2981,27 +3205,29 @@ export class TerpDatabase {
     const trimmed = typeof name === "string" ? name.replace(/\0/g, "").trim() : "";
     if (!trimmed) throw new NotFoundError("Smell word not found.");
     const builtin = BUILTIN_SMELL_BY_KEY.get(trimmed.toLowerCase());
-    const res = this.db.prepare("DELETE FROM smell_words WHERE name = ?").run(builtin ? builtin.name : trimmed);
+    const res = this._stmt("DELETE FROM smell_words WHERE name = ?").run(builtin ? builtin.name : trimmed);
     if (!builtin && res.changes === 0) throw new NotFoundError("Smell word not found.");
     // Removing a custom family takes its custom sub-notes with it
     if (!builtin && !trimmed.includes(": ")) {
       const prefix = `${trimmed.toLowerCase()}: `;
-      for (const row of this.db.prepare("SELECT name FROM smell_words").all()) {
+      for (const row of this._stmt("SELECT name FROM smell_words").all()) {
         if (row.name.toLowerCase().startsWith(prefix)) {
-          this.db.prepare("DELETE FROM smell_words WHERE name = ?").run(row.name);
+          this._stmt("DELETE FROM smell_words WHERE name = ?").run(row.name);
         }
       }
     }
+    this._bumpRev();
   }
 
   /** Removes overrides for all built-in smell words while keeping custom words intact. */
   resetSmellWords() {
     this.inTransaction(() => {
-      const del = this.db.prepare("DELETE FROM smell_words WHERE name = ?");
+      const del = this._stmt("DELETE FROM smell_words WHERE name = ?");
       for (const b of BUILTIN_SMELL_BY_KEY.values()) {
         del.run(b.name);
       }
     });
+    this._bumpRev();
   }
 
   upsertReview(input) {
@@ -3009,7 +3235,7 @@ export class TerpDatabase {
       throw new ValidationError("Invalid review payload.");
     }
     const batchId = cleanStr(input.batch_id, 64);
-    if (!batchId || !this.getBatch(batchId)) {
+    if (!batchId || !this._stmt("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
       throw new NotFoundError("Batch not found.");
     }
 
@@ -3023,16 +3249,15 @@ export class TerpDatabase {
     const createNew = Boolean(input.create_new);
     let existing = null;
     if (reqId) {
-      existing = this.db
-        .prepare("SELECT id, created_at FROM reviews WHERE id = ? AND batch_id = ?")
-        .get(reqId, batchId);
+      existing = this._stmt("SELECT id, created_at FROM reviews WHERE id = ? AND batch_id = ?").get(
+        reqId,
+        batchId,
+      );
       if (!existing) throw new NotFoundError("Review not found.");
     } else if (!createNew) {
-      existing = this.db
-        .prepare(
-          "SELECT id, created_at FROM reviews WHERE batch_id = ? ORDER BY created_at DESC, updated_at DESC, rowid DESC LIMIT 1",
-        )
-        .get(batchId);
+      existing = this._stmt(
+        "SELECT id, created_at FROM reviews WHERE batch_id = ? ORDER BY created_at DESC, updated_at DESC, rowid DESC LIMIT 1",
+      ).get(batchId);
     }
 
     const finalId = existing ? existing.id : crypto.randomUUID();
@@ -3059,75 +3284,108 @@ export class TerpDatabase {
     };
 
     if (existing) {
-      this.db
-        .prepare(
-          `UPDATE reviews SET
-            label = ?, overall_rating = ?, flavor_score = ?, potency_score = ?,
-            smoothness_score = ?, burn_score = ?, bag_appeal_score = ?, value_score = ?,
-            effects_json = ?, aromas_json = ?, flavors_json = ?, negatives_json = ?,
-            would_buy_again = ?, notes = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .run(
-          payload.label,
-          payload.overall_rating,
-          payload.flavor_score,
-          payload.potency_score,
-          payload.smoothness_score,
-          payload.burn_score,
-          payload.bag_appeal_score,
-          payload.value_score,
-          JSON.stringify(payload.effects),
-          JSON.stringify(payload.aromas),
-          JSON.stringify(payload.flavors),
-          JSON.stringify(payload.negatives),
-          payload.would_buy_again ? 1 : 0,
-          payload.notes,
-          payload.updated_at,
-          finalId,
-        );
+      this._stmt(
+        `UPDATE reviews SET
+          label = ?, overall_rating = ?, flavor_score = ?, potency_score = ?,
+          smoothness_score = ?, burn_score = ?, bag_appeal_score = ?, value_score = ?,
+          effects_json = ?, aromas_json = ?, flavors_json = ?, negatives_json = ?,
+          would_buy_again = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+      ).run(
+        payload.label,
+        payload.overall_rating,
+        payload.flavor_score,
+        payload.potency_score,
+        payload.smoothness_score,
+        payload.burn_score,
+        payload.bag_appeal_score,
+        payload.value_score,
+        JSON.stringify(payload.effects),
+        JSON.stringify(payload.aromas),
+        JSON.stringify(payload.flavors),
+        JSON.stringify(payload.negatives),
+        payload.would_buy_again ? 1 : 0,
+        payload.notes,
+        payload.updated_at,
+        finalId,
+      );
     } else {
-      this.db
-        .prepare(
-          `INSERT INTO reviews (
-            id, batch_id, label, overall_rating, flavor_score, potency_score,
-            smoothness_score, burn_score, bag_appeal_score, value_score,
-            effects_json, aromas_json, flavors_json, negatives_json,
-            would_buy_again, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          payload.id,
-          payload.batch_id,
-          payload.label,
-          payload.overall_rating,
-          payload.flavor_score,
-          payload.potency_score,
-          payload.smoothness_score,
-          payload.burn_score,
-          payload.bag_appeal_score,
-          payload.value_score,
-          JSON.stringify(payload.effects),
-          JSON.stringify(payload.aromas),
-          JSON.stringify(payload.flavors),
-          JSON.stringify(payload.negatives),
-          payload.would_buy_again ? 1 : 0,
-          payload.notes,
-          payload.created_at,
-          payload.updated_at,
-        );
+      this._stmt(
+        `INSERT INTO reviews (
+          id, batch_id, label, overall_rating, flavor_score, potency_score,
+          smoothness_score, burn_score, bag_appeal_score, value_score,
+          effects_json, aromas_json, flavors_json, negatives_json,
+          would_buy_again, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        payload.id,
+        payload.batch_id,
+        payload.label,
+        payload.overall_rating,
+        payload.flavor_score,
+        payload.potency_score,
+        payload.smoothness_score,
+        payload.burn_score,
+        payload.bag_appeal_score,
+        payload.value_score,
+        JSON.stringify(payload.effects),
+        JSON.stringify(payload.aromas),
+        JSON.stringify(payload.flavors),
+        JSON.stringify(payload.negatives),
+        payload.would_buy_again ? 1 : 0,
+        payload.notes,
+        payload.created_at,
+        payload.updated_at,
+      );
     }
 
-    const updatedBatch = this.getBatch(batchId);
-    return updatedBatch?.reviews?.find((r) => r.id === finalId) || updatedBatch?.review || null;
+    this._bumpRev();
+    return payload;
   }
 
   deleteReview(reviewId) {
-    const res = this.db.prepare("DELETE FROM reviews WHERE id = ?").run(cleanStr(reviewId, 64));
+    const res = this._stmt("DELETE FROM reviews WHERE id = ?").run(cleanStr(reviewId, 64));
     if (res.changes === 0) throw new NotFoundError("Review not found.");
+    this._bumpRev();
   }
 
-  logMixHitUnsafe(mixInput, settings, batches) {
+  _formatHitTargetRow(r) {
+    if (!r) return null;
+    const hasStrain = Boolean(r.strain_id && r.strain_name);
+    return {
+      id: r.id,
+      product_name: r.product_name || "",
+      strain_name: hasStrain ? r.strain_name : "",
+      category: r.category,
+      concentrate_kind:
+        hasConcentrateKind(r.category) && isSafeSlug(r.concentrate_kind) ? r.concentrate_kind : "",
+      ingestible_kind:
+        r.category === "edible" && isSafeSlug(r.ingestible_kind) ? r.ingestible_kind : "",
+      grower: r.grower || "",
+      initial_amount: Number(r.initial_amount),
+      remaining_amount: Number(r.remaining_amount),
+      unit: r.unit,
+      pieces_total: r.pieces_total != null ? Number(r.pieces_total) : null,
+      pieces_remaining: r.pieces_remaining != null ? Number(r.pieces_remaining) : null,
+      price: Number(r.price),
+      status: r.status,
+      is_pinned: Boolean(r.is_pinned),
+    };
+  }
+
+  _getBatchHitTarget(batchId) {
+    const r = this._stmt(
+      `SELECT b.id, b.strain_id, b.product_name, b.category, b.concentrate_kind, b.ingestible_kind,
+              b.grower, b.initial_amount, b.remaining_amount, b.unit, b.pieces_total, b.pieces_remaining,
+              b.price, b.status, b.is_pinned, s.name AS strain_name
+       FROM batches b
+       LEFT JOIN strains s ON s.id = b.strain_id
+       WHERE b.id = ?`,
+    ).get(batchId);
+    return this._formatHitTargetRow(r);
+  }
+
+  logMixHitUnsafe(mixInput, settings) {
     if (!mixInput || typeof mixInput !== "object" || Array.isArray(mixInput)) {
       throw new ValidationError("Invalid mix payload.");
     }
@@ -3149,7 +3407,7 @@ export class TerpDatabase {
     const concAmount = Math.round(concUnitAmt * count * 10000) / 10000;
 
     const flowerBatchId = mixInput.flower_batch_id ? cleanStr(mixInput.flower_batch_id, 64) : null;
-    const flowerTarget = flowerBatchId ? batches.find((b) => b.id === flowerBatchId) || null : null;
+    const flowerTarget = flowerBatchId ? this._getBatchHitTarget(flowerBatchId) : null;
     if (flowerBatchId && !flowerTarget) {
       throw new NotFoundError("Selected flower jar not found.");
     }
@@ -3158,7 +3416,7 @@ export class TerpDatabase {
     }
 
     const concBatchId = mixInput.concentrate_batch_id ? cleanStr(mixInput.concentrate_batch_id, 64) : null;
-    const concTarget = concBatchId ? batches.find((b) => b.id === concBatchId) || null : null;
+    const concTarget = concBatchId ? this._getBatchHitTarget(concBatchId) : null;
     if (concBatchId && !concTarget) {
       throw new NotFoundError("Selected concentrate jar not found.");
     }
@@ -3191,11 +3449,11 @@ export class TerpDatabase {
     const flowerDeducted = Math.max(0, Math.min(flowerPool.remaining_amount, flowerAmount));
     const concDeducted = Math.max(0, Math.min(concPool.remaining_amount, concAmount));
 
-    const ins = this.db.prepare(
+    const ins = this._stmt(
       `INSERT INTO hits (
          id, batch_id, category, concentrate_kind, ingestible_kind, mix_group_id,
-         method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note
-       ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, 'g', ?, ?, ?, ?)`,
+         method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note, pool_cycle
+       ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, 'g', ?, ?, ?, ?, ?)`,
     );
 
     ins.run(
@@ -3211,6 +3469,7 @@ export class TerpDatabase {
       flowerCost,
       now,
       note,
+      flowerPool.cycle_id,
     );
     ins.run(
       concHitId,
@@ -3225,12 +3484,12 @@ export class TerpDatabase {
       concCost,
       now,
       "",
+      concPool.cycle_id,
     );
 
     this.adjustPoolDelta("flower", -flowerAmount, 0, count);
     this.adjustPoolDelta("concentrate", -concAmount, 0, count);
-    this.stampHitCycle(flowerHitId, "flower");
-    this.stampHitCycle(concHitId, "concentrate");
+    this._bumpRev();
 
     const pools = this.getPools();
     const flowerLabel = flowerTarget ? batchDisplayLabel(flowerTarget) : "Flower mix";
@@ -3270,14 +3529,13 @@ export class TerpDatabase {
       throw new ValidationError("Invalid hit payload.");
     }
     const settings = this.getSettings();
-    const batches = this.listBatches();
 
     if (input.mix != null) {
-      return this.inTransaction(() => this.logMixHitUnsafe(input.mix, settings, batches));
+      return this.inTransaction(() => this.logMixHitUnsafe(input.mix, settings));
     }
 
     const explicitBatchId = input.batch_id ? cleanStr(input.batch_id, 64) : null;
-    let target = explicitBatchId ? batches.find((b) => b.id === explicitBatchId) || null : null;
+    let target = explicitBatchId ? this._getBatchHitTarget(explicitBatchId) : null;
     if (explicitBatchId && !target) {
       throw new NotFoundError("Selected stash item not found.");
     }
@@ -3305,10 +3563,17 @@ export class TerpDatabase {
       } else if (pools.concentrate.remaining_amount > 0 || pools.concentrate.active_batch_count > 0) {
         category = "concentrate";
       } else {
-        target =
-          batches.find((b) => b.is_pinned && b.status === "active") ||
-          batches.find((b) => b.status === "active") ||
-          null;
+        const activeRow = this._stmt(
+          `SELECT b.id, b.strain_id, b.product_name, b.category, b.concentrate_kind, b.ingestible_kind,
+                  b.grower, b.initial_amount, b.remaining_amount, b.unit, b.pieces_total, b.pieces_remaining,
+                  b.price, b.status, b.is_pinned, s.name AS strain_name
+           FROM batches b
+           LEFT JOIN strains s ON s.id = b.strain_id
+           WHERE b.status = 'active'
+           ORDER BY b.is_pinned DESC, b.purchase_date DESC, b.created_at DESC
+           LIMIT 1`,
+        ).get();
+        target = this._formatHitTargetRow(activeRow);
         category = target ? target.category : "flower";
       }
     }
@@ -3425,21 +3690,22 @@ export class TerpDatabase {
     const note = cleanStr(input.note, 1000);
 
     let deductedAmount = amount;
+    let poolCycle = null;
     if (isPooledCategory(category) && unit === "g") {
       const curPool = this.getPool(category);
       deductedAmount = Math.max(0, Math.min(curPool.remaining_amount, amount));
+      poolCycle = curPool.cycle_id;
     } else if (target) {
       deductedAmount = Math.max(0, Math.min(target.remaining_amount, amount));
     }
 
-    this.db
-      .prepare(
+    this.inTransaction(() => {
+      this._stmt(
         `INSERT INTO hits (
            id, batch_id, category, concentrate_kind, ingestible_kind, mix_group_id,
-           method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note
-         ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+           method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note, pool_cycle
+         ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
         hitId,
         target ? target.id : null,
         category,
@@ -3453,20 +3719,24 @@ export class TerpDatabase {
         costEstimate,
         now,
         note,
+        poolCycle,
       );
 
-    if (isPooledCategory(category) && unit === "g") {
-      this.adjustPoolDelta(category, -amount, 0, count);
-      this.stampHitCycle(hitId, category);
-    } else if (target) {
-      const newRemaining = Math.max(0, target.remaining_amount - amount);
-      const newPiecesRem =
-        target.pieces_remaining != null ? Math.max(0, target.pieces_remaining - count) : null;
-      this.db
-        .prepare("UPDATE batches SET remaining_amount = ?, pieces_remaining = ? WHERE id = ?")
-        .run(newRemaining, newPiecesRem, target.id);
-    }
+      if (isPooledCategory(category) && unit === "g") {
+        this.adjustPoolDelta(category, -amount, 0, count);
+      } else if (target) {
+        const newRemaining = Math.max(0, target.remaining_amount - amount);
+        const newPiecesRem =
+          target.pieces_remaining != null ? Math.max(0, target.pieces_remaining - count) : null;
+        this._stmt("UPDATE batches SET remaining_amount = ?, pieces_remaining = ? WHERE id = ?").run(
+          newRemaining,
+          newPiecesRem,
+          target.id,
+        );
+      }
+    });
 
+    this._bumpRev();
     const updatedBatch = target ? this.getBatch(target.id) : null;
     const pools = this.getPools();
     const hit = {
@@ -3494,24 +3764,20 @@ export class TerpDatabase {
 
   deleteHit(hitId) {
     const id = cleanStr(hitId, 64);
-    const first = this.db
-      .prepare(
-        "SELECT id, batch_id, category, amount, deducted_amount, unit, count, mix_group_id, pool_cycle FROM hits WHERE id = ?",
-      )
-      .get(id);
+    const first = this._stmt(
+      "SELECT id, batch_id, category, amount, deducted_amount, unit, count, mix_group_id, pool_cycle FROM hits WHERE id = ?",
+    ).get(id);
     if (!first) return;
 
     const rows = first.mix_group_id
-      ? this.db
-          .prepare(
-            "SELECT id, batch_id, category, amount, deducted_amount, unit, count, pool_cycle FROM hits WHERE mix_group_id = ?",
-          )
-          .all(first.mix_group_id)
+      ? this._stmt(
+          "SELECT id, batch_id, category, amount, deducted_amount, unit, count, pool_cycle FROM hits WHERE mix_group_id = ?",
+        ).all(first.mix_group_id)
       : [first];
 
     this.inTransaction(() => {
-      const del = this.db.prepare("DELETE FROM hits WHERE id = ?");
-      const restoreBatch = this.db.prepare(
+      const del = this._stmt("DELETE FROM hits WHERE id = ?");
+      const restoreBatch = this._stmt(
         `UPDATE batches
          SET remaining_amount = CASE WHEN status = 'empty' THEN remaining_amount
                                      ELSE MIN(initial_amount, remaining_amount + ?) END,
@@ -3521,6 +3787,7 @@ export class TerpDatabase {
                                      ELSE pieces_remaining END
          WHERE id = ?`,
       );
+      const clearHitLink = this._stmt("UPDATE checkins SET hit_id = '' WHERE hit_id = ?");
       for (const info of rows) {
         del.run(info.id);
         const restoreAmt =
@@ -3543,9 +3810,10 @@ export class TerpDatabase {
         } else if (info.batch_id) {
           restoreBatch.run(restoreAmt, info.count, info.batch_id);
         }
-        this.db.prepare("UPDATE checkins SET hit_id = '' WHERE hit_id = ?").run(info.id);
+        clearHitLink.run(info.id);
       }
     });
+    this._bumpRev();
   }
 
   markBatchEmpty(batchId) {
@@ -3554,45 +3822,44 @@ export class TerpDatabase {
     if (!batch) throw new NotFoundError("Batch not found.");
     const settings = this.getSettings();
 
-    this.db
-      .prepare(
-        `UPDATE batches
-         SET status = 'empty', remaining_amount = 0,
-             pieces_remaining = CASE WHEN pieces_remaining IS NOT NULL THEN 0 ELSE NULL END,
-             is_pinned = 0
-         WHERE id = ?`,
-      )
-      .run(id);
+    this._stmt(
+      `UPDATE batches
+       SET status = 'empty', remaining_amount = 0,
+           pieces_remaining = CASE WHEN pieces_remaining IS NOT NULL THEN 0 ELSE NULL END,
+           is_pinned = 0
+       WHERE id = ?`,
+    ).run(id);
     if (isPooledCategory(batch.category) && batch.unit === "g" && batch.status === "active") {
       // Remember the cycle this jar's weight is counted in (see updateBatchUnsafe)
-      this.db
-        .prepare("UPDATE batches SET pool_cycle = ? WHERE id = ?")
-        .run(this.getPool(batch.category).cycle_id, id);
+      this._stmt("UPDATE batches SET pool_cycle = ? WHERE id = ?").run(
+        this.getPool(batch.category).cycle_id,
+        id,
+      );
     }
 
     // Hand the pin on only when no active jar holds it; otherwise finishing an
     // unpinned jar would leave two jars pinned.
-    const stillPinned = this.db
-      .prepare("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1")
-      .get();
+    const stillPinned = this._stmt(
+      "SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1",
+    ).get();
     if (!stillPinned) {
-      const nextActive = this.db
-        .prepare(
-          "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
-        )
-        .get();
+      const nextActive = this._stmt(
+        "SELECT id FROM batches WHERE status = 'active' ORDER BY purchase_date DESC, created_at DESC LIMIT 1",
+      ).get();
       if (nextActive) {
-        this.db.prepare("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
+        this._stmt("UPDATE batches SET is_pinned = 1 WHERE id = ?").run(nextActive.id);
       }
     }
+
+    this._bumpRev();
 
     // Pooled categories (flower / concentrate) do NOT double-subtract on jar finish;
     // calibration runs across the entire pool cycle once the last active jar of that category finishes.
     if (isPooledCategory(batch.category)) {
       const remainingActive = Number(
-        this.db
-          .prepare("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?")
-          .get(batch.category).c || 0,
+        this._stmt("SELECT COUNT(*) AS c FROM batches WHERE status = 'active' AND category = ?").get(
+          batch.category,
+        ).c || 0,
       );
       const prefMethod = defaultMethodForCategory(batch.category, settings);
       const primaryMethod =
@@ -3646,16 +3913,12 @@ export class TerpDatabase {
       };
     }
 
-    const totalRow = this.db
-      .prepare("SELECT COALESCE(SUM(count), 0) AS c FROM hits WHERE batch_id = ?")
-      .get(id);
+    const totalRow = this._stmt("SELECT COALESCE(SUM(count), 0) AS c FROM hits WHERE batch_id = ?").get(id);
     const totalHits = Number(totalRow.c || 0);
 
-    const methodRow = this.db
-      .prepare(
-        "SELECT method FROM hits WHERE batch_id = ? GROUP BY method ORDER BY SUM(count) DESC LIMIT 1",
-      )
-      .get(id);
+    const methodRow = this._stmt(
+      "SELECT method FROM hits WHERE batch_id = ? GROUP BY method ORDER BY SUM(count) DESC LIMIT 1",
+    ).get(id);
     const primaryMethod =
       (methodRow && methodRow.method) || defaultMethodForCategory(batch.category, settings);
 
@@ -3710,17 +3973,15 @@ export class TerpDatabase {
   listHits(limit = 100) {
     const safeLimit = Math.max(1, Math.min(100_000, Number(limit) || 100));
     const settings = this.getSettings();
-    const rows = this.db
-      .prepare(
-        `SELECT h.*, s.name AS strain_name, b.product_name, b.category AS batch_category, b.grower,
-                b.concentrate_kind AS batch_concentrate_kind, b.ingestible_kind AS batch_ingestible_kind
-         FROM hits h
-         LEFT JOIN batches b ON b.id = h.batch_id
-         LEFT JOIN strains s ON s.id = b.strain_id
-         ORDER BY h.logged_at DESC, CASE h.category WHEN 'flower' THEN 0 ELSE 1 END ASC
-         LIMIT ?`,
-      )
-      .all(safeLimit);
+    const rows = this._stmt(
+      `SELECT h.*, s.name AS strain_name, b.product_name, b.category AS batch_category, b.grower,
+              b.concentrate_kind AS batch_concentrate_kind, b.ingestible_kind AS batch_ingestible_kind
+       FROM hits h
+       LEFT JOIN batches b ON b.id = h.batch_id
+       LEFT JOIN strains s ON s.id = b.strain_id
+       ORDER BY h.logged_at DESC, CASE h.category WHEN 'flower' THEN 0 ELSE 1 END ASC
+       LIMIT ?`,
+    ).all(safeLimit);
 
     return rows.map((r) => {
       const cat = r.category || r.batch_category || "flower";
@@ -3759,50 +4020,63 @@ export class TerpDatabase {
     });
   }
 
+  _formatStrainReviewRow(r) {
+    return {
+      overall_rating: Number(r.overall_rating) || 0,
+      would_buy_again: Boolean(r.would_buy_again),
+      rebuy_tier: ALLOWED_REBUY_TIERS.has(r.rebuy_tier) ? r.rebuy_tier : "",
+      time_of_day: safeJsonParse(r.time_of_day_json, []),
+      aromas: safeJsonParse(r.aromas_json, []),
+      flavors: safeJsonParse(r.flavors_json, []),
+      effects: safeJsonParse(r.effects_json, []),
+      negatives: safeJsonParse(r.negatives_json, []),
+      notes: r.notes || "",
+      updated_at: r.updated_at,
+    };
+  }
+
+  _formatStrainRow(s, review) {
+    return {
+      id: s.id,
+      name: s.name,
+      strain_type: s.strain_type,
+      sativa_pct: s.sativa_pct != null ? Number(s.sativa_pct) : null,
+      lineage: s.lineage || "",
+      notes: s.notes || "",
+      created_at: s.created_at,
+      review,
+    };
+  }
+
+  getStrain(strainId) {
+    const id = cleanStr(strainId, 64);
+    if (!id) return null;
+    const s = this._stmt("SELECT * FROM strains WHERE id = ?").get(id);
+    if (!s) return null;
+    const rev = this._stmt("SELECT * FROM strain_reviews WHERE strain_id = ?").get(id);
+    return this._formatStrainRow(s, rev ? this._formatStrainReviewRow(rev) : null);
+  }
+
   listStrainsRaw() {
     const reviews = new Map(
-      this.db
-        .prepare("SELECT * FROM strain_reviews")
+      this._stmt("SELECT * FROM strain_reviews")
         .all()
-        .map((r) => [
-          r.strain_id,
-          {
-            overall_rating: Number(r.overall_rating) || 0,
-            would_buy_again: Boolean(r.would_buy_again),
-            rebuy_tier: ALLOWED_REBUY_TIERS.has(r.rebuy_tier) ? r.rebuy_tier : "",
-            time_of_day: safeJsonParse(r.time_of_day_json, []),
-            aromas: safeJsonParse(r.aromas_json, []),
-            flavors: safeJsonParse(r.flavors_json, []),
-            effects: safeJsonParse(r.effects_json, []),
-            negatives: safeJsonParse(r.negatives_json, []),
-            notes: r.notes || "",
-            updated_at: r.updated_at,
-          },
-        ]),
+        .map((r) => [r.strain_id, this._formatStrainReviewRow(r)]),
     );
-    return this.db
-      .prepare("SELECT * FROM strains ORDER BY LOWER(name) ASC")
+    return this._stmt("SELECT * FROM strains ORDER BY name COLLATE NOCASE ASC")
       .all()
-      .map((s) => ({
-        id: s.id,
-        name: s.name,
-        strain_type: s.strain_type,
-        sativa_pct: s.sativa_pct != null ? Number(s.sativa_pct) : null,
-        lineage: s.lineage || "",
-        notes: s.notes || "",
-        created_at: s.created_at,
-        review: reviews.get(s.id) ?? null,
-      }));
+      .map((s) => this._formatStrainRow(s, reviews.get(s.id) ?? null));
   }
 
   /** Your own review of a strain; null removes it and the batches speak for it again. */
   saveStrainReview(strainId, input) {
     const id = cleanStr(strainId, 64);
-    if (!id || !this.db.prepare("SELECT id FROM strains WHERE id = ?").get(id)) {
+    if (!id || !this._stmt("SELECT id FROM strains WHERE id = ?").get(id)) {
       throw new NotFoundError("Strain not found.");
     }
     if (input == null) {
-      this.db.prepare("DELETE FROM strain_reviews WHERE strain_id = ?").run(id);
+      this._stmt("DELETE FROM strain_reviews WHERE strain_id = ?").run(id);
+      this._bumpRev();
       return null;
     }
     if (typeof input !== "object" || Array.isArray(input)) {
@@ -3825,40 +4099,40 @@ export class TerpDatabase {
       : input.would_buy_again
         ? 1
         : 0;
-    this.db
-      .prepare(
-        `INSERT INTO strain_reviews (
-           strain_id, overall_rating, would_buy_again, rebuy_tier,
-           time_of_day_json, aromas_json, flavors_json,
-           effects_json, negatives_json, notes, updated_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(strain_id) DO UPDATE SET
-           overall_rating = excluded.overall_rating,
-           would_buy_again = excluded.would_buy_again,
-           rebuy_tier = excluded.rebuy_tier,
-           time_of_day_json = excluded.time_of_day_json,
-           aromas_json = excluded.aromas_json,
-           flavors_json = excluded.flavors_json,
-           effects_json = excluded.effects_json,
-           negatives_json = excluded.negatives_json,
-           notes = excluded.notes,
-           updated_at = excluded.updated_at`,
-      )
-      .run(
-        id,
-        score,
-        wouldBuy,
-        rebuyTier,
-        JSON.stringify(cleanStringArray(input.time_of_day, 10, 40)),
-        JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
-        JSON.stringify(cleanStringArray(input.flavors, 30, 60)),
-        JSON.stringify(cleanStringArray(input.effects, 30, 60)),
-        JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
-        cleanStr(input.notes, 4000),
-        new Date().toISOString(),
-      );
-    return this.listStrainsRaw().find((st) => st.id === id).review;
+    this._stmt(
+      `INSERT INTO strain_reviews (
+         strain_id, overall_rating, would_buy_again, rebuy_tier,
+         time_of_day_json, aromas_json, flavors_json,
+         effects_json, negatives_json, notes, updated_at
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(strain_id) DO UPDATE SET
+         overall_rating = excluded.overall_rating,
+         would_buy_again = excluded.would_buy_again,
+         rebuy_tier = excluded.rebuy_tier,
+         time_of_day_json = excluded.time_of_day_json,
+         aromas_json = excluded.aromas_json,
+         flavors_json = excluded.flavors_json,
+         effects_json = excluded.effects_json,
+         negatives_json = excluded.negatives_json,
+         notes = excluded.notes,
+         updated_at = excluded.updated_at`,
+    ).run(
+      id,
+      score,
+      wouldBuy,
+      rebuyTier,
+      JSON.stringify(cleanStringArray(input.time_of_day, 10, 40)),
+      JSON.stringify(cleanStringArray(input.aromas, 30, 60)),
+      JSON.stringify(cleanStringArray(input.flavors, 30, 60)),
+      JSON.stringify(cleanStringArray(input.effects, 30, 60)),
+      JSON.stringify(cleanStringArray(input.negatives, 30, 60)),
+      cleanStr(input.notes, 4000),
+      new Date().toISOString(),
+    );
+    this._bumpRev();
+    const row = this._stmt("SELECT * FROM strain_reviews WHERE strain_id = ?").get(id);
+    return row ? this._formatStrainReviewRow(row) : null;
   }
 
   updateStrain(id, name, strainType, lineage, notes, sativaPct = undefined) {
@@ -3869,9 +4143,9 @@ export class TerpDatabase {
     const parsedSativa = assertOptionalInt(sativaPct, 0, 100, "sativa_pct");
     const finalSativa = safeType === "hybrid" ? (parsedSativa ?? 50) : null;
 
-    const clash = this.db
-      .prepare("SELECT id, name FROM strains WHERE LOWER(name) = LOWER(?) AND id <> ?")
-      .get(cleanName, strainId);
+    const clash = this._stmt(
+      "SELECT id, name FROM strains WHERE name = ? COLLATE NOCASE AND id <> ?",
+    ).get(cleanName, strainId);
     if (clash) {
       throw new ValidationError(
         `There's already a strain called ${clash.name}. Merge the two instead of renaming.`,
@@ -3879,20 +4153,19 @@ export class TerpDatabase {
       );
     }
 
-    const res = this.db
-      .prepare(
-        "UPDATE strains SET name = ?, strain_type = ?, sativa_pct = ?, lineage = ?, notes = ? WHERE id = ?",
-      )
-      .run(
-        cleanName,
-        safeType,
-        finalSativa,
-        cleanStr(lineage, 160),
-        cleanStr(notes, 4000),
-        strainId,
-      );
+    const res = this._stmt(
+      "UPDATE strains SET name = ?, strain_type = ?, sativa_pct = ?, lineage = ?, notes = ? WHERE id = ?",
+    ).run(
+      cleanName,
+      safeType,
+      finalSativa,
+      cleanStr(lineage, 160),
+      cleanStr(notes, 4000),
+      strainId,
+    );
     if (res.changes === 0) throw new NotFoundError("Strain not found.");
-    return this.listStrainsRaw().find((st) => st.id === strainId);
+    this._bumpRev();
+    return this.getStrain(strainId);
   }
 
   /**
@@ -3904,17 +4177,17 @@ export class TerpDatabase {
     const into = cleanStr(targetId, 64);
     if (!from || !into) throw new ValidationError("Both strains are required.");
     if (from === into) throw new ValidationError("Pick a different strain to merge into.");
-    const source = this.db.prepare("SELECT * FROM strains WHERE id = ?").get(from);
-    const target = this.db.prepare("SELECT * FROM strains WHERE id = ?").get(into);
+    const source = this._stmt("SELECT * FROM strains WHERE id = ?").get(from);
+    const target = this._stmt("SELECT * FROM strains WHERE id = ?").get(into);
     if (!source || !target) throw new NotFoundError("Strain not found.");
 
     this.db.exec("BEGIN");
     try {
-      this.db.prepare("UPDATE batches SET strain_id = ? WHERE strain_id = ?").run(into, from);
-      this.db.prepare("UPDATE notes SET strain_id = ? WHERE strain_id = ?").run(into, from);
+      this._stmt("UPDATE batches SET strain_id = ? WHERE strain_id = ?").run(into, from);
+      this._stmt("UPDATE notes SET strain_id = ? WHERE strain_id = ?").run(into, from);
       // The target's own strain review score wins; preserve unique tags and notes from source
-      const targetRev = this.db.prepare("SELECT * FROM strain_reviews WHERE strain_id = ?").get(into);
-      const sourceRev = this.db.prepare("SELECT * FROM strain_reviews WHERE strain_id = ?").get(from);
+      const targetRev = this._stmt("SELECT * FROM strain_reviews WHERE strain_id = ?").get(into);
+      const sourceRev = this._stmt("SELECT * FROM strain_reviews WHERE strain_id = ?").get(from);
       if (targetRev && sourceRev) {
         const unionStrings = (a, b) => {
           const out = [];
@@ -3960,75 +4233,70 @@ export class TerpDatabase {
             : tNotes
               ? `${tNotes}\n\n${sNotes}`.slice(0, 4000)
               : sNotes;
-        this.db
-          .prepare(
-            "UPDATE strain_reviews SET rebuy_tier = ?, time_of_day_json = ?, aromas_json = ?, flavors_json = ?, effects_json = ?, negatives_json = ?, notes = ? WHERE strain_id = ?",
-          )
-          .run(
-            mergedTier,
-            JSON.stringify(mergedTod),
-            JSON.stringify(mergedAromas),
-            JSON.stringify(mergedFlavors),
-            JSON.stringify(mergedEffects),
-            JSON.stringify(mergedNegatives),
-            mergedNotes,
-            into,
-          );
-        this.db.prepare("DELETE FROM strain_reviews WHERE strain_id = ?").run(from);
+        this._stmt(
+          "UPDATE strain_reviews SET rebuy_tier = ?, time_of_day_json = ?, aromas_json = ?, flavors_json = ?, effects_json = ?, negatives_json = ?, notes = ? WHERE strain_id = ?",
+        ).run(
+          mergedTier,
+          JSON.stringify(mergedTod),
+          JSON.stringify(mergedAromas),
+          JSON.stringify(mergedFlavors),
+          JSON.stringify(mergedEffects),
+          JSON.stringify(mergedNegatives),
+          mergedNotes,
+          into,
+        );
+        this._stmt("DELETE FROM strain_reviews WHERE strain_id = ?").run(from);
       } else if (!targetRev && sourceRev) {
-        this.db.prepare("UPDATE strain_reviews SET strain_id = ? WHERE strain_id = ?").run(into, from);
+        this._stmt("UPDATE strain_reviews SET strain_id = ? WHERE strain_id = ?").run(into, from);
       }
       // Keep what the target lacks; the target's own details win
       if (!String(target.lineage || "").trim() && String(source.lineage || "").trim()) {
-        this.db.prepare("UPDATE strains SET lineage = ? WHERE id = ?").run(source.lineage, into);
+        this._stmt("UPDATE strains SET lineage = ? WHERE id = ?").run(source.lineage, into);
       }
       if (target.strain_type === "hybrid" && target.sativa_pct == null && source.sativa_pct != null) {
-        this.db.prepare("UPDATE strains SET sativa_pct = ? WHERE id = ?").run(source.sativa_pct, into);
+        this._stmt("UPDATE strains SET sativa_pct = ? WHERE id = ?").run(source.sativa_pct, into);
       }
       if (String(target.created_at) > String(source.created_at)) {
-        this.db.prepare("UPDATE strains SET created_at = ? WHERE id = ?").run(source.created_at, into);
+        this._stmt("UPDATE strains SET created_at = ? WHERE id = ?").run(source.created_at, into);
       }
-      this.db.prepare("DELETE FROM strains WHERE id = ?").run(from);
+      this._stmt("DELETE FROM strains WHERE id = ?").run(from);
       this.db.exec("COMMIT");
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
     }
-    return this.listStrainsRaw().find((st) => st.id === into);
+    this._bumpRev();
+    return this.getStrain(into);
   }
 
   /** Only a strain with no buys can go, so no history is ever lost this way. */
   deleteStrain(strainId) {
     const id = cleanStr(strainId, 64);
-    const row = this.db.prepare("SELECT id FROM strains WHERE id = ?").get(id);
+    const row = this._stmt("SELECT id FROM strains WHERE id = ?").get(id);
     if (!row) throw new NotFoundError("Strain not found.");
-    const used = this.db.prepare("SELECT COUNT(*) AS c FROM batches WHERE strain_id = ?").get(id).c;
+    const used = this._stmt("SELECT COUNT(*) AS c FROM batches WHERE strain_id = ?").get(id).c;
     if (used > 0) {
       throw new ValidationError(
         `This strain still has ${used} ${used === 1 ? "buy" : "buys"}. Merge it into another strain instead.`,
         409,
       );
     }
-    this.db.prepare("DELETE FROM strain_reviews WHERE strain_id = ?").run(id);
-    this.db.prepare("DELETE FROM strains WHERE id = ?").run(id);
+    this._stmt("DELETE FROM strain_reviews WHERE strain_id = ?").run(id);
+    this._stmt("DELETE FROM strains WHERE id = ?").run(id);
+    this._bumpRev();
   }
 
   listNotes() {
-    return this.db
-      .prepare("SELECT * FROM notes ORDER BY created_at DESC, id ASC")
+    return this._stmt("SELECT * FROM notes ORDER BY created_at DESC, id ASC")
       .all()
-      .map((n) => ({
-        id: n.id,
-        strain_id: n.strain_id ?? null,
-        batch_id: n.batch_id ?? null,
-        body: n.body,
-        created_at: n.created_at,
-        updated_at: n.updated_at,
-      }));
+      .map((n) => this._formatNoteRow(n));
   }
 
   getNote(noteId) {
-    return this.listNotes().find((n) => n.id === noteId) || null;
+    const id = cleanStr(noteId, 64);
+    if (!id) return null;
+    const n = this._stmt("SELECT * FROM notes WHERE id = ?").get(id);
+    return n ? this._formatNoteRow(n) : null;
   }
 
   addNote(input) {
@@ -4042,19 +4310,18 @@ export class TerpDatabase {
     if (Boolean(strainId) === Boolean(batchId)) {
       throw new ValidationError("A note belongs to either a strain or a jar.");
     }
-    if (strainId && !this.db.prepare("SELECT 1 FROM strains WHERE id = ?").get(strainId)) {
+    if (strainId && !this._stmt("SELECT 1 FROM strains WHERE id = ?").get(strainId)) {
       throw new NotFoundError("Strain not found.");
     }
-    if (batchId && !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
+    if (batchId && !this._stmt("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
       throw new NotFoundError("Batch not found.");
     }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        "INSERT INTO notes (id, strain_id, batch_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(id, strainId, batchId, body, now, now);
+    this._stmt(
+      "INSERT INTO notes (id, strain_id, batch_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(id, strainId, batchId, body, now, now);
+    this._bumpRev();
     return this.getNote(id);
   }
 
@@ -4070,35 +4337,36 @@ export class TerpDatabase {
       if (Boolean(strainId) === Boolean(batchId)) {
         throw new ValidationError("A note belongs to either a strain or a jar.");
       }
-      if (strainId && !this.db.prepare("SELECT 1 FROM strains WHERE id = ?").get(strainId)) {
+      if (strainId && !this._stmt("SELECT 1 FROM strains WHERE id = ?").get(strainId)) {
         throw new NotFoundError("Strain not found.");
       }
-      if (batchId && !this.db.prepare("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
+      if (batchId && !this._stmt("SELECT 1 FROM batches WHERE id = ?").get(batchId)) {
         throw new NotFoundError("Batch not found.");
       }
-      res = this.db
-        .prepare("UPDATE notes SET body = ?, strain_id = ?, batch_id = ?, updated_at = ? WHERE id = ?")
-        .run(clean, strainId, batchId, now, id);
+      res = this._stmt(
+        "UPDATE notes SET body = ?, strain_id = ?, batch_id = ?, updated_at = ? WHERE id = ?",
+      ).run(clean, strainId, batchId, now, id);
     } else {
-      res = this.db
-        .prepare("UPDATE notes SET body = ?, updated_at = ? WHERE id = ?")
-        .run(clean, now, id);
+      res = this._stmt("UPDATE notes SET body = ?, updated_at = ? WHERE id = ?").run(clean, now, id);
     }
     if (res.changes === 0) throw new NotFoundError("Note not found.");
+    this._bumpRev();
     return this.getNote(id);
   }
 
   deleteNote(noteId) {
     const id = cleanStr(noteId, 64);
-    const res = this.db.prepare("DELETE FROM notes WHERE id = ?").run(id);
+    const res = this._stmt("DELETE FROM notes WHERE id = ?").run(id);
     if (res.changes === 0) throw new NotFoundError("Note not found.");
+    this._bumpRev();
   }
 
-  listStrainSummaries() {
+  listStrainSummaries(prefetchedBatches = null, prefetchedNotes = null) {
     const strains = this.listStrainsRaw();
-    const batches = this.listBatches();
+    const notes = prefetchedNotes ?? this.listNotes();
+    const batches = prefetchedBatches ?? this.listBatches(notes);
     const notesByStrain = new Map();
-    for (const n of this.listNotes()) {
+    for (const n of notes) {
       if (!n.strain_id) continue;
       if (!notesByStrain.has(n.strain_id)) notesByStrain.set(n.strain_id, []);
       notesByStrain.get(n.strain_id).push(n);
@@ -4179,12 +4447,23 @@ export class TerpDatabase {
     return summaries;
   }
 
-  computeAnalytics() {
-    const batches = this.listBatches();
-    const hits = this.listHits(10000);
-
+  computeAnalytics(opts = null) {
     const now = new Date();
     const todayKey = localDateKey(now);
+    const dayKey = `${this._dataRev}:${todayKey}:${now.getTimezoneOffset()}`;
+    if (this._analyticsCache && this._analyticsCache.key === dayKey) {
+      return this._analyticsCache.value;
+    }
+
+    const batches = opts?.batches ?? this.listBatches();
+    const pools = opts?.pools ?? this.getPools();
+    const hits = this._stmt(
+      `SELECT id, batch_id, category, mix_group_id, method, amount, deducted_amount, unit, count, cost_estimate, logged_at
+       FROM hits
+       ORDER BY logged_at DESC
+       LIMIT 10000`,
+    ).all();
+
     const ms7d = now.getTime() - 7 * 86400_000;
     const ms30d = now.getTime() - 30 * 86400_000;
 
@@ -4201,7 +4480,7 @@ export class TerpDatabase {
     let concentrateGrams30d = 0;
 
     let earliestEverMs = null;
-    const minHitRow = this.db.prepare("SELECT MIN(logged_at) AS min_ts FROM hits").get();
+    const minHitRow = this._stmt("SELECT MIN(logged_at) AS min_ts FROM hits").get();
     if (minHitRow?.min_ts) {
       const parsedMin = Date.parse(minHitRow.min_ts);
       if (!Number.isNaN(parsedMin)) earliestEverMs = parsedMin;
@@ -4248,25 +4527,28 @@ export class TerpDatabase {
       return pct;
     };
     /** Milligrams of THC in one logged hit, or null when no lab number covers it. */
-    const thcMgOf = (h) => {
-      if (h.unit === "mg") return h.amount; // edibles are logged in mg already
+    const thcMgOf = (h, hAmount) => {
+      if (h.unit === "mg") return hAmount; // edibles are logged in mg already
       const pct = (h.batch_id ? thcByBatch.get(h.batch_id) : undefined) ?? formatThc(h.category);
       if (pct == null) return null;
-      return h.amount * 10 * pct; // grams (a cart's mL counts as a gram) x 1000 x pct / 100
+      return hAmount * 10 * pct; // grams (a cart's mL counts as a gram) x 1000 x pct / 100
     };
     let thcMg30d = 0;
     let thcHits30d = 0;
     const seenMixGroups = new Set();
 
     for (const h of hits) {
+      const hCount = Number(h.count);
+      const hAmount = Number(h.amount);
+      const hCost = Number(h.cost_estimate);
       const isSecondaryMixLeg = Boolean(h.mix_group_id) && seenMixGroups.has(h.mix_group_id);
       if (h.mix_group_id) seenMixGroups.add(h.mix_group_id);
-      const sessionCount = isSecondaryMixLeg ? 0 : h.count;
+      const sessionCount = isSecondaryMixLeg ? 0 : hCount;
 
-      allHitsCost += h.cost_estimate;
+      allHitsCost += hCost;
       allHitsCount += sessionCount;
 
-      const hitThcMg = thcMgOf(h);
+      const hitThcMg = thcMgOf(h, hAmount);
       const m = methodMap.get(h.method) || {
         method: h.method,
         hit_count: 0,
@@ -4277,19 +4559,19 @@ export class TerpDatabase {
       };
       m.hit_count += sessionCount;
       if (m.unit === h.unit) {
-        m.total_amount += h.amount;
+        m.total_amount += hAmount;
       } else if (m.unit === "mg" || h.unit === "mg") {
         // When "edible" is logged both on packaged edibles (mg) and concentrates (g), express the combined total in mg THC
         if (m.unit !== "mg") {
           m.unit = "mg";
           m.total_amount = m.thc_mg_acc;
         }
-        m.total_amount += h.unit === "mg" ? h.amount : (hitThcMg ?? 0);
+        m.total_amount += h.unit === "mg" ? hAmount : (hitThcMg ?? 0);
       } else {
-        m.total_amount += h.amount;
+        m.total_amount += hAmount;
       }
-      m.thc_mg_acc += h.unit === "mg" ? h.amount : (hitThcMg ?? 0);
-      m.total_cost += h.cost_estimate;
+      m.thc_mg_acc += h.unit === "mg" ? hAmount : (hitThcMg ?? 0);
+      m.total_cost += hCost;
       methodMap.set(h.method, m);
 
       const dt = new Date(h.logged_at);
@@ -4306,36 +4588,36 @@ export class TerpDatabase {
       const thcMg = hitThcMg;
       const dp = dailyMap.get(dKey) || { hits: 0, grams: 0, cost: 0, thc_mg: 0 };
       dp.hits += sessionCount;
-      if (h.unit === "g") dp.grams += h.amount;
-      dp.cost += h.cost_estimate;
+      if (h.unit === "g") dp.grams += hAmount;
+      dp.cost += hCost;
       if (thcMg != null) dp.thc_mg += thcMg;
       dailyMap.set(dKey, dp);
 
       if (dKey === todayKey) {
         todayHits += sessionCount;
-        if (h.unit === "g") todayGrams += h.amount;
-        todayCost += h.cost_estimate;
+        if (h.unit === "g") todayGrams += hAmount;
+        todayCost += hCost;
       }
 
       if (ts >= ms7d) {
         hits7d += sessionCount;
-        if (h.unit === "g") grams7d += h.amount;
+        if (h.unit === "g") grams7d += hAmount;
       }
 
       if (earliestEverMs === null || ts < earliestEverMs) earliestEverMs = ts;
 
       if (ts >= ms30d) {
         hits30d += sessionCount;
-        if (h.unit === "g") grams30d += h.amount;
-        if (h.category === "flower" && h.unit === "g") flowerGrams30d += h.amount;
-        if (h.category === "concentrate" && h.unit === "g") concentrateGrams30d += h.amount;
-        cost30d += h.cost_estimate;
+        if (h.unit === "g") grams30d += hAmount;
+        if (h.category === "flower" && h.unit === "g") flowerGrams30d += hAmount;
+        if (h.category === "concentrate" && h.unit === "g") concentrateGrams30d += hAmount;
+        cost30d += hCost;
         if (thcMg != null) {
           thcMg30d += thcMg;
           thcHits30d += sessionCount;
         }
         if (h.batch_id) {
-          batch30dUsage.set(h.batch_id, (batch30dUsage.get(h.batch_id) || 0) + h.amount);
+          batch30dUsage.set(h.batch_id, (batch30dUsage.get(h.batch_id) || 0) + hAmount);
         }
       }
     }
@@ -4361,7 +4643,6 @@ export class TerpDatabase {
       .filter((b) => b.purchase_date >= cutoff30dKey)
       .reduce((s, b) => s + b.price, 0);
 
-    const pools = this.getPools();
     const activeFlowerGrams = pools.flower.remaining_amount;
     const activeConcentrateGrams = pools.concentrate.remaining_amount;
 
@@ -4588,7 +4869,7 @@ export class TerpDatabase {
       }))
       .sort((a, b) => b.hit_count - a.hit_count);
 
-    return {
+    const result = {
       burn_rate: {
         today_hits: todayHits,
         today_grams: todayGrams,
@@ -4626,24 +4907,38 @@ export class TerpDatabase {
         hits_with_thc_30d: thcHits30d,
       },
     };
+    this._analyticsCache = { key: dayKey, value: result };
+    return result;
   }
 
   bootstrap() {
+    const notes = this.listNotes();
+    const batches = this.listBatches(notes);
+    const pools = this.getPools();
     return {
-      batches: this.listBatches(),
-      strains: this.listStrainSummaries(),
+      batches,
+      strains: this.listStrainSummaries(batches, notes),
       recent_hits: this.listHits(100),
-      analytics: this.computeAnalytics(),
+      analytics: this.computeAnalytics({ batches, pools }),
       settings: this.getSettings(),
-      pools: this.getPools(),
+      pools,
       terpenes: this.listTerpeneEdits(),
       terpene_layout: this.getTerpeneLayout(),
       smell_words: this.listSmellWords(),
     };
   }
 
+  bootstrapWire() {
+    const payload = this.bootstrap();
+    return {
+      ...payload,
+      strains: payload.strains.map((s) => ({ ...s, batches: [] })),
+    };
+  }
+
   exportJson() {
     const s = this.getSettings();
+    const notes = this.listNotes();
     return JSON.stringify(
       {
         // 4: ratings are on the 1-10 scale (3 and earlier may be 1-5, see importJson)
@@ -4651,8 +4946,8 @@ export class TerpDatabase {
         exported_at: new Date().toISOString(),
         // notes_migrated tells an import that these strains' old notes already live in `notes`
         strains: this.listStrainsRaw().map((st) => ({ ...st, notes_migrated: true })),
-        batches: this.listBatches(),
-        notes: this.listNotes(),
+        batches: this.listBatches(notes),
+        notes,
         hits: this.listHits(100000),
         pools: this.getPools(),
         terpenes: this.listTerpeneEdits(),
@@ -4735,9 +5030,9 @@ export class TerpDatabase {
     // Backups written before the 1-10 scale carry 1-5 ratings; double them on the way in.
     // Importing into a stash that already has jars is a merge: its pool totals and its
     // pinned jar stay, and only the jars this import actually adds are counted in.
-    const hadBatches = Number(this.db.prepare("SELECT COUNT(*) AS c FROM batches").get().c) > 0;
+    const hadBatches = Number(this._stmt("SELECT COUNT(*) AS c FROM batches").get().c) > 0;
     const hadPinned = Boolean(
-      this.db.prepare("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1").get(),
+      this._stmt("SELECT 1 FROM batches WHERE is_pinned = 1 AND status = 'active' LIMIT 1").get(),
     );
     const addedToPool = {};
     const ratingFactor = bundleUsesFivePointScale(bundle) ? 2 : 1;
@@ -4759,7 +5054,7 @@ export class TerpDatabase {
       const familyIds = this.terpeneFamilyIds();
 
       // Terpene notes: import before batches so custom terpene names fold cleanly
-      const insTerpene = this.db.prepare(
+      const insTerpene = this._stmt(
         `INSERT OR REPLACE INTO terpene_edits (name, family, aroma, taste, also_in, notes, aroma_tags_json, taste_tags_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
@@ -4781,17 +5076,20 @@ export class TerpDatabase {
           cleanStr(t.updated_at, 64) || now,
         );
       }
+      this._customTerpenesCache = null;
+      this._settingsCache = null;
+      clearCanonicalTerpeneCache();
 
       const customTerps = this.customTerpeneNames();
-      const findStrainByName = this.db.prepare("SELECT id FROM strains WHERE LOWER(name) = LOWER(?)");
-      const strainExists = this.db.prepare("SELECT 1 FROM strains WHERE id = ?");
-      const batchExists = this.db.prepare("SELECT 1 FROM batches WHERE id = ?");
+      const findStrainByName = this._stmt("SELECT id FROM strains WHERE name = ? COLLATE NOCASE");
+      const strainExists = this._stmt("SELECT 1 FROM strains WHERE id = ?");
+      const batchExists = this._stmt("SELECT 1 FROM batches WHERE id = ?");
       const strainIdMap = new Map();
 
-      const insStrain = this.db.prepare(
+      const insStrain = this._stmt(
         "INSERT OR IGNORE INTO strains (id, name, strain_type, sativa_pct, lineage, notes, notes_migrated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       );
-      const insStrainReview = this.db.prepare(
+      const insStrainReview = this._stmt(
         `INSERT OR IGNORE INTO strain_reviews (
            strain_id, overall_rating, would_buy_again, rebuy_tier,
            time_of_day_json, aromas_json, flavors_json,
@@ -4862,38 +5160,7 @@ export class TerpDatabase {
 
       if (bundle.settings && typeof bundle.settings === "object" && !Array.isArray(bundle.settings)) {
         try {
-          const currentSettings = this.getSettings();
-          this.saveSettings({
-            ...currentSettings,
-            ...(bundle.settings.theme !== undefined ? { theme: bundle.settings.theme } : {}),
-            ...(bundle.settings.currency_symbol !== undefined
-              ? { currency_symbol: bundle.settings.currency_symbol }
-              : {}),
-            ...(bundle.settings.custom_methods !== undefined
-              ? { custom_methods: bundle.settings.custom_methods }
-              : {}),
-            ...(bundle.settings.default_doses !== undefined
-              ? { default_doses: bundle.settings.default_doses }
-              : {}),
-            ...(bundle.settings.methods_by_category !== undefined
-              ? { methods_by_category: bundle.settings.methods_by_category }
-              : {}),
-            ...(bundle.settings.concentrate_kinds !== undefined
-              ? { concentrate_kinds: bundle.settings.concentrate_kinds }
-              : {}),
-            ...(bundle.settings.ingestible_kinds !== undefined
-              ? { ingestible_kinds: bundle.settings.ingestible_kinds }
-              : {}),
-            ...(bundle.settings.condition_tags_by_category !== undefined
-              ? { condition_tags_by_category: bundle.settings.condition_tags_by_category }
-              : {}),
-            ...(bundle.settings.mix_presets !== undefined
-              ? { mix_presets: bundle.settings.mix_presets }
-              : {}),
-            ...(bundle.settings.buy_defaults !== undefined
-              ? { buy_defaults: bundle.settings.buy_defaults }
-              : {}),
-          });
+          this.saveSettings(pickRemoteSafeSettings(bundle.settings, this.getSettings()));
         } catch {
           // Malformed settings in backup are skipped cleanly
         }
@@ -4902,16 +5169,19 @@ export class TerpDatabase {
       const activeSettings = this.getSettings();
       const validHitMethods = allowedMethodSet(activeSettings);
 
-      const insBatch = this.db.prepare(
+      const insBatch = this._stmt(
         `INSERT OR IGNORE INTO batches (
           id, strain_id, product_name, batch_strain_type, batch_sativa_pct, ingestible_kind, concentrate_kind,
           category, grower, dispensary, purchase_date, harvest_date, date_kind,
           batch_code, initial_amount, remaining_amount, unit, pieces_total, pieces_remaining,
           price, thc_pct, cbd_pct, cbg_pct, total_terps_pct, terpenes_json, status, is_pinned,
-          photos_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          photos_json, bud_flaws_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      const insRev = this.db.prepare(
+      const updBatchBudFlaws = this._stmt(
+        "UPDATE batches SET bud_flaws_json = ? WHERE id = ? AND bud_flaws_json = '[]'",
+      );
+      const insRev = this._stmt(
         `INSERT OR IGNORE INTO reviews (
           id, batch_id, label, overall_rating, flavor_score, potency_score,
           smoothness_score, burn_score, bag_appeal_score, value_score,
@@ -4919,7 +5189,7 @@ export class TerpDatabase {
           would_buy_again, notes, updated_at, aromas_json, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      const insCheckin = this.db.prepare(
+      const insCheckin = this._stmt(
         `INSERT OR IGNORE INTO checkins (
            id, batch_id, entry_kind, overall_rating, trend,
            aromas_json, tastes_json, effects_json, negatives_json,
@@ -4953,6 +5223,8 @@ export class TerpDatabase {
         const initAmt = assertFiniteNumber(b.initial_amount, 0, 1_000_000, 0, "initial_amount");
         const remAmt = assertFiniteNumber(b.remaining_amount, 0, 1_000_000, 0, "remaining_amount");
         const price = assertFiniteNumber(b.price, 0, 1_000_000, 0, "price");
+        const hasBudFlaws = Array.isArray(b.bud_flaws) && b.bud_flaws.length > 0;
+        const budFlawsJson = hasBudFlaws ? JSON.stringify(cleanStringArray(b.bud_flaws, 20, 60)) : "[]";
 
         const inserted = insBatch.run(
           bid,
@@ -4983,6 +5255,7 @@ export class TerpDatabase {
           status,
           b.is_pinned && !hadPinned ? 1 : 0,
           JSON.stringify(cleanPhotos(b.photos)),
+          budFlawsJson,
           cleanStr(b.created_at, 64) || now,
         );
         if (
@@ -4995,10 +5268,8 @@ export class TerpDatabase {
           addedToPool[cat] = (addedToPool[cat] || 0) + initAmt;
         }
         if (!batchExists.get(bid)) continue;
-        if (Array.isArray(b.bud_flaws) && b.bud_flaws.length > 0) {
-          this.db
-            .prepare("UPDATE batches SET bud_flaws_json = ? WHERE id = ? AND bud_flaws_json = '[]'")
-            .run(JSON.stringify(cleanStringArray(b.bud_flaws, 20, 60)), bid);
+        if (Number(inserted.changes) === 0 && hasBudFlaws) {
+          updBatchBudFlaws.run(budFlawsJson, bid);
         }
         const revsToImport =
           Array.isArray(b.reviews) && b.reviews.length > 0
@@ -5077,7 +5348,7 @@ export class TerpDatabase {
         }
       }
 
-      const insHit = this.db.prepare(
+      const insHit = this._stmt(
         `INSERT OR IGNORE INTO hits (
            id, batch_id, category, concentrate_kind, ingestible_kind, mix_group_id,
            method, amount, deducted_amount, unit, count, cost_estimate, logged_at, note
@@ -5124,15 +5395,13 @@ export class TerpDatabase {
           cleanStr(h.note, 1000),
         );
       }
-      this.db
-        .prepare(
-          "UPDATE checkins SET hit_id = '' WHERE hit_id != '' AND hit_id NOT IN (SELECT id FROM hits)",
-        )
-        .run();
+      this._stmt(
+        "UPDATE checkins SET hit_id = '' WHERE hit_id != '' AND hit_id NOT IN (SELECT id FROM hits)",
+      ).run();
 
       // Dated notes (v3 backups). A note whose strain or jar didn't import is skipped.
       const bundleNotes = Array.isArray(bundle.notes) ? bundle.notes.slice(0, MAX_IMPORT_ITEMS) : [];
-      const insNote = this.db.prepare(
+      const insNote = this._stmt(
         "INSERT OR IGNORE INTO notes (id, strain_id, batch_id, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
       );
       for (const n of bundleNotes) {
@@ -5150,10 +5419,10 @@ export class TerpDatabase {
       }
 
       // Smell map overrides and custom smell words: the backup's version replaces what is here
-      const insSmell = this.db.prepare(
+      const insSmell = this._stmt(
         "INSERT OR REPLACE INTO smell_words (name, angle, updated_at) VALUES (?, ?, ?)",
       );
-      const delSmell = this.db.prepare("DELETE FROM smell_words WHERE name = ?");
+      const delSmell = this._stmt("DELETE FROM smell_words WHERE name = ?");
       if (Array.isArray(bundle.smell_words)) {
         for (const b of BUILTIN_SMELL_BY_KEY.values()) {
           delSmell.run(b.name);
@@ -5189,13 +5458,12 @@ export class TerpDatabase {
       }
 
       // A backup may itself carry more than one pinned jar; keep a single pin
-      const pinnedRows = this.db
-        .prepare(
-          "SELECT id FROM batches WHERE is_pinned = 1 ORDER BY (status = 'active') DESC, purchase_date DESC, created_at DESC",
-        )
-        .all();
+      const pinnedRows = this._stmt(
+        "SELECT id FROM batches WHERE is_pinned = 1 ORDER BY (status = 'active') DESC, purchase_date DESC, created_at DESC",
+      ).all();
+      const unpinStmt = this._stmt("UPDATE batches SET is_pinned = 0 WHERE id = ?");
       for (const extra of pinnedRows.slice(1)) {
-        this.db.prepare("UPDATE batches SET is_pinned = 0 WHERE id = ?").run(extra.id);
+        unpinStmt.run(extra.id);
       }
 
       if (hadBatches) {
@@ -5203,7 +5471,7 @@ export class TerpDatabase {
           if (addedToPool[cat] > 0) this.adjustPoolDelta(cat, addedToPool[cat], addedToPool[cat], 0);
         }
       } else if (bundle.pools && typeof bundle.pools === "object") {
-        const upsertPool = this.db.prepare(
+        const upsertPool = this._stmt(
           `INSERT INTO stash_pools (category, remaining_amount, cycle_bought_amount, cycle_hits, updated_at)
            VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(category) DO UPDATE SET
@@ -5226,8 +5494,20 @@ export class TerpDatabase {
       }
 
       this.db.exec("COMMIT");
+      this._settingsCache = null;
+      this._customTerpenesCache = null;
+      clearCanonicalTerpeneCache();
+      this._bumpRev();
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // already rolled back
+      }
+      this._settingsCache = null;
+      this._customTerpenesCache = null;
+      clearCanonicalTerpeneCache();
+      this._bumpRev();
       throw err;
     }
     // Older backups carry strain notes as one text field; turn those into dated entries
@@ -5241,44 +5521,32 @@ export class TerpDatabase {
    * settings, custom taxonomy, and paired devices intact. Returns orphaned photo filenames.
    */
   clearAllData() {
-    const photos = this.listBatches().flatMap((b) => b.photos || []);
+    const photos = [];
+    for (const row of this._stmt("SELECT photos_json FROM batches").all()) {
+      for (const p of safeJsonParse(row.photos_json, [])) {
+        if (typeof p === "string") photos.push(p);
+      }
+    }
     const now = new Date().toISOString();
     this.inTransaction(() => {
-      this.db.prepare("DELETE FROM hits").run();
-      this.db.prepare("DELETE FROM checkins").run();
-      this.db.prepare("DELETE FROM reviews").run();
-      this.db.prepare("DELETE FROM notes").run();
-      this.db.prepare("DELETE FROM batches").run();
-      this.db.prepare("DELETE FROM strain_reviews").run();
-      this.db.prepare("DELETE FROM strains").run();
-      this.db
-        .prepare(
-          `UPDATE stash_pools
-           SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
-               cycle_id = cycle_id + 1, updated_at = ?`,
-        )
-        .run(now);
+      this._stmt("DELETE FROM hits").run();
+      this._stmt("DELETE FROM checkins").run();
+      this._stmt("DELETE FROM reviews").run();
+      this._stmt("DELETE FROM notes").run();
+      this._stmt("DELETE FROM batches").run();
+      this._stmt("DELETE FROM strain_reviews").run();
+      this._stmt("DELETE FROM strains").run();
+      this._stmt(
+        `UPDATE stash_pools
+         SET remaining_amount = 0, cycle_bought_amount = 0, cycle_hits = 0,
+             cycle_id = cycle_id + 1, updated_at = ?`,
+      ).run(now);
     });
+    this._settingsCache = null;
+    this._customTerpenesCache = null;
+    clearCanonicalTerpeneCache();
+    this._bumpRev();
     return [...new Set(photos)];
-  }
-
-  // --- Persistent Pairing Rate Limit ---
-  isPairLocked() {
-    const cutoff = Date.now() - PAIR_WINDOW_MS;
-    this.db.prepare("DELETE FROM pairing_failures WHERE ts <= ?").run(cutoff);
-    const row = this.db.prepare("SELECT COUNT(*) AS c FROM pairing_failures").get();
-    return Number(row.c) >= MAX_PAIR_FAILS;
-  }
-
-  recordPairFailure() {
-    const now = Date.now();
-    const cutoff = now - PAIR_WINDOW_MS;
-    this.db.prepare("DELETE FROM pairing_failures WHERE ts <= ?").run(cutoff);
-    this.db.prepare("INSERT INTO pairing_failures (ts) VALUES (?)").run(now);
-  }
-
-  clearPairFailures() {
-    this.db.prepare("DELETE FROM pairing_failures").run();
   }
 
   // --- Secure Pairing & Device Sessions ---
@@ -5298,13 +5566,17 @@ export class TerpDatabase {
     // Invalidate all previously generated unused codes when creating a fresh one
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      this.db.prepare("DELETE FROM pairing_codes").run();
-      this.db
-        .prepare("INSERT INTO pairing_codes (code_hash, expires_at, created_at) VALUES (?, ?, ?)")
-        .run(codeHash, expIso, nowIso);
+      this._stmt("DELETE FROM pairing_codes").run();
+      this._stmt(
+        "INSERT INTO pairing_codes (code_hash, expires_at, created_at) VALUES (?, ?, ?)",
+      ).run(codeHash, expIso, nowIso);
       this.db.exec("COMMIT");
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // already rolled back
+      }
       throw err;
     }
 
@@ -5342,9 +5614,9 @@ export class TerpDatabase {
 
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      this.db.prepare("DELETE FROM pairing_codes WHERE expires_at < ?").run(nowIso);
+      this._stmt("DELETE FROM pairing_codes WHERE expires_at < ?").run(nowIso);
 
-      const rows = this.db.prepare("SELECT code_hash, expires_at FROM pairing_codes").all();
+      const rows = this._stmt("SELECT code_hash, expires_at FROM pairing_codes").all();
       let matchedHash = null;
       for (const row of rows) {
         const storedBuf = Buffer.from(row.code_hash, "hex");
@@ -5362,29 +5634,25 @@ export class TerpDatabase {
       }
 
       // Single-use atomic consumption
-      const del = this.db
-        .prepare("DELETE FROM pairing_codes WHERE code_hash = ?")
-        .run(matchedHash);
+      const del = this._stmt("DELETE FROM pairing_codes WHERE code_hash = ?").run(matchedHash);
       if (del.changes !== 1) {
         this.db.exec("ROLLBACK");
         throw new ValidationError("Pairing code already consumed.", 401);
       }
 
-      this.db
-        .prepare(
-          `INSERT INTO paired_devices (id, label, token_hash, user_agent, tailscale_user, created_at, last_seen_at, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          deviceId,
-          cleanLabel,
-          tokenHash,
-          cleanUa,
-          cleanTsUser,
-          nowIso,
-          nowIso,
-          sessionExpiresIso,
-        );
+      this._stmt(
+        `INSERT INTO paired_devices (id, label, token_hash, user_agent, tailscale_user, created_at, last_seen_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        deviceId,
+        cleanLabel,
+        tokenHash,
+        cleanUa,
+        cleanTsUser,
+        nowIso,
+        nowIso,
+        sessionExpiresIso,
+      );
 
       this.db.exec("COMMIT");
     } catch (err) {
@@ -5413,12 +5681,10 @@ export class TerpDatabase {
   verifySessionToken(rawToken) {
     if (typeof rawToken !== "string" || !/^[0-9a-f]{64}$/i.test(rawToken)) return null;
     const tokenHash = sha256Hex(rawToken);
-    const row = this.db
-      .prepare(
-        `SELECT id, label, user_agent, tailscale_user, created_at, last_seen_at, expires_at
-         FROM paired_devices WHERE token_hash = ?`,
-      )
-      .get(tokenHash);
+    const row = this._stmt(
+      `SELECT id, label, user_agent, tailscale_user, created_at, last_seen_at, expires_at
+       FROM paired_devices WHERE token_hash = ?`,
+    ).get(tokenHash);
     if (!row) return null;
 
     const nowIso = new Date().toISOString();
@@ -5427,13 +5693,11 @@ export class TerpDatabase {
       new Date((Date.parse(row.created_at) || 0) + SESSION_TTL_MS).toISOString();
 
     if (effectiveExpiresAt <= nowIso) {
-      this.db.prepare("DELETE FROM paired_devices WHERE id = ?").run(row.id);
+      this._stmt("DELETE FROM paired_devices WHERE id = ?").run(row.id);
       return null;
     }
 
-    this.db
-      .prepare("UPDATE paired_devices SET last_seen_at = ? WHERE id = ?")
-      .run(nowIso, row.id);
+    this._stmt("UPDATE paired_devices SET last_seen_at = ? WHERE id = ?").run(nowIso, row.id);
     return {
       id: row.id,
       label: row.label,
@@ -5443,35 +5707,5 @@ export class TerpDatabase {
       last_seen_at: nowIso,
       expires_at: effectiveExpiresAt,
     };
-  }
-
-  listPairedDevices() {
-    const nowIso = new Date().toISOString();
-    this.db
-      .prepare("DELETE FROM paired_devices WHERE expires_at IS NOT NULL AND expires_at <= ?")
-      .run(nowIso);
-    return this.db
-      .prepare(
-        `SELECT id, label, user_agent, tailscale_user, created_at, last_seen_at, expires_at
-         FROM paired_devices ORDER BY last_seen_at DESC`,
-      )
-      .all()
-      .map((r) => ({
-        id: r.id,
-        label: r.label,
-        user_agent: r.user_agent,
-        tailscale_user: r.tailscale_user || null,
-        created_at: r.created_at,
-        last_seen_at: r.last_seen_at,
-        expires_at: r.expires_at || null,
-      }));
-  }
-
-  revokeDevice(deviceId) {
-    this.db.prepare("DELETE FROM paired_devices WHERE id = ?").run(cleanStr(deviceId, 64));
-  }
-
-  revokeAllDevices() {
-    this.db.prepare("DELETE FROM paired_devices").run();
   }
 }

@@ -664,6 +664,7 @@ export interface PairingTicket {
   code: string;
   expires_at: string;
   pair_url: string | null;
+  qr_data_url?: string | null;
 }
 
 export interface TailscaleStatus {
@@ -742,8 +743,6 @@ const BUILTIN_TERPENES: readonly string[] = [...CORE_TERPENES, ...MORE_TERPENES]
 
 /** Every terpene the app has notes for: the built-in ones, then any the user added. */
 export const COMMON_TERPENES: string[] = [...BUILTIN_TERPENES];
-
-export type CoreTerpene = (typeof CORE_TERPENES)[number];
 
 /** A smell family's id: one of the five built-in ones, or one the user added. */
 export type TerpeneFamily = string;
@@ -1149,6 +1148,9 @@ function setClock(clock: readonly string[]): void {
 }
 setClock(BUILTIN_CLOCK_TERPENES);
 
+const canonicalTerpeneCache = new Map<string, string>();
+const MAX_CANONICAL_TERPENE_CACHE = 2048;
+
 /**
  * Lays the user's terpene notes, smell families and clock spokes over the
  * built-in ones. TERPENE_INFO, COMMON_TERPENES, TERPENE_FAMILIES and
@@ -1156,6 +1158,7 @@ setClock(BUILTIN_CLOCK_TERPENES);
  * whenever fresh data arrives, before it is put on screen.
  */
 export function applyTerpeneEdits(edits: TerpeneEdit[], layout?: TerpeneLayout | null): void {
+  canonicalTerpeneCache.clear();
   const families = layout?.families?.length ? layout.families : BUILTIN_TERPENE_FAMILIES;
   TERPENE_FAMILIES.length = 0;
   TERPENE_FAMILIES.push(...families.map((f) => ({ id: f.id, label: f.label, color: f.color || null })));
@@ -1197,17 +1200,27 @@ const TERPENE_ALIASES: Record<string, string> = {
  * Mirrors canonicalTerpeneName in electron/db.mjs.
  */
 export function canonicalTerpeneName(raw: string): string {
+  const cached = canonicalTerpeneCache.get(raw);
+  if (cached !== undefined) return cached;
   const name = raw.trim();
   if (!name) return "";
   const lower = name.toLowerCase();
   const find = (key: string) =>
     COMMON_TERPENES.find((t) => t.toLowerCase() === key) ?? TERPENE_ALIASES[key] ?? null;
   const direct = find(lower);
-  if (direct) return direct;
-  const stripped = lower
-    .replace(/^(?:(?:\([+-rsze]+\)|alpha|beta|gamma|delta|trans|cis|[αβγδΔabdl])[\s-]+)+/iu, "")
-    .replace(/^(delta[\s-]*|δ|Δ)?3[\s-]+/iu, "");
-  return find(stripped) ?? name;
+  let result: string;
+  if (direct) {
+    result = direct;
+  } else {
+    const stripped = lower
+      .replace(/^(?:(?:\([+-rsze]+\)|alpha|beta|gamma|delta|trans|cis|[αβγδΔabdl])[\s-]+)+/iu, "")
+      .replace(/^(delta[\s-]*|δ|Δ)?3[\s-]+/iu, "");
+    result = find(stripped) ?? name;
+  }
+  if (canonicalTerpeneCache.size < MAX_CANONICAL_TERPENE_CACHE) {
+    canonicalTerpeneCache.set(raw, result);
+  }
+  return result;
 }
 
 export function formatStrainTypeLabel(
@@ -1553,12 +1566,6 @@ export function aromaFamilyColorVar(family: string): string {
 /** Parent family -> picked sub-notes (empty array = broad parent family only). */
 export type TagSelection = Record<string, string[]>;
 
-export function cloneTagSelection(sel: TagSelection): TagSelection {
-  const out: TagSelection = {};
-  for (const [k, v] of Object.entries(sel)) out[k] = [...v];
-  return out;
-}
-
 /**
  * Reads stored review/check-in tag strings ("Sweet: Pastry", "Citrus", or legacy
  * standalone "Diesel") into an Option B family -> sub-notes map.
@@ -1616,10 +1623,6 @@ export function groupTags(tags: readonly string[]): GroupedTag[] {
     ...Object.keys(sel).filter((k) => !(k in FAMILY_MAP)),
   ];
   return keys.map((family) => ({ family, subs: sel[family] ?? [] }));
-}
-
-export function parentFamiliesOf(tags: readonly string[]): string[] {
-  return groupTags(tags).map((g) => g.family);
 }
 
 /** What was wrong with the bud in this jar: cure, storage and handling, not the strain. */

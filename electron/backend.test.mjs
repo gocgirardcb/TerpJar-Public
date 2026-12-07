@@ -2928,3 +2928,50 @@ test("pool cycles: reactivating a finished jar and undoing an old hit add no pha
     fs.rmSync(dir2, { recursive: true, force: true });
   }
 });
+
+test("single-row getBatch, analytics revision cache invalidation, and bootstrapWire", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "cache.db"));
+  try {
+    const b1 = db.createBatch({
+      strain_name: "Tropicana Cookies",
+      category: "flower",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 35,
+      terpenes: [{ name: "Limonene", pct: 0.72 }, { name: "Caryophyllene", pct: 0.41 }],
+      bud_flaws: ["Too Dry"],
+    });
+    db.upsertReview({ batch_id: b1.id, overall_rating: 8.5, aromas: ["Citrus"], effects: ["Uplifted"] });
+    db.addCheckin({ batch_id: b1.id, overall_rating: 8, trend: "same", aromas: ["Citrus"] });
+    db.addNote({ batch_id: b1.id, body: "Vapes great at 185C" });
+    db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+
+    // O(1) getBatch must match full listBatches() hydration exactly
+    const single = db.getBatch(b1.id);
+    const fromList = db.listBatches().find((x) => x.id === b1.id);
+    assert.deepEqual(single, fromList);
+    assert.equal(db.getBatch("missing-id"), null);
+
+    // Analytics cache hits on repeat call and invalidates immediately on mutation
+    const a1 = db.computeAnalytics();
+    const a2 = db.computeAnalytics();
+    assert.equal(a1, a2);
+    assert.equal(a1.burn_rate.today_hits, 1);
+
+    db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+    const a3 = db.computeAnalytics();
+    assert.notEqual(a3, a1);
+    assert.equal(a3.burn_rate.today_hits, 2);
+
+    // bootstrapWire strips redundant nested strain batches while keeping full batches list
+    const full = db.bootstrap();
+    const wire = db.bootstrapWire();
+    assert.equal(full.strains[0].batches.length, 1);
+    assert.deepEqual(wire.strains[0].batches, []);
+    assert.equal(wire.batches.length, full.batches.length);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

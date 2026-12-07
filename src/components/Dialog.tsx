@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 interface DialogProps {
   title: ReactNode;
@@ -19,6 +19,9 @@ interface DialogProps {
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const openDialogStack: symbol[] = [];
+const stackListeners = new Set<() => void>();
 
 /**
  * One frame for every dialog: Escape and backdrop close (asking first when
@@ -41,6 +44,9 @@ export function Dialog({
   const sheetRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const downOnBackdrop = useRef(false);
+  const idRef = useRef<symbol | null>(null);
+  if (idRef.current === null) idRef.current = Symbol("dialog");
+  const [stackIndex, setStackIndex] = useState(() => openDialogStack.length);
 
   // Keep the latest callbacks without re-running the focus effect
   const closeRef = useRef<() => void>(() => {});
@@ -50,6 +56,15 @@ export function Dialog({
   };
 
   useEffect(() => {
+    const id = idRef.current!;
+    openDialogStack.push(id);
+    const syncIndex = () => {
+      const idx = openDialogStack.indexOf(id);
+      if (idx !== -1) setStackIndex(idx);
+    };
+    stackListeners.add(syncIndex);
+    for (const listener of stackListeners) listener();
+
     const previous = document.activeElement as HTMLElement | null;
     const sheet = sheetRef.current;
     // First field if there is one, otherwise the sheet itself
@@ -60,6 +75,7 @@ export function Dialog({
 
     function onKey(e: KeyboardEvent) {
       if (e.defaultPrevented) return;
+      if (openDialogStack[openDialogStack.length - 1] !== id) return;
       if (e.key === "Escape") {
         e.preventDefault();
         closeRef.current();
@@ -86,6 +102,10 @@ export function Dialog({
     }
     window.addEventListener("keydown", onKey);
     return () => {
+      stackListeners.delete(syncIndex);
+      const idx = openDialogStack.indexOf(id);
+      if (idx !== -1) openDialogStack.splice(idx, 1);
+      for (const listener of stackListeners) listener();
       window.removeEventListener("keydown", onKey);
       previous?.focus?.({ preventScroll: true });
     };
@@ -94,7 +114,7 @@ export function Dialog({
   const head = (
     <header className="dlg-head">
       <div className="dlg-titles">
-        {kicker && <span className="dlg-kicker">{kicker}</span>}
+        {kicker && <div className="dlg-kicker">{kicker}</div>}
         <h2 id={titleId}>{title}</h2>
         {subtitle && <p className="dlg-sub">{subtitle}</p>}
       </div>
@@ -117,6 +137,7 @@ export function Dialog({
   return (
     <div
       className="modal-backdrop"
+      style={{ zIndex: 60 + stackIndex * 10 }}
       onMouseDown={(e) => {
         downOnBackdrop.current = e.target === e.currentTarget;
       }}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type {
   AddCheckInInput,
   AppSettings,
@@ -38,8 +38,6 @@ import {
   type StrainReviewPanelState,
 } from "./StrainDialogs";
 
-export { SCORE_STEPS };
-
 export type ReviewDialogMode = "sesh" | "batch" | "strain";
 type BatchInnerTab = "scorecard" | "palate" | "effects";
 
@@ -59,6 +57,23 @@ function verdict(score: number) {
   return VERDICTS.find(([min]) => score >= min)?.[1] ?? "";
 }
 
+function handleTabListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "Home" && e.key !== "End") return;
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')];
+  if (tabs.length === 0) return;
+  const currentIdx = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (currentIdx === -1) return;
+  e.preventDefault();
+  let nextIdx = currentIdx;
+  if (e.key === "ArrowRight") nextIdx = (currentIdx + 1) % tabs.length;
+  else if (e.key === "ArrowLeft") nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+  else if (e.key === "Home") nextIdx = 0;
+  else if (e.key === "End") nextIdx = tabs.length - 1;
+  const nextTab = tabs[nextIdx];
+  nextTab.focus();
+  nextTab.click();
+}
+
 function AxisScoreRow({
   label,
   hint,
@@ -70,6 +85,7 @@ function AxisScoreRow({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const changedRef = useRef(false);
   const isSet = value > 0;
   const fillPct = isSet ? ((value - 1) / 9) * 100 : 0;
   return (
@@ -84,7 +100,24 @@ function AxisScoreRow({
         max={10}
         step={0.5}
         value={isSet ? value : 1}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
+        onPointerDown={() => {
+          changedRef.current = false;
+        }}
+        onChange={(e) => {
+          changedRef.current = true;
+          onChange(parseFloat(e.target.value));
+        }}
+        onClick={(e) => {
+          if (!isSet && !changedRef.current && parseFloat(e.currentTarget.value) === 1) {
+            onChange(1);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (!isSet && (e.key === "Home" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            onChange(1);
+          }
+        }}
         className="score-range"
         style={{ "--fill": `${fillPct}%` } as CSSProperties}
         aria-label={label}
@@ -325,7 +358,44 @@ export function ReviewModal({
     ]),
   );
 
-  function loadBatchReviewIntoForm(b: Batch | null, rev: Review | null, asNew: boolean) {
+  const average = computeAxisAverage([flavor, potency, smoothness, burn, bagAppeal, valueScore]);
+
+  useEffect(() => {
+    if (!overallManual && average != null) {
+      setOverall(average);
+    }
+  }, [average, overallManual]);
+
+  const batchSnapshot = JSON.stringify([
+    creatingNew ? "new" : activeRev?.id ?? "new",
+    label,
+    flavor,
+    potency,
+    smoothness,
+    burn,
+    bagAppeal,
+    valueScore,
+    overall,
+    effects,
+    aromas,
+    flavors,
+    negatives,
+    wouldBuyAgain,
+    notes,
+  ]);
+  const batchDirty = batchSnapshot !== initialBatchSnap.current;
+
+  function loadBatchReviewIntoForm(b: Batch | null, rev: Review | null, asNew: boolean, skipConfirm = false): boolean {
+    if (
+      !skipConfirm &&
+      b?.id === selectedBatch?.id &&
+      ((asNew && creatingNew) || (!asNew && !creatingNew && activeRev?.id === rev?.id))
+    ) {
+      return true;
+    }
+    if (!skipConfirm && batchDirty && !window.confirm("Discard your unsaved review changes?")) {
+      return false;
+    }
     setCreatingNew(asNew);
     setActiveReviewId(asNew ? null : rev?.id ?? null);
     setConfirmDeleteBatchReview(false);
@@ -381,34 +451,8 @@ export function ReviewModal({
       nextRebuy,
       nextNotes,
     ]);
+    return true;
   }
-
-  const average = computeAxisAverage([flavor, potency, smoothness, burn, bagAppeal, valueScore]);
-
-  useEffect(() => {
-    if (!overallManual && average != null) {
-      setOverall(average);
-    }
-  }, [average, overallManual]);
-
-  const batchSnapshot = JSON.stringify([
-    creatingNew ? "new" : activeRev?.id ?? "new",
-    label,
-    flavor,
-    potency,
-    smoothness,
-    burn,
-    bagAppeal,
-    valueScore,
-    overall,
-    effects,
-    aromas,
-    flavors,
-    negatives,
-    wouldBuyAgain,
-    notes,
-  ]);
-  const batchDirty = batchSnapshot !== initialBatchSnap.current;
 
   // The Live Sesh and Strain forms keep their own state. Once opened they stay mounted
   // (hidden) while another tab is shown, so a look at a different tab loses nothing.
@@ -444,23 +488,28 @@ export function ReviewModal({
       if (!selectedBatch || selectedBatch.strain_id !== selectedStrain.strain.id) {
         const target = selectedStrain.batches[0] ?? selectedBatch;
         if (target) {
-          setSelectedBatchId(target.id);
           const targetRevs = getBatchReviews(target);
-          loadBatchReviewIntoForm(target, targetRevs[0] ?? null, targetRevs.length === 0);
+          if (!loadBatchReviewIntoForm(target, targetRevs[0] ?? null, targetRevs.length === 0)) {
+            return;
+          }
+          setSelectedBatchId(target.id);
         }
       }
     }
     setMode(next);
   }
 
-  function handleSelectBatch(nextBatchId: string) {
+  function handleSelectBatch(nextBatchId: string): boolean {
+    if (nextBatchId === selectedBatch?.id) return true;
+    if (batchDirty && !window.confirm("Discard your unsaved review changes?")) return false;
     setSelectedBatchId(nextBatchId);
     const nextB = orderedBatches.find((b) => b.id === nextBatchId) ?? null;
     if (nextB?.strain_id && strains.some((s) => s.strain.id === nextB.strain_id)) {
       setSelectedStrainId(nextB.strain_id);
     }
     const nextRevs = getBatchReviews(nextB);
-    loadBatchReviewIntoForm(nextB, nextRevs[0] ?? null, nextRevs.length === 0);
+    loadBatchReviewIntoForm(nextB, nextRevs[0] ?? null, nextRevs.length === 0, true);
+    return true;
   }
 
   function toggle(list: string[], setList: (next: string[]) => void, tag: string) {
@@ -561,13 +610,16 @@ export function ReviewModal({
   );
 
   const canStrainReview = Boolean(onSaveStrainReview && strains.length > 0 && selectedStrain);
+  const activeModeEnabled =
+    mode === "sesh" || (mode === "batch" && Boolean(selectedBatch)) || (mode === "strain" && canStrainReview);
 
   const modeTabs = (
-    <div className="rv-mode-tabs" role="tablist" aria-label="Review type">
+    <div className="rv-mode-tabs" role="tablist" aria-label="Review type" onKeyDown={handleTabListKeyDown}>
       <button
         type="button"
         role="tab"
         aria-selected={mode === "sesh"}
+        tabIndex={mode === "sesh" || !activeModeEnabled ? 0 : -1}
         className={`rv-mode-tab ${mode === "sesh" ? "active" : ""}`}
         onClick={() => switchMode("sesh")}
       >
@@ -577,6 +629,7 @@ export function ReviewModal({
         type="button"
         role="tab"
         aria-selected={mode === "batch"}
+        tabIndex={mode === "batch" ? 0 : -1}
         disabled={!selectedBatch}
         className={`rv-mode-tab ${mode === "batch" ? "active" : ""}`}
         onClick={() => switchMode("batch")}
@@ -587,6 +640,7 @@ export function ReviewModal({
         type="button"
         role="tab"
         aria-selected={mode === "strain"}
+        tabIndex={mode === "strain" ? 0 : -1}
         disabled={!canStrainReview}
         title={canStrainReview ? undefined : "Link a jar to a strain to review it across buys."}
         className={`rv-mode-tab ${mode === "strain" ? "active" : ""}`}
@@ -822,8 +876,7 @@ export function ReviewModal({
             onSave={(r) => onSaveStrainReview(selectedStrain, r)}
             onClose={onClose}
             onOpenBatch={(bid) => {
-              handleSelectBatch(bid);
-              setMode("batch");
+              if (handleSelectBatch(bid)) setMode("batch");
             }}
             onStateChange={setStrainState}
             panelRef={strainPanelRef}
@@ -882,11 +935,12 @@ export function ReviewModal({
             </div>
           )}
 
-          <div className="rv-inner-tabs" role="tablist" aria-label="Batch review sections">
+          <div className="rv-inner-tabs" role="tablist" aria-label="Batch review sections" onKeyDown={handleTabListKeyDown}>
             <button
               type="button"
               role="tab"
               aria-selected={innerTab === "scorecard"}
+              tabIndex={innerTab === "scorecard" ? 0 : -1}
               className={`rv-inner-tab ${innerTab === "scorecard" ? "active" : ""}`}
               onClick={() => setInnerTab("scorecard")}
             >
@@ -896,6 +950,7 @@ export function ReviewModal({
               type="button"
               role="tab"
               aria-selected={innerTab === "palate"}
+              tabIndex={innerTab === "palate" ? 0 : -1}
               className={`rv-inner-tab ${innerTab === "palate" ? "active" : ""}`}
               onClick={() => setInnerTab("palate")}
             >
@@ -908,6 +963,7 @@ export function ReviewModal({
               type="button"
               role="tab"
               aria-selected={innerTab === "effects"}
+              tabIndex={innerTab === "effects" ? 0 : -1}
               className={`rv-inner-tab ${innerTab === "effects" ? "active" : ""}`}
               onClick={() => setInnerTab("effects")}
             >

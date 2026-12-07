@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import QRCode from "qrcode";
 import type {
   AppSettings,
   BatchCategory,
@@ -93,16 +92,7 @@ const SECTIONS = [
   { id: "set-about", label: "About & shortcuts" },
 ];
 
-const JARS_VIEW_KEY = "terpjar.jarsView";
 const SAMPLE_DATE = new Date(2026, 11, 2, 21, 42);
-
-function readJarsView(): "cards" | "list" {
-  try {
-    return window.localStorage.getItem(JARS_VIEW_KEY) === "list" ? "list" : "cards";
-  } catch {
-    return "cards";
-  }
-}
 
 /** Electron accelerator text ("Ctrl+Shift+B") from a key press, or null for a bare modifier. */
 function acceleratorFrom(e: KeyboardEvent): string | null {
@@ -261,7 +251,7 @@ export function SettingsView({
   const [lockUser, setLockUser] = useState(settings.tailscale_allowed_user ?? "");
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [jarsView, setJarsView] = useState(readJarsView);
+  const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
 
   // Taxonomy & custom-method inline add drafts
   const [newConcLabel, setNewConcLabel] = useState("");
@@ -315,7 +305,38 @@ export function SettingsView({
   }, [settings]);
   useEffect(() => setHotkey(settings.hotkey), [settings.hotkey]);
   useEffect(() => setLockUser(settings.tailscale_allowed_user ?? ""), [settings.tailscale_allowed_user]);
-  useEffect(() => setJarsView(readJarsView()), [prefs]);
+
+  useEffect(() => {
+    const root = document.querySelector(".main-viewport");
+    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (els.length === 0) return;
+
+    const visible = new Set<string>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        const firstVisible = SECTIONS.find((s) => visible.has(s.id));
+        if (firstVisible) {
+          setActiveSection(firstVisible.id);
+          return;
+        }
+        const rootTop = root ? root.getBoundingClientRect().top : 0;
+        let current = SECTIONS[0].id;
+        for (const el of els) {
+          if (el.getBoundingClientRect().top - rootTop <= 80) current = el.id;
+        }
+        setActiveSection(current);
+      },
+      { root, rootMargin: "-10% 0px -65% 0px", threshold: 0 },
+    );
+    for (const el of els) io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const dosesDirty = allDoseMethods.some(({ key }) => {
     const raw = (doseDrafts[key] ?? "").trim();
@@ -336,7 +357,6 @@ export function SettingsView({
   const [tsBusy, setTsBusy] = useState(false);
   const [devices, setDevices] = useState<PairedDevice[]>([]);
   const [ticket, setTicket] = useState<PairingTicket | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
@@ -370,7 +390,6 @@ export function SettingsView({
       setSecondsLeft(rem);
       if (rem === 0) {
         setTicket(null);
-        setQrDataUrl(null);
       }
     };
     tick();
@@ -634,7 +653,6 @@ export function SettingsView({
       setTsStatus(status);
       if (!nextEnabled) {
         setTicket(null);
-        setQrDataUrl(null);
       }
       await onImported();
       onNotify(
@@ -654,13 +672,6 @@ export function SettingsView({
     try {
       const t = await api.createPairingTicket();
       setTicket(t);
-      if (t.pair_url) {
-        setQrDataUrl(
-          await QRCode.toDataURL(t.pair_url, { width: 220, margin: 2, color: { dark: "#111111", light: "#ffffff" } }),
-        );
-      } else {
-        setQrDataUrl(null);
-      }
     } catch (e) {
       onNotify("error", e instanceof Error ? e.message : "Could not generate a pairing code.");
     }
@@ -775,16 +786,8 @@ export function SettingsView({
     }
   }
 
-  function chooseJarsView(v: "cards" | "list") {
-    setJarsView(v);
-    try {
-      window.localStorage.setItem(JARS_VIEW_KEY, v);
-    } catch {
-      // ignore
-    }
-  }
-
   function jumpTo(id: string) {
+    setActiveSection(id);
     document.getElementById(id)?.scrollIntoView({ behavior: prefs.motion === "reduce" ? "auto" : "smooth", block: "start" });
   }
 
@@ -821,11 +824,21 @@ export function SettingsView({
 
       <div className="set">
         <nav className="set-nav" aria-label="Settings sections">
-          {SECTIONS.map((s) => (
-            <button key={s.id} type="button" onClick={() => jumpTo(s.id)}>
-              {s.label}
-            </button>
-          ))}
+          {SECTIONS.map((s) => {
+            const on = activeSection === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={on ? "on" : undefined}
+                aria-current={on ? "location" : undefined}
+                style={on ? { color: "var(--accent)", fontWeight: 600 } : undefined}
+                onClick={() => jumpTo(s.id)}
+              >
+                {s.label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="set-body">
@@ -1029,8 +1042,8 @@ export function SettingsView({
             <Row title="Jars layout" desc="Labelled cards or a ruled list. Also changes when you switch it on Jars.">
               <Seg
                 label="Jars layout"
-                value={jarsView}
-                onChange={chooseJarsView}
+                value={prefs.jarsView}
+                onChange={(v) => onPrefs({ jarsView: v })}
                 options={[
                   { value: "cards", label: "Cards" },
                   { value: "list", label: "List" },
@@ -1768,7 +1781,9 @@ export function SettingsView({
                   </div>
                   {ticket && (
                     <div className="pair-body">
-                      {qrDataUrl && <img className="pair-qr" src={qrDataUrl} alt="QR code to pair a phone" />}
+                      {ticket.qr_data_url && (
+                        <img className="pair-qr" src={ticket.qr_data_url} alt="QR code to pair a phone" />
+                      )}
                       <div className="pair-code">
                         <span className="lbl">One-time code</span>
                         <span className="pair-code-n num">{ticket.code}</span>
@@ -1927,7 +1942,7 @@ export function SettingsView({
                 ["1 – 6", "Switch screens: Today, Jars, Library, Terpenes, Insights, Settings"],
                 ["/", "Search on Jars and Library"],
                 ["Esc", "Clear a search or close a dialog"],
-                ["Ctrl + Enter", "Save strain notes in Library"],
+                ["Ctrl + Enter", "Save dialogs and submit journal notes or first impressions in Library"],
                 ...(isDesktop && settings.hotkey
                   ? [[settings.hotkey, "Log one hit from anywhere (global hotkey)"]]
                   : []),

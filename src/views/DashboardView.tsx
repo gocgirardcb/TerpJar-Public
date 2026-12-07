@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Undo2 } from "../components/Icons";
 import type {
   AnalyticsSnapshot,
   AppSettings,
@@ -40,6 +40,7 @@ interface DashboardViewProps {
   analytics: AnalyticsSnapshot;
   settings: AppSettings;
   isDesktop: boolean;
+  quickHitBusy?: boolean;
   onQuickHit: (input?: string | LogHitInput) => Promise<void>;
   onSetPoolTotal: (category: PooledCategory, remainingAmount: number) => Promise<void>;
   onOpenCustomLog: (batchId?: string, category?: BatchCategory) => void;
@@ -73,6 +74,7 @@ const MIX_DRAFT_KEY = "terpjar.mixDraft";
 const FLOWER_QUICK_DOSES = [0.1, 0.14, 0.2, 0.35, 0.5, 1, 2];
 const CONC_QUICK_DOSES = [0.02, 0.04, 0.07, 0.1, 0.15];
 const BUILTIN_MIX_METHODS: HitMethod[] = ["dry_herb_vape", "bong", "pipe", "joint"];
+const EMPTY_TERPS: TerpeneEntry[] = [];
 
 const DAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 const WEEKDAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: "short" });
@@ -288,6 +290,7 @@ export function DashboardView({
   analytics,
   settings,
   isDesktop,
+  quickHitBusy = false,
   onQuickHit,
   onSetPoolTotal,
   onOpenCustomLog,
@@ -298,7 +301,7 @@ export function DashboardView({
   onSaveSettings,
 }: DashboardViewProps) {
   const prefs = usePrefs();
-  const activeBatches = batches.filter((b) => b.status === "active");
+  const activeBatches = useMemo(() => batches.filter((b) => b.status === "active"), [batches]);
   const flowerJars = useMemo(() => activeBatches.filter((b) => b.category === "flower"), [activeBatches]);
   const concJars = useMemo(() => activeBatches.filter((b) => b.category === "concentrate"), [activeBatches]);
 
@@ -329,6 +332,50 @@ export function DashboardView({
   const [adjustDraft, setAdjustDraft] = useState("");
   const [savingPool, setSavingPool] = useState(false);
 
+  // Rip feedback state
+  const [ripState, setRipState] = useState<"idle" | "logging" | "logged">("idle");
+  const ripTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (ripTimerRef.current !== null) window.clearTimeout(ripTimerRef.current);
+    };
+  }, []);
+
+  async function triggerPrimaryRip(input: LogHitInput) {
+    if (quickHitBusy || ripState === "logging") return;
+    if (ripTimerRef.current !== null) {
+      window.clearTimeout(ripTimerRef.current);
+      ripTimerRef.current = null;
+    }
+    setRipState("logging");
+    try {
+      await onQuickHit(input);
+      setRipState("logged");
+      ripTimerRef.current = window.setTimeout(() => {
+        setRipState("idle");
+        ripTimerRef.current = null;
+      }, 900);
+    } catch {
+      setRipState("idle");
+    }
+  }
+
+  // Interactive 14-day bar chart state
+  const [chartHoverIdx, setChartHoverIdx] = useState<number | null>(null);
+  const [chartFocusIdx, setChartFocusIdx] = useState<number | null>(null);
+  const [chartTapIdx, setChartTapIdx] = useState<number | null>(null);
+  const chartBarsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (chartTapIdx === null) return;
+    function onPointerDown(e: PointerEvent) {
+      if (chartBarsRef.current?.contains(e.target as Node)) return;
+      setChartTapIdx(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [chartTapIdx]);
+
   // Tweakable Mix tab state
   const [mixDraft, setMixDraft] = useState<MixDraft>(() => loadMixDraft(mixPresets));
   const [herbDoseText, setHerbDoseText] = useState(() => mixDraft.flowerAmount.toFixed(2));
@@ -337,7 +384,10 @@ export function DashboardView({
   const [newPresetName, setNewPresetName] = useState("");
 
   useEffect(() => {
-    saveMixDraft(mixDraft);
+    const id = window.setTimeout(() => {
+      saveMixDraft(mixDraft);
+    }, 150);
+    return () => window.clearTimeout(id);
   }, [mixDraft]);
 
   const isMixMode = stashMode === "mix";
@@ -389,10 +439,14 @@ export function DashboardView({
     : "dry_herb_vape";
   const effectiveConcKind = mixConcBatch?.concentrate_kind || mixDraft.concentrateKind || "";
 
-  const herbThcPct = mixHerbBatch?.thc_pct ?? weightedAverageThc(flowerJars, 24);
-  const concThcPct =
-    mixConcBatch?.thc_pct ??
-    weightedAverageThc(concJars, effectiveConcKind === "hash" ? 48 : 74);
+  const avgFlowerThc = useMemo(() => weightedAverageThc(flowerJars, 24), [flowerJars]);
+  const concFallbackThc = effectiveConcKind === "hash" ? 48 : 74;
+  const avgConcThc = useMemo(
+    () => weightedAverageThc(concJars, concFallbackThc),
+    [concJars, concFallbackThc],
+  );
+  const herbThcPct = mixHerbBatch?.thc_pct ?? avgFlowerThc;
+  const concThcPct = mixConcBatch?.thc_pct ?? avgConcThc;
 
   const herbPricePerG =
     mixHerbBatch && mixHerbBatch.initial_amount > 0 && mixHerbBatch.price > 0
@@ -443,11 +497,12 @@ export function DashboardView({
       ? Math.max(0, Math.min(100, (pools.concentrate.remaining_amount / coPoolBase) * 100))
       : 0;
 
-  const blendedTerpenes = useMemo(() => {
-    const hTerps = mixHerbBatch?.terpenes ?? flowerJars[0]?.terpenes ?? [];
-    const cTerps = mixConcBatch?.terpenes ?? concJars[0]?.terpenes ?? [];
-    return blendTerpenes(hTerps, mixDraft.flowerAmount, cTerps, mixDraft.concentrateAmount);
-  }, [mixHerbBatch, mixConcBatch, flowerJars, concJars, mixDraft.flowerAmount, mixDraft.concentrateAmount]);
+  const hTerps = mixHerbBatch?.terpenes ?? flowerJars[0]?.terpenes ?? EMPTY_TERPS;
+  const cTerps = mixConcBatch?.terpenes ?? concJars[0]?.terpenes ?? EMPTY_TERPS;
+  const blendedTerpenes = useMemo(
+    () => blendTerpenes(hTerps, mixDraft.flowerAmount, cTerps, mixDraft.concentrateAmount),
+    [hTerps, cTerps, mixDraft.flowerAmount, mixDraft.concentrateAmount],
+  );
 
   const activePreset = mixDraft.presetId
     ? mixPresets.find((p) => p.id === mixDraft.presetId) ?? null
@@ -786,9 +841,10 @@ export function DashboardView({
                 <div className="rip-col">
                   <button
                     type="button"
-                    className="rip"
+                    className={`rip ${ripState === "logging" ? "is-logging" : ""} ${ripState === "logged" ? "just-logged" : ""}`}
+                    disabled={quickHitBusy || ripState === "logging"}
                     onClick={() =>
-                      onQuickHit({
+                      void triggerPrimaryRip({
                         batch_id: taggedBatch?.id ?? null,
                         category: activePoolCat,
                         method: heroMethod,
@@ -796,12 +852,20 @@ export function DashboardView({
                       })
                     }
                   >
-                    <b>Rip</b>
+                    <b>{ripState === "logged" ? "Rip ✓" : "Rip"}</b>
                     <span className="rip-sub">
-                      {taggedBatch && <span className="rip-strain">{batchTitle(taggedBatch)}</span>}
-                      <span className="num">
-                        {heroDose} g · {heroMethodLabel}
-                      </span>
+                      {ripState === "logging" ? (
+                        <span className="num">Logging…</span>
+                      ) : ripState === "logged" ? (
+                        <span className="num">Logged</span>
+                      ) : (
+                        <>
+                          {taggedBatch && <span className="rip-strain">{batchTitle(taggedBatch)}</span>}
+                          <span className="num">
+                            {heroDose} g · {heroMethodLabel}
+                          </span>
+                        </>
+                      )}
                     </span>
                   </button>
                   <button
@@ -865,7 +929,7 @@ export function DashboardView({
               {taggedBatch && (
                 <article className="chosen-jar-card" aria-label="Active chosen jar">
                   <div className="chosen-jar-top">
-                    <div style={{ minWidth: 0 }}>
+                    <div className="chosen-jar-main">
                       <div className="chosen-jar-kicker">
                         <span className="lbl">Active next rip</span>
                       </div>
@@ -875,11 +939,12 @@ export function DashboardView({
                         {taggedBatch.grower ? ` · ${taggedBatch.grower}` : ""}
                         {batchSubtitle(taggedBatch) ? ` · ${batchSubtitle(taggedBatch)}` : ""}
                       </div>
+                      <PotencyLine batch={taggedBatch} />
                     </div>
                     {taggedBatch.terpenes.length > 0 && (
                       <TerpFingerprint
                         terpenes={taggedBatch.terpenes}
-                        size={46}
+                        size={84}
                         detail={{
                           title: batchTitle(taggedBatch),
                           subtitle: [
@@ -898,7 +963,6 @@ export function DashboardView({
                     )}
                   </div>
 
-                  <PotencyLine batch={taggedBatch} />
                   <TopTerps terpenes={taggedBatch.terpenes} limit={prefs.jarTerpCount} />
 
                   <div className="chosen-jar-actions">
@@ -1100,9 +1164,10 @@ export function DashboardView({
                 <div className="rip-col">
                   <button
                     type="button"
-                    className="rip rip-mix"
+                    className={`rip rip-mix ${ripState === "logging" ? "is-logging" : ""} ${ripState === "logged" ? "just-logged" : ""}`}
+                    disabled={quickHitBusy || ripState === "logging"}
                     onClick={() =>
-                      onQuickHit({
+                      void triggerPrimaryRip({
                         mix: {
                           flower_batch_id: mixHerbBatch?.id ?? null,
                           flower_amount: mixDraft.flowerAmount,
@@ -1115,12 +1180,20 @@ export function DashboardView({
                       })
                     }
                   >
-                    <b>Rip</b>
+                    <b>{ripState === "logged" ? "Rip ✓" : "Rip"}</b>
                     <span className="rip-sub num">
-                      <span>
-                        {mixDraft.flowerAmount.toFixed(2)}g + {mixDraft.concentrateAmount.toFixed(2)}g
-                      </span>
-                      <span>{formatMethodLabel(effectiveMixMethod)}</span>
+                      {ripState === "logging" ? (
+                        <span>Logging…</span>
+                      ) : ripState === "logged" ? (
+                        <span>Logged</span>
+                      ) : (
+                        <>
+                          <span>
+                            {mixDraft.flowerAmount.toFixed(2)}g + {mixDraft.concentrateAmount.toFixed(2)}g
+                          </span>
+                          <span>{formatMethodLabel(effectiveMixMethod)}</span>
+                        </>
+                      )}
                     </span>
                   </button>
                   <button
@@ -1213,7 +1286,7 @@ export function DashboardView({
                         </span>
                         <input
                           type="range"
-                          min="0.05"
+                          min="0.02"
                           max="2.00"
                           step="0.01"
                           value={mixDraft.flowerAmount}
@@ -1527,6 +1600,7 @@ export function DashboardView({
                       <button
                         type="button"
                         className="undo"
+                        style={{ marginLeft: 4, minWidth: 28, minHeight: 28 }}
                         title="Undo and restore stash"
                         aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
                         onClick={() => onUndoHit(entry.id)}
@@ -1581,7 +1655,7 @@ export function DashboardView({
             <span className="lbl" style={{ color: "var(--muted)" }}>
               {isMixMode
                 ? "Click a Flower jar for Base, or a Concentrate jar for Infuser"
-                : "Click a jar to tag the next rip"}
+                : "Click a jar to tag or inspect"}
             </span>
           </div>
 
@@ -1607,8 +1681,11 @@ export function DashboardView({
                     ? Math.max(0, Math.min(100, (b.remaining_amount / b.initial_amount) * 100))
                     : 0;
 
-                const toggleJarTag = () => {
-                  if (!pooled) return;
+                const onCardActivate = () => {
+                  if (!pooled) {
+                    onOpenReview(b);
+                    return;
+                  }
                   if (isMixMode) {
                     if (b.category === "flower") {
                       setMixDraft((prev) => ({
@@ -1632,15 +1709,17 @@ export function DashboardView({
                   <article
                     key={b.id}
                     className={`jar ${isMixConcTagged ? "tagged-conc" : isAnyTagged ? "tagged" : ""}`}
-                    role={pooled ? "button" : undefined}
-                    tabIndex={pooled ? 0 : undefined}
+                    role="button"
+                    tabIndex={0}
                     aria-pressed={pooled ? isAnyTagged : undefined}
-                    style={{ cursor: pooled ? "pointer" : "default" }}
-                    onClick={toggleJarTag}
+                    aria-label={pooled ? undefined : `Open ${batchTitle(b)}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={onCardActivate}
                     onKeyDown={(e) => {
-                      if (pooled && (e.key === "Enter" || e.key === " ")) {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        toggleJarTag();
+                        onCardActivate();
                       }
                     }}
                   >
@@ -1712,6 +1791,7 @@ export function DashboardView({
                             type="button"
                             className="btn btn-sm btn-primary"
                             style={{ padding: "2px 9px" }}
+                            disabled={quickHitBusy}
                             onClick={(e) => {
                               e.stopPropagation();
                               onQuickHit(b.id);
@@ -1736,18 +1816,61 @@ export function DashboardView({
           <div className="card-h">
             <span className="lbl">Last 14 days</span>
             <span className="lbl num">
-              {trendHits} sessions · {trendGrams.toFixed(1)} g
+              {(() => {
+                const idx = chartHoverIdx ?? chartFocusIdx ?? chartTapIdx;
+                const d = idx != null ? trend[idx] : undefined;
+                return d
+                  ? `${SHORT_DATE_FMT.format(new Date(d.date + "T12:00:00"))} · ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g`
+                  : `${trendHits} sessions · ${trendGrams.toFixed(1)} g`;
+              })()}
             </span>
           </div>
-          <div className="bars" role="img" aria-label={`Daily sessions, last 14 days, total ${trendHits}`}>
-            {trend.map((d, i) => (
-              <i
-                key={d.date}
-                className={i === trend.length - 1 ? "now" : ""}
-                style={{ height: `${(d.hits / trendMax) * 100}%` }}
-                title={`${d.date}: ${d.hits} sessions · ${d.grams.toFixed(2)} g`}
-              />
-            ))}
+          <div
+            ref={chartBarsRef}
+            className="bars"
+            role="group"
+            aria-label={`Daily sessions, last 14 days, total ${trendHits}`}
+            onMouseLeave={() => setChartHoverIdx(null)}
+          >
+            {trend.map((d, i) => {
+              const activeIdx = chartHoverIdx ?? chartFocusIdx ?? chartTapIdx;
+              const isActive = activeIdx === i;
+              const dayLabel = SHORT_DATE_FMT.format(new Date(d.date + "T12:00:00"));
+              const summary = `${dayLabel}: ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g`;
+              return (
+                <button
+                  key={d.date}
+                  type="button"
+                  aria-label={summary}
+                  aria-pressed={chartTapIdx === i}
+                  title={summary}
+                  onMouseEnter={() => setChartHoverIdx(i)}
+                  onFocus={() => setChartFocusIdx(i)}
+                  onBlur={() => setChartFocusIdx((prev) => (prev === i ? null : prev))}
+                  onClick={() => setChartTapIdx((prev) => (prev === i ? null : i))}
+                  style={{
+                    flex: 1,
+                    height: "100%",
+                    display: "flex",
+                    alignItems: "flex-end",
+                    padding: 0,
+                    border: 0,
+                    background: "transparent",
+                    cursor: "pointer",
+                    opacity: activeIdx !== null && !isActive ? 0.45 : 1,
+                  }}
+                >
+                  <i
+                    className={i === trend.length - 1 ? "now" : ""}
+                    style={{
+                      width: "100%",
+                      height: `${(d.hits / trendMax) * 100}%`,
+                      ...(isActive ? { opacity: 1, background: "var(--accent)" } : null),
+                    }}
+                  />
+                </button>
+              );
+            })}
           </div>
           <div className="bars-x">
             <span>{SHORT_DATE_FMT.format(new Date(trend[0].date + "T12:00:00"))}</span>

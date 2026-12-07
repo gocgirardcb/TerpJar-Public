@@ -24,7 +24,16 @@
   "build": {
     "appId": "com.terpjar.desktop",
     "productName": "TerpJar",
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "build/icon.ico",
+      "build/32x32.png"
+    ],
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "afterPack": "scripts/after-pack.cjs",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -32,10 +41,18 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "build/**/*",
+      "build/icon.ico",
+      "build/32x32.png",
       "sample-data/terpjar-sample.json",
       "package.json",
-      "!electron/backend.test.mjs"
+      "!electron/backend.test.mjs",
+      "!node_modules/**/*.map",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/*.d.cts",
+      "!node_modules/**/*.md",
+      "!node_modules/tailscale-app-kit/skill/**",
+      "!node_modules/tailscale-app-kit/dist/cli.mjs",
+      "!node_modules/tailscale-app-kit/dist/index.cjs"
     ],
     "extraFiles": [
       "README.md",
@@ -43,10 +60,6 @@
       {
         "from": "docs/TAILSCALE_SETUP.md",
         "to": "docs/TAILSCALE_SETUP.md"
-      },
-      {
-        "from": "sample-data/terpjar-sample.json",
-        "to": "sample-data/terpjar-sample.json"
       },
       {
         "from": "sample-data/README.md",
@@ -78,6 +91,9 @@
     }
   },
   "dependencies": {
+    "tailscale-app-kit": "file:vendor/tailscale-app-kit.tgz"
+  },
+  "devDependencies": {
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
@@ -86,19 +102,13 @@
     "@fontsource/barlow-semi-condensed": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
-    "lucide-react": "^0.511.0",
-    "qrcode": "^1.5.4",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "tailscale-app-kit": "file:vendor/tailscale-app-kit.tgz"
-  },
-  "devDependencies": {
-    "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
   },

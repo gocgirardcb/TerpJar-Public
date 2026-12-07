@@ -746,7 +746,6 @@ interface StrainReviewModalProps {
   onClose: () => void;
   /** Saves your own review of the strain; null removes it. */
   onSave: (review: StrainReviewInput | null) => Promise<void>;
-  onOpenBatch?: (batchId: string) => void;
 }
 
 /** Your verdict on the strain itself. Batch reviews stay on each buy and never change it. */
@@ -754,7 +753,6 @@ export function StrainReviewModal({
   summary,
   onClose,
   onSave,
-  onOpenBatch,
 }: StrainReviewModalProps) {
   const editor = useStrainReviewEditor({ summary, onSave, onClose });
 
@@ -775,7 +773,7 @@ export function StrainReviewModal({
       onClose={onClose}
       footer={<StrainReviewFooter editor={editor} onCancel={onClose} />}
     >
-      <StrainReviewBody summary={summary} editor={editor} onOpenBatch={onOpenBatch} />
+      <StrainReviewBody summary={summary} editor={editor} />
     </Dialog>
   );
 }

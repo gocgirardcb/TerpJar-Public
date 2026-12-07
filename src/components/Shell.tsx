@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { Batch, StashPools } from "../types/domain";
 import { batchTitle, formatAmount } from "../types/domain";
 
@@ -45,11 +45,17 @@ export function Shell({
   tailscaleEnabled,
   children,
 }: ShellProps) {
+  const mainViewportRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    mainViewportRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
   // Number keys 1-6 jump between sections (shown next to each nav item).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
-      if (document.querySelector(".modal-backdrop, .lib-quick-pop, .menu-list")) return;
+      if (document.querySelector(".modal-backdrop, .menu-list")) return;
       const idx = Number(e.key) - 1;
       if (Number.isInteger(idx) && idx >= 0 && idx < NAV_ITEMS.length) {
         onSelectTab(NAV_ITEMS[idx].id);
@@ -144,22 +150,58 @@ export function Shell({
         </div>
       </aside>
 
-      <main className="main-viewport">
+      <main ref={mainViewportRef} className="main-viewport">
         <div className="main-container">{children}</div>
       </main>
 
-      <nav className="mobile-dock" aria-label="Sections">
+      <nav
+        className="mobile-dock"
+        aria-label="Sections"
+        style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length + 1}, minmax(0, 1fr))` }}
+      >
         {NAV_ITEMS.map((item) => (
           <button
             key={item.id}
             type="button"
             className={activeTab === item.id ? "on" : ""}
             aria-current={activeTab === item.id ? "page" : undefined}
+            style={{ minHeight: 44 }}
             onClick={() => onSelectTab(item.id)}
           >
             {item.short}
           </button>
         ))}
+        <button
+          type="button"
+          className="mobile-dock-mode"
+          onClick={onToggleMode}
+          aria-label={resolvedMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={resolvedMode === "dark" ? "Light mode" : "Dark mode"}
+          style={{
+            minHeight: 44,
+            minWidth: 44,
+            display: "inline-flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 2,
+            borderLeft: "1px solid var(--line-soft)",
+            fontSize: 10.5,
+            lineHeight: 1.1,
+          }}
+        >
+          {resolvedMode === "dark" ? (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          ) : (
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          )}
+          <span>{resolvedMode === "dark" ? "Light" : "Dark"}</span>
+        </button>
       </nav>
     </div>
   );

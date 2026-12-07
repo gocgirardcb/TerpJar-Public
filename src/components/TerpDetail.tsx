@@ -3,13 +3,11 @@ import type { AddCheckInInput, Batch, StrainSummary, TerpeneEntry } from "../typ
 import { CLOCK_TERPENES, TERPENE_INFO, formatStrainTypeLabel } from "../types/domain";
 import { clockSimilarity, jarClock, strainClock, type ClockModel } from "../clock";
 import { aromaSubsOf, aromaWordsOf, lineUp, noseMarks, terpeneSmells, type NoseMark } from "../nose";
-import { entriesOf, profileOf, strainNoteTags, tallyTags } from "../tasting";
+import { entriesOf, strainNoteTags, tallyTags } from "../tasting";
 import { Dialog } from "./Dialog";
 import { CheckInForm } from "./CheckInForm";
 import { shortDate } from "./JarParts";
 import { TerpFingerprint, terpColorVar, type FingerprintDetail } from "./TerpFingerprint";
-
-export { profileOf };
 
 export function similarProfiles(
   target: ClockModel | TerpeneEntry[],
@@ -73,7 +71,10 @@ export function TerpDetailModal({
   const presenceOnly = rows.length > 0 && rows.every((r) => r.kind === "named");
   const sumPct = rows.reduce((s, r) => s + (r.kind === "measured" ? (r.pct ?? 0) : 0), 0);
   const total = isRollup ? null : (detail.totalTerpsPct ?? (sumPct > 0 ? sumPct : null));
-  const similar = similarProfiles(clockModel, strains, detail.strainId);
+  const similar = useMemo(
+    () => similarProfiles(clockModel, strains, detail.strainId),
+    [clockModel, strains, detail.strainId],
+  );
   const smellsByTerp = useMemo(
     () => terpeneSmells(batches ?? strains.flatMap((s) => s.batches)),
     [batches, strains],

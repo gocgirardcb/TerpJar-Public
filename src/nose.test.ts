@@ -5,6 +5,7 @@ import { FLAVOR_TAGS, applySmellWords, smellAngle, smellWordState } from "./type
 import { jarClock } from "./clock";
 import {
   MIN_JARS,
+  analyzeNose,
   aromaSubsOf,
   aromaWordsOf,
   forecastJar,
@@ -275,4 +276,22 @@ test("parseTagSelection normalizes family casing and deduplicates sub-notes", as
   } finally {
     d.applySmellWords([]);
   }
+});
+
+test("analyzeNose single-pass matches individual nose helpers", () => {
+  const jars = [
+    makeBatch("a1", [{ name: "Limonene", pct: 0.7 }, { name: "Caryophyllene", pct: 0.3 }], {
+      reviewAromas: ["Citrus: Tangerine", "Gassy"],
+    }),
+    makeBatch("a2", [{ name: "Limonene", pct: 0.6 }], { reviewAromas: ["Citrus", "Sweet"] }),
+    makeBatch("a3", [{ name: "Limonene", pct: 0.5 }], { checkins: [{ aromas: ["Citrus"], tastes: [] }] }),
+    makeBatch("a4", [{ name: "Myrcene", pct: 0.8 }], { reviewAromas: ["Earthy", "Rare"] }),
+    makeBatch("a5", [{ name: "Myrcene", pct: 0.5 }], { reviewAromas: ["Earthy"] }),
+    makeBatch("a6", [{ name: "Myrcene", pct: 0.4 }], { reviewAromas: ["Earthy"] }),
+  ];
+  const single = analyzeNose(jars);
+  assert.deepEqual(single.clocks, smellClocks(jars));
+  assert.deepEqual(single.underMin, underMinSmellWords(jars));
+  assert.deepEqual(single.smells, terpeneSmells(jars));
+  assert.deepEqual(single.counts, terpeneJarCounts(jars));
 });

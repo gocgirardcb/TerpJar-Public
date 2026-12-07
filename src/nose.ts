@@ -31,6 +31,22 @@ export interface TerpeneSmell {
   lift: number;
 }
 
+export type TerpeneSmellHint = TerpeneSmell;
+
+export interface SmellClock {
+  word: string;
+  jars: number;
+  model: ClockModel;
+  best: Association | null;
+}
+
+export interface NoseAnalysis {
+  clocks: SmellClock[];
+  underMin: { word: string; jars: number }[];
+  smells: Map<string, TerpeneSmellHint[]>;
+  counts: Map<string, number>;
+}
+
 /**
  * Aroma families on one jar: the union across its review, check-ins and first
  * nose. A sub-note counts toward its family ("Sweet: Pastry" is Sweet). Taste
@@ -148,6 +164,138 @@ function eligibleJars(batches: Batch[]): EligibleJar[] {
   return out;
 }
 
+function computePairStats(jars: EligibleJar[]) {
+  const total = jars.length;
+  const jarsByWord = new Map<string, EligibleJar[]>();
+  const counts = new Map<string, number>();
+  const pairCounts = new Map<string, Map<string, number>>();
+
+  for (const j of jars) {
+    for (const t of j.terpenes) {
+      counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    for (const w of j.words) {
+      let list = jarsByWord.get(w);
+      if (!list) {
+        list = [];
+        jarsByWord.set(w, list);
+      }
+      list.push(j);
+
+      let terpMap = pairCounts.get(w);
+      if (!terpMap) {
+        terpMap = new Map<string, number>();
+        pairCounts.set(w, terpMap);
+      }
+      for (const t of j.terpenes) {
+        terpMap.set(t, (terpMap.get(t) ?? 0) + 1);
+      }
+    }
+  }
+
+  return { total, jarsByWord, counts, pairCounts };
+}
+
+function associationsFromStats(
+  total: number,
+  jarsByWord: Map<string, EligibleJar[]>,
+  counts: Map<string, number>,
+  pairCounts: Map<string, Map<string, number>>,
+): Association[] {
+  const out: Association[] = [];
+  for (const [word, withW] of jarsByWord) {
+    const n = withW.length;
+    if (n < MIN_JARS) continue;
+    const m = total - n;
+    if (m === 0) continue;
+    const terpMap = pairCounts.get(word);
+    if (!terpMap) continue;
+    for (const [terpene, a] of terpMap) {
+      if (a < 2) continue;
+      const b = (counts.get(terpene) ?? 0) - a;
+      const lift = a / n - b / m;
+      if (lift + 1e-9 < 0.25) continue;
+      out.push({ word, terpene, a, n, b, m, lift });
+    }
+  }
+
+  return out.sort((x, y) => {
+    const dl = y.lift - x.lift;
+    if (Math.abs(dl) > 1e-12) return dl;
+    return y.a - x.a || x.word.localeCompare(y.word) || x.terpene.localeCompare(y.terpene);
+  });
+}
+
+function terpeneSmellsFromStats(
+  total: number,
+  jarsByWord: Map<string, EligibleJar[]>,
+  counts: Map<string, number>,
+  pairCounts: Map<string, Map<string, number>>,
+): Map<string, TerpeneSmell[]> {
+  const out = new Map<string, TerpeneSmell[]>();
+  for (const [word, terpMap] of pairCounts) {
+    const nW = jarsByWord.get(word)?.length ?? 0;
+    for (const [terpene, a] of terpMap) {
+      if (a < 2) continue;
+      const n = counts.get(terpene) ?? 0;
+      if (n < MIN_JARS) continue;
+      const m = total - n;
+      if (m === 0) continue;
+      const b = nW - a;
+      const lift = a / n - b / m;
+      if (lift + 1e-9 < 0.25) continue;
+      let list = out.get(terpene);
+      if (!list) {
+        list = [];
+        out.set(terpene, list);
+      }
+      list.push({ terpene, word, a, n, b, m, lift });
+    }
+  }
+  for (const list of out.values()) {
+    list.sort((x, y) => {
+      const dl = y.lift - x.lift;
+      if (Math.abs(dl) > 1e-12) return dl;
+      return y.a - x.a || x.word.localeCompare(y.word);
+    });
+  }
+  return out;
+}
+
+function clocksFromStats(jarsByWord: Map<string, EligibleJar[]>, assocs: Association[]): SmellClock[] {
+  const bestByWord = new Map<string, Association>();
+  for (const a of assocs) {
+    if (!bestByWord.has(a.word)) bestByWord.set(a.word, a);
+  }
+  return [...jarsByWord.entries()]
+    .filter(([, list]) => list.length >= MIN_JARS)
+    .map(([word, list]) => ({
+      word,
+      jars: list.length,
+      model: combineClocks(list.map((j) => j.clock)),
+      best: bestByWord.get(word) ?? null,
+    }))
+    .sort((a, b) => b.jars - a.jars || a.word.localeCompare(b.word));
+}
+
+function underMinFromStats(jarsByWord: Map<string, EligibleJar[]>): { word: string; jars: number }[] {
+  return [...jarsByWord.entries()]
+    .filter(([, list]) => list.length < MIN_JARS)
+    .map(([word, list]) => ({ word, jars: list.length }))
+    .sort((a, b) => a.jars - b.jars || a.word.localeCompare(b.word));
+}
+
+/** Single-pass nose analysis for a batch list, avoiding repeated eligibleJars scans. */
+export function analyzeNose(batches: Batch[]): NoseAnalysis {
+  const jars = eligibleJars(batches);
+  const { total, jarsByWord, counts, pairCounts } = computePairStats(jars);
+  const assocs = associationsFromStats(total, jarsByWord, counts, pairCounts);
+  const clocks = clocksFromStats(jarsByWord, assocs);
+  const underMin = underMinFromStats(jarsByWord);
+  const smells = terpeneSmellsFromStats(total, jarsByWord, counts, pairCounts);
+  return { clocks, underMin, smells, counts };
+}
+
 /** Eligible jar count (jars with both terpenes and aroma notes) per terpene for card fallbacks. */
 export function terpeneJarCounts(batches: Batch[]): Map<string, number> {
   const counts = new Map<string, number>();
@@ -162,120 +310,30 @@ export function terpeneJarCounts(batches: Batch[]): Map<string, number> {
 /** Every word and terpene pairing across jars with both terpenes and aroma notes, filtered to lifted associations. */
 export function associations(batches: Batch[]): Association[] {
   const jars = eligibleJars(batches);
-  const words = new Set<string>();
-  const terpenes = new Set<string>();
-  for (const j of jars) {
-    for (const w of j.words) words.add(w);
-    for (const t of j.terpenes) terpenes.add(t);
-  }
-
-  const out: Association[] = [];
-  for (const word of words) {
-    const withW = jars.filter((j) => j.words.has(word));
-    const n = withW.length;
-    if (n < MIN_JARS) continue;
-    const withoutW = jars.filter((j) => !j.words.has(word));
-    const m = withoutW.length;
-    if (m === 0) continue;
-
-    for (const terpene of terpenes) {
-      const a = withW.filter((j) => j.terpenes.has(terpene)).length;
-      if (a < 2) continue;
-      const b = withoutW.filter((j) => j.terpenes.has(terpene)).length;
-      const lift = a / n - b / m;
-      if (lift + 1e-9 < 0.25) continue;
-      out.push({ word, terpene, a, n, b, m, lift });
-    }
-  }
-
-  return out.sort((x, y) => {
-    const dl = y.lift - x.lift;
-    if (Math.abs(dl) > 1e-12) return dl;
-    return y.a - x.a || x.word.localeCompare(y.word) || x.terpene.localeCompare(y.terpene);
-  });
+  const { total, jarsByWord, counts, pairCounts } = computePairStats(jars);
+  return associationsFromStats(total, jarsByWord, counts, pairCounts);
 }
 
 /** Reverse direction for terpene cards: aroma words lifted when a terpene is listed vs absent. */
 export function terpeneSmells(batches: Batch[]): Map<string, TerpeneSmell[]> {
   const jars = eligibleJars(batches);
-  const words = new Set<string>();
-  const terpenes = new Set<string>();
-  for (const j of jars) {
-    for (const w of j.words) words.add(w);
-    for (const t of j.terpenes) terpenes.add(t);
-  }
-
-  const out = new Map<string, TerpeneSmell[]>();
-  for (const terpene of terpenes) {
-    const withT = jars.filter((j) => j.terpenes.has(terpene));
-    const n = withT.length;
-    if (n < MIN_JARS) continue;
-    const withoutT = jars.filter((j) => !j.terpenes.has(terpene));
-    const m = withoutT.length;
-    if (m === 0) continue;
-
-    const list: TerpeneSmell[] = [];
-    for (const word of words) {
-      const a = withT.filter((j) => j.words.has(word)).length;
-      if (a < 2) continue;
-      const b = withoutT.filter((j) => j.words.has(word)).length;
-      const lift = a / n - b / m;
-      if (lift + 1e-9 < 0.25) continue;
-      list.push({ terpene, word, a, n, b, m, lift });
-    }
-
-    if (list.length > 0) {
-      list.sort((x, y) => {
-        const dl = y.lift - x.lift;
-        if (Math.abs(dl) > 1e-12) return dl;
-        return y.a - x.a || x.word.localeCompare(y.word);
-      });
-      out.set(terpene, list);
-    }
-  }
-
-  return out;
+  const { total, jarsByWord, counts, pairCounts } = computePairStats(jars);
+  return terpeneSmellsFromStats(total, jarsByWord, counts, pairCounts);
 }
 
 /** One roll-up clock per aroma word noted on at least MIN_JARS eligible jars, most jars first. */
-export function smellClocks(
-  batches: Batch[],
-): { word: string; jars: number; model: ClockModel; best: Association | null }[] {
+export function smellClocks(batches: Batch[]): SmellClock[] {
   const jars = eligibleJars(batches);
-  const byWord = new Map<string, EligibleJar[]>();
-  for (const j of jars) {
-    for (const w of j.words) {
-      const list = byWord.get(w) ?? [];
-      list.push(j);
-      byWord.set(w, list);
-    }
-  }
-  const assocs = associations(batches);
-
-  return [...byWord.entries()]
-    .filter(([, list]) => list.length >= MIN_JARS)
-    .map(([word, list]) => ({
-      word,
-      jars: list.length,
-      model: combineClocks(list.map((j) => j.clock)),
-      best: assocs.find((a) => a.word === word) ?? null,
-    }))
-    .sort((a, b) => b.jars - a.jars || a.word.localeCompare(b.word));
+  const { total, jarsByWord, counts, pairCounts } = computePairStats(jars);
+  const assocs = associationsFromStats(total, jarsByWord, counts, pairCounts);
+  return clocksFromStats(jarsByWord, assocs);
 }
 
 /** Eligible-jar aroma words below MIN_JARS, fewest jars then alphabetical. */
 export function underMinSmellWords(batches: Batch[]): { word: string; jars: number }[] {
   const jars = eligibleJars(batches);
-  const counts = new Map<string, number>();
-  for (const j of jars) {
-    for (const w of j.words) {
-      counts.set(w, (counts.get(w) ?? 0) + 1);
-    }
-  }
-  return [...counts.entries()]
-    .filter(([, count]) => count < MIN_JARS)
-    .map(([word, count]) => ({ word, jars: count }))
-    .sort((a, b) => a.jars - b.jars || a.word.localeCompare(b.word));
+  const { jarsByWord } = computePairStats(jars);
+  return underMinFromStats(jarsByWord);
 }
 
 function listedTerpenes(terpenes: TerpeneEntry[]): string[] {

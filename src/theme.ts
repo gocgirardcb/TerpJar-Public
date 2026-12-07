@@ -32,3 +32,30 @@ export function saveThemeFamily(family: ThemeFamily) {
     // ignore: the choice still applies for this session
   }
 }
+
+const loadedFonts = new Set<ThemeFamily>(["fieldguide"]);
+
+export function ensureThemeFonts(family: ThemeFamily): void {
+  if (loadedFonts.has(family)) return;
+  loadedFonts.add(family);
+  if (family === "ledger") {
+    void import("@fontsource/ibm-plex-sans/400.css");
+    void import("@fontsource/ibm-plex-sans/500.css");
+    void import("@fontsource/ibm-plex-sans/600.css");
+    void import("@fontsource/ibm-plex-mono/400.css");
+    void import("@fontsource/ibm-plex-mono/500.css");
+    void import("@fontsource/ibm-plex-mono/600.css");
+  } else if (family === "gage") {
+    void import("@fontsource-variable/geist/wght.css");
+    void import("@fontsource-variable/geist-mono/wght.css");
+  } else if (family === "draftsman") {
+    void import("@fontsource-variable/jetbrains-mono/wght.css");
+    void import("@fontsource/barlow/400.css");
+    void import("@fontsource/barlow/500.css");
+    void import("@fontsource/barlow/600.css");
+    void import("@fontsource/barlow/700.css");
+    void import("@fontsource/barlow-semi-condensed/500.css");
+    void import("@fontsource/barlow-semi-condensed/600.css");
+    void import("@fontsource/barlow-semi-condensed/700.css");
+  }
+}
