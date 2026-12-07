@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
 import {
   CLOCK_FAMILIES,
@@ -25,16 +25,9 @@ import {
   terpColorVar,
 } from "../components/TerpFingerprint";
 import { usePrefs } from "../prefs";
-
-const TerpeneEditor = lazy(() =>
-  import("../components/TerpeneEditor").then((m) => ({ default: m.TerpeneEditor })),
-);
-const FamilyEditor = lazy(() =>
-  import("../components/FamilyEditor").then((m) => ({ default: m.FamilyEditor })),
-);
-const SmellMapEditor = lazy(() =>
-  import("../components/SmellMapEditor").then((m) => ({ default: m.SmellMapEditor })),
-);
+import { TerpeneEditor } from "../components/TerpeneEditor";
+import { FamilyEditor } from "../components/FamilyEditor";
+import { SmellMapEditor } from "../components/SmellMapEditor";
 
 const HEAVY_PCT = 0.15;
 const EMPTY_SMELLS: TerpeneSmell[] = [];
@@ -485,32 +478,30 @@ export function TerpenesView({
         </p>
       </section>
 
-      <Suspense fallback={null}>
-        {editing !== undefined && (
-          <TerpeneEditor
-            key={editing ?? "new"}
-            name={editing}
-            strainCount={editing ? (stats.get(editing)?.strains.length ?? 0) : 0}
-            onClose={() => setEditing(undefined)}
-            onSave={onSaveTerpene}
-            onRemove={onRemoveTerpene}
-            onSaveLayout={onSaveLayout}
-          />
-        )}
+      {editing !== undefined && (
+        <TerpeneEditor
+          key={editing ?? "new"}
+          name={editing}
+          strainCount={editing ? (stats.get(editing)?.strains.length ?? 0) : 0}
+          onClose={() => setEditing(undefined)}
+          onSave={onSaveTerpene}
+          onRemove={onRemoveTerpene}
+          onSaveLayout={onSaveLayout}
+        />
+      )}
 
-        {familyEditorOpen && <FamilyEditor onClose={() => setFamilyEditorOpen(false)} onSave={onSaveLayout} />}
+      {familyEditorOpen && <FamilyEditor onClose={() => setFamilyEditorOpen(false)} onSave={onSaveLayout} />}
 
-        {smellEditorOpen && (
-          <SmellMapEditor
-            // Custom sub-notes ("Family: Sub") follow their family, so only families are placed on the map
-            smellWords={smellWords.filter((w) => !isSubNoteWord(w.name))}
-            onClose={() => setSmellEditorOpen(false)}
-            onSave={onSaveSmellWord}
-            onRemove={onRemoveSmellWord}
-            onResetAll={onResetSmellWords}
-          />
-        )}
-      </Suspense>
+      {smellEditorOpen && (
+        <SmellMapEditor
+          // Custom sub-notes ("Family: Sub") follow their family, so only families are placed on the map
+          smellWords={smellWords.filter((w) => !isSubNoteWord(w.name))}
+          onClose={() => setSmellEditorOpen(false)}
+          onSave={onSaveSmellWord}
+          onRemove={onRemoveSmellWord}
+          onResetAll={onResetSmellWords}
+        />
+      )}
     </>
   );
 }

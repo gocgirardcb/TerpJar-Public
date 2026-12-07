@@ -1120,9 +1120,78 @@ export class TerpDatabase {
     this._stmts = new Map();
     this._settingsCache = null;
     this._analyticsCache = null;
+    this._analyticsHitsCache = null;
     this._customTerpenesCache = null;
     this._dataRev = 0;
     this.migrate();
+    this._initRuntimeHitWatchers();
+  }
+
+  _initRuntimeHitWatchers() {
+    this.db.exec(`
+      CREATE TEMP TABLE IF NOT EXISTS _tj_rt (hits_ver INTEGER NOT NULL DEFAULT 0);
+      DELETE FROM _tj_rt;
+      INSERT INTO _tj_rt VALUES (0);
+      CREATE TEMP TRIGGER IF NOT EXISTS _tj_hits_ai AFTER INSERT ON main.hits BEGIN UPDATE _tj_rt SET hits_ver = hits_ver + 1; END;
+      CREATE TEMP TRIGGER IF NOT EXISTS _tj_hits_au AFTER UPDATE ON main.hits BEGIN UPDATE _tj_rt SET hits_ver = hits_ver + 1; END;
+      CREATE TEMP TRIGGER IF NOT EXISTS _tj_hits_ad AFTER DELETE ON main.hits BEGIN UPDATE _tj_rt SET hits_ver = hits_ver + 1; END;
+    `);
+  }
+
+  _rtState() {
+    return this._stmt("SELECT hits_ver, total_changes() AS tc FROM _tj_rt").get();
+  }
+
+  _parseAnalyticsHitRow(r) {
+    const dt = new Date(r.logged_at);
+    const ts = dt.getTime();
+    const valid = !Number.isNaN(ts);
+    return {
+      batch_id: r.batch_id || null,
+      category: r.category,
+      mix_group_id: r.mix_group_id || null,
+      method: r.method,
+      amount: Number(r.amount),
+      unit: r.unit,
+      count: Number(r.count),
+      cost_estimate: Number(r.cost_estimate),
+      ts: valid ? ts : null,
+      dow: valid ? (dt.getDay() + 6) % 7 : 0,
+      hr: valid ? dt.getHours() : 0,
+      dKey: valid ? localDateKey(dt) : "",
+    };
+  }
+
+  _appendAnalyticsHitCache(newRows, expectedVerDelta) {
+    const cache = this._analyticsHitsCache;
+    if (!cache) return;
+    if (cache.tzOffset !== new Date().getTimezoneOffset()) {
+      this._analyticsHitsCache = null;
+      return;
+    }
+    const { hits_ver } = this._rtState();
+    if (hits_ver !== cache.hitsVer + expectedVerDelta) {
+      this._analyticsHitsCache = null;
+      return;
+    }
+    const parsed = newRows.map((r) => this._parseAnalyticsHitRow(r));
+    const headTs = cache.rows[0]?.ts;
+    for (const p of parsed) {
+      if (cache.rows.length > 0 && (p.ts === null || headTs === null || p.ts < headTs)) {
+        this._analyticsHitsCache = null;
+        return;
+      }
+    }
+    cache.rows.unshift(...parsed);
+    if (cache.rows.length > 10000) {
+      cache.rows.length = 10000;
+    }
+    for (const p of parsed) {
+      if (p.ts !== null && (cache.minHitTs === null || p.ts < cache.minHitTs)) {
+        cache.minHitTs = p.ts;
+      }
+    }
+    cache.hitsVer = hits_ver;
   }
 
   _stmt(sql) {
@@ -3503,6 +3572,33 @@ export class TerpDatabase {
     this.adjustPoolDelta("flower", -flowerAmount, 0, count);
     this.adjustPoolDelta("concentrate", -concAmount, 0, count);
     this._bumpRev();
+    this._appendAnalyticsHitCache(
+      [
+        {
+          batch_id: concTarget ? concTarget.id : null,
+          category: "concentrate",
+          mix_group_id: mixGroupId,
+          method,
+          amount: concAmount,
+          unit: "g",
+          count,
+          cost_estimate: concCost,
+          logged_at: now,
+        },
+        {
+          batch_id: flowerTarget ? flowerTarget.id : null,
+          category: "flower",
+          mix_group_id: mixGroupId,
+          method,
+          amount: flowerAmount,
+          unit: "g",
+          count,
+          cost_estimate: flowerCost,
+          logged_at: now,
+        },
+      ],
+      2,
+    );
 
     const pools = this.getPools();
     const flowerLabel = flowerTarget ? batchDisplayLabel(flowerTarget) : "Flower mix";
@@ -3750,6 +3846,22 @@ export class TerpDatabase {
     });
 
     this._bumpRev();
+    this._appendAnalyticsHitCache(
+      [
+        {
+          batch_id: target ? target.id : null,
+          category,
+          mix_group_id: null,
+          method,
+          amount,
+          unit,
+          count,
+          cost_estimate: costEstimate,
+          logged_at: now,
+        },
+      ],
+      1,
+    );
     const updatedBatch = target ? this.getBatch(target.id) : null;
     const pools = this.getPools();
     const hit = {
@@ -4463,19 +4575,38 @@ export class TerpDatabase {
   computeAnalytics(opts = null) {
     const now = new Date();
     const todayKey = localDateKey(now);
-    const dayKey = `${this._dataRev}:${todayKey}:${now.getTimezoneOffset()}`;
+    const tzOffset = now.getTimezoneOffset();
+    const rt = this._rtState();
+    const dayKey = `${this._dataRev}:${rt.tc}:${todayKey}:${tzOffset}`;
     if (this._analyticsCache && this._analyticsCache.key === dayKey) {
       return this._analyticsCache.value;
     }
 
     const batches = opts?.batches ?? this.listBatches();
     const pools = opts?.pools ?? this.getPools();
-    const hits = this._stmt(
-      `SELECT id, batch_id, category, mix_group_id, method, amount, deducted_amount, unit, count, cost_estimate, logged_at
-       FROM hits
-       ORDER BY logged_at DESC
-       LIMIT 10000`,
-    ).all();
+
+    let hitCache = this._analyticsHitsCache;
+    if (!hitCache || hitCache.hitsVer !== rt.hits_ver || hitCache.tzOffset !== tzOffset) {
+      const rawHits = this._stmt(
+        `SELECT batch_id, category, mix_group_id, method, amount, unit, count, cost_estimate, logged_at
+         FROM hits
+         ORDER BY logged_at DESC
+         LIMIT 10000`,
+      ).all();
+      const minHitRow = this._stmt("SELECT MIN(logged_at) AS min_ts FROM hits").get();
+      let minHitTs = null;
+      if (minHitRow?.min_ts) {
+        const parsedMin = Date.parse(minHitRow.min_ts);
+        if (!Number.isNaN(parsedMin)) minHitTs = parsedMin;
+      }
+      hitCache = {
+        hitsVer: rt.hits_ver,
+        tzOffset,
+        minHitTs,
+        rows: rawHits.map((r) => this._parseAnalyticsHitRow(r)),
+      };
+      this._analyticsHitsCache = hitCache;
+    }
 
     const ms7d = now.getTime() - 7 * 86400_000;
     const ms14d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 14).getTime();
@@ -4493,12 +4624,7 @@ export class TerpDatabase {
     let flowerGrams30d = 0;
     let concentrateGrams30d = 0;
 
-    let earliestEverMs = null;
-    const minHitRow = this._stmt("SELECT MIN(logged_at) AS min_ts FROM hits").get();
-    if (minHitRow?.min_ts) {
-      const parsedMin = Date.parse(minHitRow.min_ts);
-      if (!Number.isNaN(parsedMin)) earliestEverMs = parsedMin;
-    }
+    let earliestEverMs = hitCache.minHitTs;
 
     const heatmap = Array.from({ length: 7 }, () => Array(24).fill(0));
     const weekdayTotals = Array(7).fill(0);
@@ -4551,10 +4677,10 @@ export class TerpDatabase {
     let thcHits30d = 0;
     const seenMixGroups = new Set();
 
-    for (const h of hits) {
-      const hCount = Number(h.count);
-      const hAmount = Number(h.amount);
-      const hCost = Number(h.cost_estimate);
+    for (const h of hitCache.rows) {
+      const hCount = h.count;
+      const hAmount = h.amount;
+      const hCost = h.cost_estimate;
       const isSecondaryMixLeg = Boolean(h.mix_group_id) && seenMixGroups.has(h.mix_group_id);
       if (h.mix_group_id) seenMixGroups.add(h.mix_group_id);
       const sessionCount = isSecondaryMixLeg ? 0 : hCount;
@@ -4588,11 +4714,10 @@ export class TerpDatabase {
       m.total_cost += hCost;
       methodMap.set(h.method, m);
 
-      const dt = new Date(h.logged_at);
-      if (Number.isNaN(dt.getTime())) continue;
-      const ts = dt.getTime();
-      const dow = (dt.getDay() + 6) % 7; // Mon=0..Sun=6
-      const hr = dt.getHours();
+      if (h.ts === null) continue;
+      const ts = h.ts;
+      const dow = h.dow;
+      const hr = h.hr;
 
       heatmap[dow][hr] += sessionCount;
       weekdayTotals[dow] += sessionCount;
@@ -4600,7 +4725,7 @@ export class TerpDatabase {
 
       const thcMg = hitThcMg;
       if (ts >= ms14d) {
-        const dKey = localDateKey(dt);
+        const dKey = h.dKey;
         const dp = dailyMap.get(dKey) || { hits: 0, grams: 0, cost: 0, thc_mg: 0 };
         dp.hits += sessionCount;
         if (h.unit === "g") dp.grams += hAmount;
@@ -5511,6 +5636,7 @@ export class TerpDatabase {
 
       this.db.exec("COMMIT");
       this._settingsCache = null;
+      this._analyticsHitsCache = null;
       this._customTerpenesCache = null;
       clearCanonicalTerpeneCache();
       this._bumpRev();
@@ -5521,6 +5647,7 @@ export class TerpDatabase {
         // already rolled back
       }
       this._settingsCache = null;
+      this._analyticsHitsCache = null;
       this._customTerpenesCache = null;
       clearCanonicalTerpeneCache();
       this._bumpRev();
@@ -5559,6 +5686,7 @@ export class TerpDatabase {
       ).run(now);
     });
     this._settingsCache = null;
+    this._analyticsHitsCache = null;
     this._customTerpenesCache = null;
     clearCanonicalTerpeneCache();
     this._bumpRev();

@@ -528,6 +528,32 @@ function createMainWindow() {
   });
 }
 
+function ensureRemoteServer() {
+  if (!remoteServer) {
+    remoteServer = new LocalRemoteServer({
+      db,
+      photos,
+      staticDir: DIST_DIR,
+      localPort: TERPJAR_LOCAL_PORT,
+      httpsPort: TERPJAR_HTTPS_PORT,
+      isDesktopWindowOpen: () =>
+        Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+      onShutdown: () => {
+        isQuitting = true;
+        app.quit();
+      },
+      exitProcessOnShutdown: false,
+      onChange: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("terpjar:sync");
+        }
+        scheduleTrayRefresh();
+      },
+    });
+  }
+  return remoteServer;
+}
+
 function registerIpc() {
   handleIpc("cmd_bootstrap", (_e, opts) => (opts?.lean ? db.bootstrapWire() : db.bootstrap()));
 
@@ -831,7 +857,8 @@ function registerIpc() {
   };
 
   const mapKitStatus = async () => {
-    const kit = remoteServer.kit;
+    const srv = ensureRemoteServer();
+    const kit = srv.kit;
     let st = null;
     let installed = true;
     let error = null;
@@ -866,13 +893,13 @@ function registerIpc() {
       serve_url: serveActive ? directUrl : null,
       direct_url: directUrl,
       port_conflict: st?.portConflictLocalPort != null,
-      server_running: remoteServer.isRunning(),
-      local_port: remoteServer.port ?? TERPJAR_LOCAL_PORT,
+      server_running: srv.isRunning(),
+      local_port: srv.port ?? TERPJAR_LOCAL_PORT,
       hub_managed: Boolean(kit.hubManaged),
       hub_running: hubRunning,
       hub_serve_active: Boolean(hubRule && hubRule.localPort === HUB_LOCAL_PORT),
       hub_url: hubUrl,
-      error: error || (!remoteServer.isRunning() ? bootServerError : null),
+      error: error || (!srv.isRunning() ? bootServerError : null),
     };
   };
 
@@ -881,23 +908,24 @@ function registerIpc() {
   });
 
   handleIpc("cmd_set_tailscale_enabled", async (event, enabled) => {
+    const srv = ensureRemoteServer();
     const settings = db.getSettings();
     if (enabled) {
       // The local server already runs on the port the Hub knows; only start it if it stopped
-      if (!remoteServer.isRunning()) {
-        await remoteServer.start(TERPJAR_LOCAL_PORT);
+      if (!srv.isRunning()) {
+        await srv.start(TERPJAR_LOCAL_PORT);
         bootServerError = null;
       }
-      const info = await remoteServer.kit.getStatus();
+      const info = await srv.kit.getStatus();
       if (!settings.tailscale_allowed_user && info.selfUserLogin) {
         settings.tailscale_allowed_user = info.selfUserLogin;
       }
-      await remoteServer.kit.enableTailscaleServe();
+      await srv.kit.enableTailscaleServe();
       settings.tailscale_enabled = true;
       db.saveSettings(settings);
-      remoteServer.syncAllowedUserFromSettings();
+      srv.syncAllowedUserFromSettings();
     } else {
-      await remoteServer.kit.disableTailscaleServe();
+      await srv.kit.disableTailscaleServe();
       settings.tailscale_enabled = false;
       db.saveSettings(settings);
     }
@@ -906,8 +934,9 @@ function registerIpc() {
   });
 
   handleIpc("cmd_create_pairing_ticket", async () => {
-    const st = await remoteServer.kit.getStatus();
-    const pair = remoteServer.kit.generatePairingCode();
+    const srv = ensureRemoteServer();
+    const st = await srv.kit.getStatus();
+    const pair = srv.kit.generatePairingCode();
     const baseUrl =
       st.httpsUrl ||
       (st.dnsName ? `https://${st.dnsName}:${TERPJAR_HTTPS_PORT}` : null);
@@ -927,22 +956,26 @@ function registerIpc() {
   });
 
   handleIpc("cmd_list_paired_devices", () =>
-    remoteServer.kit.listSessions().map((s) => ({
-      id: s.id,
-      label: s.deviceLabel || "Paired Device",
-      user_agent: s.userAgent || "",
-      tailscale_user: s.userLogin || null,
-      created_at: new Date(s.createdAt).toISOString(),
-      last_seen_at: new Date(s.lastSeenAt).toISOString(),
-    })),
+    ensureRemoteServer()
+      .kit.listSessions()
+      .map((s) => ({
+        id: s.id,
+        label: s.deviceLabel || "Paired Device",
+        user_agent: s.userAgent || "",
+        tailscale_user: s.userLogin || null,
+        created_at: new Date(s.createdAt).toISOString(),
+        last_seen_at: new Date(s.lastSeenAt).toISOString(),
+      })),
   );
   handleIpc("cmd_revoke_device", (_e, id) => {
-    remoteServer.kit.revokeSession(id);
-    if (remoteServer) remoteServer.disconnectDevice(id);
+    const srv = ensureRemoteServer();
+    srv.kit.revokeSession(id);
+    srv.disconnectDevice(id);
   });
   handleIpc("cmd_revoke_all_devices", () => {
-    remoteServer.kit.revokeAllSessions();
-    if (remoteServer) remoteServer.disconnectAll();
+    const srv = ensureRemoteServer();
+    srv.kit.revokeAllSessions();
+    srv.disconnectAll();
   });
 }
 
@@ -958,35 +991,12 @@ if (gotLock) {
 
     db = new TerpDatabase(path.join(dataDir, "terpjar.db"));
     photos = new PhotoStore(dataDir);
-    remoteServer = new LocalRemoteServer({
-      db,
-      photos,
-      staticDir: DIST_DIR,
-      localPort: TERPJAR_LOCAL_PORT,
-      httpsPort: TERPJAR_HTTPS_PORT,
-      isDesktopWindowOpen: () =>
-        Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
-      onShutdown: () => {
-        isQuitting = true;
-        app.quit();
-      },
-      exitProcessOnShutdown: false,
-      onChange: () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send("terpjar:sync");
-        }
-        scheduleTrayRefresh();
-      },
-    });
 
     configureSessionSecurity();
     registerIpc();
 
     if (!startHidden) {
       createMainWindow();
-      setImmediate(() => {
-        if (!isQuitting && db) db.computeAnalytics();
-      });
     }
 
     setImmediate(() => {
@@ -1007,16 +1017,17 @@ if (gotLock) {
     });
 
     const startServerAndSync = async () => {
-      if (isQuitting || !remoteServer || !db) return;
+      if (isQuitting || !db) return;
       try {
-        if (!remoteServer.isRunning()) {
-          await remoteServer.start(TERPJAR_LOCAL_PORT);
+        const srv = ensureRemoteServer();
+        if (!srv.isRunning()) {
+          await srv.start(TERPJAR_LOCAL_PORT);
         }
         bootServerError = null;
         const settings = db.getSettings();
         // Started by the Hub, the Hub opens and closes the private address itself
-        if (settings.tailscale_enabled && !remoteServer.kit.hubManaged) {
-          await remoteServer.kit.enableTailscaleServe().catch(() => {});
+        if (settings.tailscale_enabled && !srv.kit.hubManaged) {
+          await srv.kit.enableTailscaleServe().catch(() => {});
         }
       } catch (err) {
         bootServerError = err instanceof Error ? err.message : String(err);
@@ -1028,7 +1039,7 @@ if (gotLock) {
     } else {
       setTimeout(() => {
         void startServerAndSync();
-      }, 150);
+      }, 1200);
     }
 
     setTimeout(() => {

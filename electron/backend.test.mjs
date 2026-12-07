@@ -2959,10 +2959,46 @@ test("single-row getBatch, analytics revision cache invalidation, and bootstrapW
     assert.equal(a1, a2);
     assert.equal(a1.burn_rate.today_hits, 1);
 
-    db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+    const h2 = db.logHit({ batch_id: b1.id, method: "bong", amount: 0.2, count: 1 });
+    assert.ok(db._analyticsHitsCache && db._analyticsHitsCache.rows.length === 2);
     const a3 = db.computeAnalytics();
     assert.notEqual(a3, a1);
     assert.equal(a3.burn_rate.today_hits, 2);
+
+    // Mix hit updates incremental hits cache as 1 session (2 legs with shared mix_group_id)
+    const c1 = db.createBatch({
+      strain_name: "Gorilla Glue Rosin",
+      category: "concentrate",
+      concentrate_kind: "live_rosin",
+      initial_amount: 1.0,
+      unit: "g",
+      price: 60,
+    });
+    const mixRes = db.logHit({
+      mix: {
+        flower_batch_id: b1.id,
+        flower_amount: 0.2,
+        concentrate_batch_id: c1.id,
+        concentrate_amount: 0.05,
+        method: "dry_herb_vape",
+        count: 1,
+      },
+    });
+    assert.ok(db._analyticsHitsCache && db._analyticsHitsCache.rows.length === 4);
+    const a4 = db.computeAnalytics();
+    assert.equal(a4.burn_rate.today_hits, 3);
+
+    // deleteHit invalidates hits cache via SQLite TEMP trigger
+    db.deleteHit(mixRes.hit.id);
+    const a5 = db.computeAnalytics();
+    assert.equal(a5.burn_rate.today_hits, 2);
+
+    // Direct SQL mutation on hits also invalidates both caches via TEMP trigger + total_changes()
+    db.db
+      .prepare("UPDATE hits SET logged_at = ? WHERE id = ?")
+      .run(new Date(Date.now() - 10 * 86_400_000).toISOString(), h2.hit.id);
+    const a6 = db.computeAnalytics();
+    assert.equal(a6.burn_rate.today_hits, 1);
 
     // bootstrapWire strips redundant nested strain batches while keeping full batches list
     const full = db.bootstrap();
@@ -2978,8 +3014,8 @@ test("single-row getBatch, analytics revision cache invalidation, and bootstrapW
   const reopened = new TerpDatabase(path.join(dir, "cache.db"));
   try {
     const boot2 = reopened.bootstrapWire();
-    assert.equal(boot2.batches.length, 1);
-    assert.equal(boot2.analytics.burn_rate.today_hits, 2);
+    assert.equal(boot2.batches.length, 2);
+    assert.equal(boot2.analytics.burn_rate.today_hits, 1);
   } finally {
     reopened.close();
     fs.rmSync(dir, { recursive: true, force: true });

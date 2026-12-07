@@ -1,9 +1,8 @@
 import type { AnalyticsSnapshot, Batch, StrainType } from "../types/domain";
 import { CATEGORY_LABELS, formatAmount, formatMethodLabel, formatMoney } from "../types/domain";
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hourMark, spokenHour, usePrefs } from "../prefs";
-
-const PotencyView = lazy(() => import("./PotencyView").then((m) => ({ default: m.PotencyView })));
+import { PotencyView } from "./PotencyView";
 
 interface AnalyticsViewProps {
   analytics: AnalyticsSnapshot;
@@ -150,9 +149,7 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
     return (
       <>
         {header}
-        <Suspense fallback={<p className="report-empty">Loading potency…</p>}>
-          <PotencyView analytics={analytics} batches={batches} currency={currency} />
-        </Suspense>
+        <PotencyView analytics={analytics} batches={batches} currency={currency} />
       </>
     );
   }
