@@ -26,6 +26,7 @@ import type {
   UpdateCheckInInput,
   UpsertReviewInput,
 } from "../types/domain";
+import { t } from "../i18n";
 
 interface DesktopBridge {
   invoke: <T = unknown>(channel: string, ...args: unknown[]) => Promise<T>;
@@ -58,7 +59,7 @@ export function getPhotoUrl(filename: string, variant: "thumb" | "full" = "thumb
 function desktop(): DesktopBridge {
   const bridge = window.terpjarDesktop;
   if (!bridge) {
-    throw new Error("Desktop bridge unavailable.");
+    throw new Error(t("Desktop bridge unavailable."));
   }
   return {
     ...bridge,
@@ -68,7 +69,8 @@ function desktop(): DesktopBridge {
         return await bridge.invoke<T>(channel, ...args);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(msg.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, ""));
+        // The backend answers in English; t() swaps in the translation when there is one
+        throw new Error(t(msg.replace(/^Error invoking remote method '[^']+':\s*(?:\w*Error:\s*)?/, "")));
       }
     },
   };
@@ -88,10 +90,11 @@ async function httpJson<T>(path: string, options: RequestInit = {}): Promise<T> 
   });
 
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+    let msg = t("Request failed ({status})", { status: res.status });
     try {
       const body = await res.json();
-      if (body?.error) msg = body.error;
+      // The backend answers in English; t() swaps in the translation when there is one
+      if (typeof body?.error === "string" && body.error) msg = t(body.error);
     } catch {
       // ignore
     }

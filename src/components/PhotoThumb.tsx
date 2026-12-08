@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, getPhotoUrl } from "../api/client";
+import { t } from "../i18n";
 
 interface PhotoThumbProps {
   filename: string;
@@ -13,7 +14,7 @@ interface PhotoThumbProps {
 
 export function PhotoThumb({
   filename,
-  alt = "Bud photo",
+  alt = t("Bud photo"),
   className,
   style,
   onClick,

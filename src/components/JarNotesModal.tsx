@@ -4,6 +4,7 @@ import { batchTitle } from "../types/domain";
 import { Dialog } from "./Dialog";
 import { NotesLog } from "./NotesLog";
 import { shortDate } from "./JarParts";
+import { t } from "../i18n";
 
 interface JarNotesModalProps {
   batch: Batch;
@@ -19,28 +20,28 @@ export function JarNotesModal({ batch: b, onClose, onAdd, onUpdate, onDelete }: 
   const sub = [
     b.product_name && b.strain_name ? b.strain_name : "",
     b.grower,
-    b.purchase_date ? `bought ${shortDate(b.purchase_date)}` : "",
+    b.purchase_date ? t("bought {date}", { date: shortDate(b.purchase_date) }) : "",
   ]
     .filter(Boolean)
     .join(" · ");
   return (
     <Dialog
       size="sm"
-      kicker={b.category === "edible" ? "Item notes" : "Jar notes"}
+      kicker={b.category === "edible" ? t("Item notes") : t("Jar notes")}
       title={batchTitle(b)}
       subtitle={sub || undefined}
       isDirty={() => dirtyRef.current}
-      dirtyMessage="Discard your unsaved note?"
+      dirtyMessage={t("Discard your unsaved note?")}
       onClose={onClose}
       footer={
         <>
           <span className="dlg-foot-note">
             {b.strain_id
-              ? "These also show under this buy on the strain's Library page."
-              : "Saved with this item in Jars."}
+              ? t("These also show under this buy on the strain's Library page.")
+              : t("Saved with this item in Jars.")}
           </span>
           <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
+            {t("Done")}
           </button>
         </>
       }
@@ -53,8 +54,8 @@ export function JarNotesModal({ batch: b, onClose, onAdd, onUpdate, onDelete }: 
         onDirtyChange={(dirty) => {
           dirtyRef.current = dirty;
         }}
-        placeholder="How's this jar? e.g. harsher near the bottom, better in the bong, great before bed."
-        emptyText="No notes on this jar yet."
+        placeholder={t("How's this jar? e.g. harsher near the bottom, better in the bong, great before bed.")}
+        emptyText={t("No notes on this jar yet.")}
       />
     </Dialog>
   );

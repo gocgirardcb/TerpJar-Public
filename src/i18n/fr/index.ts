@@ -1,5 +1,7 @@
 import batch from "./batch";
 import common from "./common";
+import server from "./server";
+import app from "./app";
 import review from "./review";
 import strains from "./strains";
 import settings from "./settings";
@@ -12,5 +14,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...settings,
   ...strains,
   ...review,
+  ...app,
+  ...server,
   ...common,
 };

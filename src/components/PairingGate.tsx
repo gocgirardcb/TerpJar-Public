@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { t, tx } from "../i18n";
 
 interface PairingGateProps {
   tailscaleUser: string | null;
@@ -31,7 +32,7 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
         api
           .pairDevice(formatted)
           .then(() => onPaired())
-          .catch((e) => setError(e instanceof Error ? e.message : "Pairing failed"))
+          .catch((e) => setError(e instanceof Error ? e.message : t("Pairing failed.")))
           .finally(() => setBusy(false));
       }
     }
@@ -40,7 +41,7 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (code.length !== 6) {
-      setError("Enter the 6-digit pairing code from your PC.");
+      setError(t("Enter the 6-digit pairing code from your PC."));
       return;
     }
     setBusy(true);
@@ -49,7 +50,7 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
       await api.pairDevice(code, label.trim() || undefined);
       onPaired();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Pairing failed.");
+      setError(err instanceof Error ? err.message : t("Pairing failed."));
     } finally {
       setBusy(false);
     }
@@ -63,25 +64,35 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
         <div className="gate-brand">
           <img src="./icon.svg" alt="" width={28} height={28} />
           <span>TerpJar</span>
-          <span className="gate-kicker">Phone access</span>
+          <span className="gate-kicker">{t("Phone access")}</span>
         </div>
 
-        <h1>Pair this phone</h1>
-        <p className="gate-lede">Your stash lives on your computer. Pairing lets this phone read and log to it over Tailscale.</p>
+        <h1>{t("Pair this phone")}</h1>
+        <p className="gate-lede">
+          {t("Your stash lives on your computer. Pairing lets this phone read and log to it over Tailscale.")}
+        </p>
 
         <ol className="gate-steps">
           <li>
-            On the computer, open <b>Settings → Phone access</b>.
+            {tx("On the computer, open {where}.", {
+              where: (
+                <b>
+                  {t("Settings")} → {t("Phone access")}
+                </b>
+              ),
+            })}
           </li>
           <li>
-            Choose <b>Show pairing code</b>, or scan its QR code with this phone's camera.
+            {tx("Choose {button}, or scan its QR code with this phone's camera.", {
+              button: <b>{t("Show pairing code")}</b>,
+            })}
           </li>
-          <li>Type the 6-digit code below. It works once and expires after five minutes.</li>
+          <li>{t("Type the 6-digit code below. It works once and expires after five minutes.")}</li>
         </ol>
 
         <form onSubmit={handleSubmit} className="gate-form" noValidate>
           <label className="fld-label" htmlFor="pair-code">
-            Pairing code
+            {t("Pairing code")}
           </label>
           <input
             id="pair-code"
@@ -102,12 +113,12 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
           />
 
           <label className="fld-label" htmlFor="pair-label">
-            Name this device <span className="fld-hint">optional</span>
+            {t("Name this device")} <span className="fld-hint">{t("optional")}</span>
           </label>
           <input
             id="pair-label"
             className="input"
-            placeholder="e.g. Pixel 9, kitchen iPad"
+            placeholder={t("e.g. Pixel 9, kitchen iPad")}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             maxLength={50}
@@ -120,13 +131,13 @@ export function PairingGate({ tailscaleUser, onPaired }: PairingGateProps) {
           )}
 
           <button type="submit" className="btn btn-primary gate-submit" disabled={busy || !ready}>
-            {busy ? "Checking the code…" : "Pair this phone"}
+            {busy ? t("Checking the code…") : t("Pair this phone")}
           </button>
         </form>
 
         {tailscaleUser && (
           <p className="gate-foot">
-            Connected through Tailscale as <b>{tailscaleUser}</b>
+            {tx("Connected through Tailscale as {user}", { user: <b>{tailscaleUser}</b> })}
           </p>
         )}
       </div>
