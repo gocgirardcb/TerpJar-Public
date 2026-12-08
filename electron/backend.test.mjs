@@ -3059,3 +3059,32 @@ test("vape carts carry a cartridge type (510 or AIO) through edits, other format
     db2.close();
   }
 });
+
+test("a database from before the cartridge type gains the column when it is opened", () => {
+  const dir = makeTempDir();
+  const dbPath = path.join(dir, "old.db");
+  let db = new TerpDatabase(dbPath);
+  try {
+    // Put the file back to how the previous release left it: schema version 7, no cart_type
+    db.db.exec("ALTER TABLE batches DROP COLUMN cart_type; PRAGMA user_version = 7;");
+    db.close();
+    db = new TerpDatabase(dbPath);
+    const cart = db.createBatch({
+      strain_name: "Cuban Linx",
+      strain_type: "sativa",
+      sativa_pct: 85,
+      lineage: "",
+      category: "cart",
+      cart_type: "510",
+      purchase_date: "2026-11-01",
+      initial_amount: 1,
+      unit: "mL",
+      price: 40,
+      terpenes: [],
+      photos: [],
+    });
+    assert.equal(cart.cart_type, "510");
+  } finally {
+    db.close();
+  }
+});

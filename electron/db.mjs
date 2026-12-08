@@ -1094,7 +1094,7 @@ export function deleteOrphanPhotos(db, photoStore, candidates) {
   }
 }
 
-const SCHEMA_USER_VERSION = 7;
+const SCHEMA_USER_VERSION = 8;
 
 export class TerpDatabase {
   constructor(dbPath) {
