@@ -3,6 +3,7 @@ import { CATEGORY_LABELS, formatAmount, formatMethodLabel, formatMoney } from ".
 import { useEffect, useRef, useState } from "react";
 import { hourMark, spokenHour, usePrefs } from "../prefs";
 import { PotencyView } from "./PotencyView";
+import { getLocale, t, tn, tx } from "../i18n";
 
 interface AnalyticsViewProps {
   analytics: AnalyticsSnapshot;
@@ -10,17 +11,25 @@ interface AnalyticsViewProps {
   currency: string;
 }
 
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DAY_LONG = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+const DAY_NAMES = [t("Mon"), t("Tue"), t("Wed"), t("Thu"), t("Fri"), t("Sat"), t("Sun")];
+const DAY_LONG = [
+  t("Mondays"),
+  t("Tuesdays"),
+  t("Wednesdays"),
+  t("Thursdays"),
+  t("Fridays"),
+  t("Saturdays"),
+  t("Sundays"),
+];
 const HOUR_MARKS = [0, 6, 12, 18];
 const TYPE_LABELS: Record<StrainType, string> = {
-  indica: "Indica",
-  hybrid: "Hybrid",
-  sativa: "Sativa",
+  indica: t("Indica"),
+  hybrid: t("Hybrid"),
+  sativa: t("Sativa"),
   cbd: "CBD",
 };
-const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const SHORT_FMT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const MONTH_FMT = new Intl.DateTimeFormat(getLocale(), { month: "long", year: "numeric" });
+const SHORT_FMT = new Intl.DateTimeFormat(getLocale(), { month: "short", day: "numeric" });
 
 const formatHour = hourMark;
 
@@ -45,13 +54,15 @@ type InsightTab = "analytics" | "potency";
 const INSIGHT_TABS: { id: InsightTab; label: string; subtitle: string }[] = [
   {
     id: "analytics",
-    label: "Analytics",
-    subtitle: "A short report on your last 30 days, then what you keep coming back to.",
+    label: t("Analytics"),
+    subtitle: t("A short report on your last 30 days, then what you keep coming back to."),
   },
   {
     id: "potency",
-    label: "Potency",
-    subtitle: "THC, CBD and CBG: how strong you buy, how much you take, and whether it shows in your ratings.",
+    label: t("Potency"),
+    subtitle: t(
+      "THC, CBD and CBG: how strong you buy, how much you take, and whether it shows in your ratings.",
+    ),
   },
 ];
 
@@ -124,21 +135,21 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Insights</h1>
-          <p className="page-subtitle">{INSIGHT_TABS.find((t) => t.id === tab)?.subtitle}</p>
+          <h1 className="page-title">{t("Insights")}</h1>
+          <p className="page-subtitle">{INSIGHT_TABS.find((it) => it.id === tab)?.subtitle}</p>
         </div>
       </header>
-      <div className="report-tabs" role="tablist" aria-label="Insights">
-        {INSIGHT_TABS.map((t) => (
+      <div className="report-tabs" role="tablist" aria-label={t("Insights")}>
+        {INSIGHT_TABS.map((it) => (
           <button
-            key={t.id}
+            key={it.id}
             type="button"
             role="tab"
-            aria-selected={tab === t.id}
-            className={`report-tab ${tab === t.id ? "active" : ""}`}
-            onClick={() => setTab(t.id)}
+            aria-selected={tab === it.id}
+            className={`report-tab ${tab === it.id ? "active" : ""}`}
+            onClick={() => setTab(it.id)}
           >
-            {t.label}
+            {it.label}
           </button>
         ))}
       </div>
@@ -160,45 +171,56 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
 
       {/* Lede: the pace, in three numbers and a sentence */}
       <section className="report-lede">
-        <div className="lbl report-kicker">Your 30-day pace</div>
+        <div className="lbl report-kicker">{t("Your 30-day pace")}</div>
         <dl className="report-figs">
           <div>
             <dt className="num">{br.avg_hits_per_day_30d.toFixed(1)}</dt>
-            <dd>hits a day</dd>
+            <dd>{t("hits a day")}</dd>
           </div>
           <div>
             <dt className="num">
               {br.avg_grams_per_day_30d.toFixed(2)}
               <small> g</small>
             </dt>
-            <dd>used a day</dd>
+            <dd>{t("used a day")}</dd>
           </div>
           <div>
             <dt className="num">{formatMoney(br.cost_per_day_30d, currency)}</dt>
-            <dd>a day, about {formatMoney(br.cost_per_month_30d, currency)} a month</dd>
+            <dd>{t("a day, about {amount} a month", { amount: formatMoney(br.cost_per_month_30d, currency) })}</dd>
           </div>
         </dl>
         <p className="report-prose">
-          This week you logged <b className="num">{thisWeek}</b> {thisWeek === 1 ? "session" : "sessions"}
-          {weekDelta == null
-            ? "."
-            : weekDelta === 0
-              ? ", the same as the week before."
-              : `, ${Math.abs(weekDelta)}% ${weekDelta > 0 ? "more" : "fewer"} than the week before (${lastWeek}).`}{" "}
-          A hit costs about <b className="num">{formatMoney(br.avg_cost_per_rip, currency)}</b>. You bought{" "}
-          <b className="num">{formatMoney(br.total_spent_30d, currency)}</b> of product in the last 30 days and{" "}
-          <b className="num">{formatMoney(br.total_spent_all_time, currency)}</b> all time.
+          {(() => {
+            const vars = {
+              n: <b className="num">{thisWeek}</b>,
+              sessions: tn(thisWeek, "session", "sessions"),
+              pct: Math.abs(weekDelta ?? 0),
+              last: lastWeek,
+            };
+            if (weekDelta == null) return tx("This week you logged {n} {sessions}.", vars);
+            if (weekDelta === 0) return tx("This week you logged {n} {sessions}, the same as the week before.", vars);
+            return weekDelta > 0
+              ? tx("This week you logged {n} {sessions}, {pct}% more than the week before ({last}).", vars)
+              : tx("This week you logged {n} {sessions}, {pct}% fewer than the week before ({last}).", vars);
+          })()}{" "}
+          {tx("A hit costs about {cost}.", {
+            cost: <b className="num">{formatMoney(br.avg_cost_per_rip, currency)}</b>,
+          })}{" "}
+          {tx("You bought {recent} of product in the last 30 days and {total} all time.", {
+            recent: <b className="num">{formatMoney(br.total_spent_30d, currency)}</b>,
+            total: <b className="num">{formatMoney(br.total_spent_all_time, currency)}</b>,
+          })}
         </p>
       </section>
 
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>Last 14 days</h2>
+            <h2>{t("Last 14 days")}</h2>
             <span className="lbl num">
               {inspectedTrend
-                ? `${SHORT_FMT.format(new Date(inspectedTrend.date + "T12:00:00"))} · ${inspectedTrend.hits} ${inspectedTrend.hits === 1 ? "session" : "sessions"} · ${inspectedTrend.grams.toFixed(2)} g · ${formatMoney(inspectedTrend.cost, currency)}`
-                : `${thisWeek} this week · ${lastWeek} last week`}
+                ? `${SHORT_FMT.format(new Date(inspectedTrend.date + "T12:00:00"))} · ${tn(inspectedTrend.hits, "{n} session", "{n} sessions")} · ${inspectedTrend.grams.toFixed(2)} g · ${formatMoney(inspectedTrend.cost, currency)}`
+                : `${t("{n} this week", { n: thisWeek })} · ${t("{n} last week", { n: lastWeek })}`}
             </span>
           </div>
           {trend.length > 0 ? (
@@ -207,12 +229,18 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                 ref={trendBarsRef}
                 className="bars report-bars"
                 role="group"
-                aria-label={`Daily sessions over the last 14 days: ${thisWeek} this week, ${lastWeek} the week before`}
+                aria-label={t("Daily sessions over the last 14 days: {thisWeek} this week, {lastWeek} the week before", {
+                  thisWeek,
+                  lastWeek,
+                })}
                 onMouseLeave={() => setTrendHoverIdx(null)}
               >
                 {trend.map((d, i) => {
                   const isActive = activeTrendIdx === i;
-                  const label = `${SHORT_FMT.format(new Date(d.date + "T12:00:00"))}: ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g · ${formatMoney(d.cost, currency)}`;
+                  const label = t("{label}: {value}", {
+                    label: SHORT_FMT.format(new Date(d.date + "T12:00:00")),
+                    value: `${tn(d.hits, "{n} session", "{n} sessions")} · ${d.grams.toFixed(2)} g · ${formatMoney(d.cost, currency)}`,
+                  });
                   return (
                     <button
                       key={d.date}
@@ -250,30 +278,36 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
               </div>
               <div className="bars-x">
                 <span>{SHORT_FMT.format(new Date(`${trend[0].date}T12:00:00`))}</span>
-                <span>Week before · This week</span>
-                <span>Today</span>
+                <span>{t("Week before · This week")}</span>
+                <span>{t("Today")}</span>
               </div>
             </>
           ) : (
-            <p className="report-empty">Log a few sessions to see your daily rhythm.</p>
+            <p className="report-empty">{t("Log a few sessions to see your daily rhythm.")}</p>
           )}
         </section>
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>Runway</h2>
+            <h2>{t("Runway")}</h2>
             <span className="lbl num">
-              {br.active_flower_grams.toFixed(1)} g flower · {br.active_concentrate_grams.toFixed(1)} g concentrate
+              {t("{n} g flower", { n: br.active_flower_grams.toFixed(1) })} ·{" "}
+              {t("{n} g concentrate", { n: br.active_concentrate_grams.toFixed(1) })}
             </span>
           </div>
           {br.days_until_dry_flower != null && (
             <p className="report-prose small">
-              At your 30-day pace the flower stash lasts about{" "}
-              <b className="num">{br.days_until_dry_flower.toFixed(1)} days</b>.
+              {tx("At your 30-day pace the flower stash lasts about {days}.", {
+                days: (
+                  <b className="num">
+                    {tn(br.days_until_dry_flower, "{n} day", "{n} days", { n: br.days_until_dry_flower.toFixed(1) })}
+                  </b>
+                ),
+              })}
             </p>
           )}
           {forecasts.length === 0 ? (
-            <p className="report-empty">Add jars and log hits to forecast how long each one lasts.</p>
+            <p className="report-empty">{t("Add jars and log hits to forecast how long each one lasts.")}</p>
           ) : (
             <div className="terps report-rows">
               {forecasts.map((f) => {
@@ -283,12 +317,15 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                     <span className="report-row-name">
                       {f.strain_name}
                       <small className="num">
-                        {CATEGORY_LABELS[f.category]} · {formatAmount(f.remaining_amount, f.unit)} left
+                        {t(CATEGORY_LABELS[f.category])} ·{" "}
+                        {t("{amount} left", { amount: formatAmount(f.remaining_amount, f.unit) })}
                       </small>
                     </span>
                     <span className="lead" />
                     <span className="p">
-                      {f.days_remaining != null ? `~${f.days_remaining.toFixed(1)} days` : "calibrating"}
+                      {f.days_remaining != null
+                        ? tn(f.days_remaining, "~{n} day", "~{n} days", { n: f.days_remaining.toFixed(1) })
+                        : t("calibrating")}
                     </span>
                   </div>
                 );
@@ -300,26 +337,28 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
 
       <section className="report-sec">
         <div className="group-h">
-          <h2>Rhythm</h2>
+          <h2>{t("Rhythm")}</h2>
           {(anyHits || activeHeat) && (
             <span className="lbl num">
               {activeHeat
-                ? `${DAY_NAMES[activeHeat.dayIdx]} · ${formatHour(activeHeat.hour)} · ${heatmap[activeHeat.dayIdx]?.[activeHeat.hour] ?? 0} ${(heatmap[activeHeat.dayIdx]?.[activeHeat.hour] ?? 0) === 1 ? "hit" : "hits"}`
-                : `Peak: ${DAY_NAMES[peak_day] ?? "—"} · ${formatHour(peak_hour)}`}
+                ? `${DAY_NAMES[activeHeat.dayIdx]} · ${formatHour(activeHeat.hour)} · ${tn(heatmap[activeHeat.dayIdx]?.[activeHeat.hour] ?? 0, "{n} hit", "{n} hits")}`
+                : t("Peak: {when}", { when: `${DAY_NAMES[peak_day] ?? "—"} · ${formatHour(peak_hour)}` })}
             </span>
           )}
         </div>
         {anyHits ? (
           <>
             <p className="report-prose small">
-              You smoke most on <b>{DAY_LONG[peak_day] ?? "—"}</b>, and most often around{" "}
-              <b>{spokenHour(peak_hour)}</b>.
+              {tx("You smoke most on {day}, and most often around {hour}.", {
+                day: <b>{DAY_LONG[peak_day] ?? "—"}</b>,
+                hour: <b>{spokenHour(peak_hour)}</b>,
+              })}
             </p>
             <div
               ref={heatGridRef}
               className="heat"
               role="group"
-              aria-label="Sessions by weekday and hour"
+              aria-label={t("Sessions by weekday and hour")}
               onMouseLeave={() => setHeatHover(null)}
             >
               <div className="heatmap-grid heat-hours">
@@ -339,7 +378,7 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                     const v = heatmap[d]?.[h] ?? 0;
                     const intensity = v > 0 ? 0.2 + 0.8 * (v / maxHeat) : 0;
                     const isActive = activeHeat?.dayIdx === d && activeHeat.hour === h;
-                    const label = `${day} · ${formatHour(h)} · ${v} ${v === 1 ? "hit" : "hits"}`;
+                    const label = `${day} · ${formatHour(h)} · ${tn(v, "{n} hit", "{n} hits")}`;
                     return (
                       <button
                         key={h}
@@ -390,53 +429,53 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
               }}
             >
               <span>0</span>
-              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+              {[0, 0.25, 0.5, 0.75, 1].map((step) => (
                 <span
-                  key={t}
+                  key={step}
                   style={{
                     width: 11,
                     height: 11,
                     borderRadius: 2,
                     background:
-                      t === 0
+                      step === 0
                         ? "var(--fill)"
-                        : `color-mix(in srgb, var(--accent) ${Math.round((0.2 + 0.8 * t) * 100)}%, var(--fill))`,
+                        : `color-mix(in srgb, var(--accent) ${Math.round((0.2 + 0.8 * step) * 100)}%, var(--fill))`,
                     border: "1px solid var(--line)",
                   }}
                 />
               ))}
-              <span>→ {maxHeat} peak</span>
+              <span>{t("→ {n} peak", { n: maxHeat })}</span>
             </div>
           </>
         ) : (
-          <p className="report-empty">Your weekday and time-of-day pattern shows up after a few sessions.</p>
+          <p className="report-empty">{t("Your weekday and time-of-day pattern shows up after a few sessions.")}</p>
         )}
       </section>
 
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>By method</h2>
-            <span className="lbl num">{methodTotal} hits</span>
+            <h2>{t("By method")}</h2>
+            <span className="lbl num">{tn(methodTotal, "{n} hit", "{n} hits")}</span>
           </div>
           {method_breakdown.length === 0 ? (
-            <p className="report-empty">Log hits to see how you take it.</p>
+            <p className="report-empty">{t("Log hits to see how you take it.")}</p>
           ) : (
             <div className="table-wrap">
               <table className="rtable">
                 <thead>
                   <tr>
-                    <th>Method</th>
-                    <th className="r-n">Hits</th>
-                    <th className="r-n r-opt">Amount</th>
-                    <th className="r-n">Cost</th>
-                    <th className="r-n">Share</th>
+                    <th>{t("Method")}</th>
+                    <th className="r-n">{t("Hits")}</th>
+                    <th className="r-n r-opt">{t("Amount")}</th>
+                    <th className="r-n">{t("Cost")}</th>
+                    <th className="r-n">{t("Share")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {method_breakdown.map((m) => (
                     <tr key={m.method}>
-                      <td>{formatMethodLabel(m.method)}</td>
+                      <td>{t(formatMethodLabel(m.method))}</td>
                       <td className="r-n num">{m.hit_count}</td>
                       <td className="r-n r-opt num">{formatAmount(m.total_amount, m.unit)}</td>
                       <td className="r-n num">{formatMoney(m.total_cost, currency)}</td>
@@ -451,27 +490,27 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>By format</h2>
-            <span className="lbl num">{formatMoney(formatTotal, currency)} spent</span>
+            <h2>{t("By format")}</h2>
+            <span className="lbl num">{t("{amount} spent", { amount: formatMoney(formatTotal, currency) })}</span>
           </div>
           {category_breakdown.length === 0 ? (
-            <p className="report-empty">Add buys to compare flower, concentrates, carts and edibles.</p>
+            <p className="report-empty">{t("Add buys to compare flower, concentrates, carts and edibles.")}</p>
           ) : (
             <div className="table-wrap">
               <table className="rtable">
                 <thead>
                   <tr>
-                    <th>Format</th>
-                    <th className="r-n">Buys</th>
-                    <th className="r-n">Hits</th>
-                    <th className="r-n">Spent</th>
-                    <th className="r-n">Share</th>
+                    <th>{t("Format")}</th>
+                    <th className="r-n">{t("Buys")}</th>
+                    <th className="r-n">{t("Hits")}</th>
+                    <th className="r-n">{t("Spent")}</th>
+                    <th className="r-n">{t("Share")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {category_breakdown.map((c) => (
                     <tr key={c.category}>
-                      <td>{CATEGORY_LABELS[c.category]}</td>
+                      <td>{t(CATEGORY_LABELS[c.category])}</td>
                       <td className="r-n num">{c.batch_count}</td>
                       <td className="r-n num">{c.hit_count}</td>
                       <td className="r-n num">{formatMoney(c.total_spent, currency)}</td>
@@ -484,12 +523,12 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
           )}
           {type_insights.length > 0 && (
             <p className="report-types">
-              {type_insights.map((t) => (
-                <span key={t.strain_type}>
-                  <span className={`badge badge-${t.strain_type}`}>{TYPE_LABELS[t.strain_type]}</span>{" "}
+              {type_insights.map((ti) => (
+                <span key={ti.strain_type}>
+                  <span className={`badge badge-${ti.strain_type}`}>{TYPE_LABELS[ti.strain_type]}</span>{" "}
                   <span className="num">
-                    {t.batch_count} {t.batch_count === 1 ? "buy" : "buys"}
-                    {t.avg_rating != null ? ` · ${t.avg_rating.toFixed(1)} avg` : ""}
+                    {tn(ti.batch_count, "{n} buy", "{n} buys")}
+                    {ti.avg_rating != null ? ` · ${t("{n} avg", { n: ti.avg_rating.toFixed(1) })}` : ""}
                   </span>
                 </span>
               ))}
@@ -501,8 +540,8 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
       {months.length > 0 && (
         <section className="report-sec">
           <div className="group-h">
-            <h2>Spending by month</h2>
-            <span className="lbl">From your logged buys</span>
+            <h2>{t("Spending by month")}</h2>
+            <span className="lbl">{t("From your logged buys")}</span>
           </div>
           <div className="months">
             {months.map((m) => {
@@ -513,9 +552,7 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                   <span className="month-track" aria-hidden="true">
                     <i style={{ width: `${(m.spent / monthMax) * 100}%` }} />
                   </span>
-                  <span className="month-buys num">
-                    {m.buys} {m.buys === 1 ? "buy" : "buys"}
-                  </span>
+                  <span className="month-buys num">{tn(m.buys, "{n} buy", "{n} buys")}</span>
                   <span className="month-spent num">{formatMoney(m.spent, currency)}</span>
                 </div>
               );
@@ -527,33 +564,39 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>Terpenes you rate highest</h2>
+            <h2>{t("Terpenes you rate highest")}</h2>
           </div>
           {terpene_insights.length === 0 ? (
-            <p className="report-empty">Log terpenes on your buys and rate them to see which ones work for you.</p>
+            <p className="report-empty">
+              {t("Log terpenes on your buys and rate them to see which ones work for you.")}
+            </p>
           ) : (
             <div className="table-wrap">
               <table className="rtable ranked">
                 <thead>
                   <tr>
-                    <th className="r-rank">No.</th>
-                    <th>Terpene</th>
-                    <th className="r-n">Buys</th>
-                    <th className="r-n r-opt">Avg %</th>
-                    <th className="r-n">Rating</th>
+                    <th className="r-rank">{t("No.")}</th>
+                    <th>{t("Terpene")}</th>
+                    <th className="r-n">{t("Buys")}</th>
+                    <th className="r-n r-opt">{t("Avg %")}</th>
+                    <th className="r-n">{t("Rating")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {terpene_insights.slice(0, 8).map((t, i) => (
-                    <tr key={t.name}>
+                  {terpene_insights.slice(0, 8).map((terp, i) => (
+                    <tr key={terp.name}>
                       <td className="r-rank num">{pad2(i + 1)}</td>
                       <td>
-                        <div className="t-name">{t.name}</div>
-                        {t.top_effects.length > 0 && <div className="t-sub">{t.top_effects.join(", ")}</div>}
+                        <div className="t-name">{t(terp.name)}</div>
+                        {terp.top_effects.length > 0 && (
+                          <div className="t-sub">{terp.top_effects.map((e) => t(e)).join(", ")}</div>
+                        )}
                       </td>
-                      <td className="r-n num">{t.batch_count}</td>
-                      <td className="r-n r-opt num">{t.measured_count > 0 ? `${t.avg_pct.toFixed(2)}%` : "no %"}</td>
-                      <td className="r-n num">{t.avg_rating > 0 ? t.avg_rating.toFixed(1) : "—"}</td>
+                      <td className="r-n num">{terp.batch_count}</td>
+                      <td className="r-n r-opt num">
+                        {terp.measured_count > 0 ? `${terp.avg_pct.toFixed(2)}%` : t("no %")}
+                      </td>
+                      <td className="r-n num">{terp.avg_rating > 0 ? terp.avg_rating.toFixed(1) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -564,20 +607,20 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>Producers</h2>
+            <h2>{t("Producers")}</h2>
           </div>
           {grower_insights.length === 0 ? (
-            <p className="report-empty">Add grower names to your buys to compare consistency and value.</p>
+            <p className="report-empty">{t("Add grower names to your buys to compare consistency and value.")}</p>
           ) : (
             <div className="table-wrap">
               <table className="rtable ranked">
                 <thead>
                   <tr>
-                    <th className="r-rank">No.</th>
-                    <th>Grower</th>
-                    <th className="r-n">Rating</th>
-                    <th className="r-n r-opt">Value</th>
-                    <th className="r-n">Rebuy</th>
+                    <th className="r-rank">{t("No.")}</th>
+                    <th>{t("Grower")}</th>
+                    <th className="r-n">{t("Rating")}</th>
+                    <th className="r-n r-opt">{t("Value")}</th>
+                    <th className="r-n">{t("Rebuy")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -587,8 +630,7 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                       <td>
                         <div className="t-name">{g.grower}</div>
                         <div className="t-sub num">
-                          {g.batch_count} {g.batch_count === 1 ? "buy" : "buys"} ·{" "}
-                          {formatMoney(g.total_spent, currency)}
+                          {tn(g.batch_count, "{n} buy", "{n} buys")} · {formatMoney(g.total_spent, currency)}
                         </div>
                       </td>
                       <td className="r-n num">{g.avg_rating > 0 ? g.avg_rating.toFixed(1) : "—"}</td>

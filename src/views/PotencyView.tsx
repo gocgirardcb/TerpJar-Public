@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnalyticsSnapshot, Batch, BatchCategory } from "../types/domain";
 import { CATEGORY_LABELS, batchTitle, formatMoney } from "../types/domain";
+import { getLocale, t, tn, tx } from "../i18n";
 
 interface PotencyViewProps {
   analytics: AnalyticsSnapshot;
@@ -8,24 +9,23 @@ interface PotencyViewProps {
   currency: string;
 }
 
-const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const SHORT_FMT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const MONTH_FMT = new Intl.DateTimeFormat(getLocale(), { month: "long", year: "numeric" });
+const SHORT_FMT = new Intl.DateTimeFormat(getLocale(), { month: "short", day: "numeric" });
 const FORMAT_ORDER: BatchCategory[] = ["flower", "concentrate", "cart", "edible"];
 
 const THC_BANDS = [
-  { label: "Under 20%", min: 0, max: 20 },
-  { label: "20 to 25%", min: 20, max: 25 },
-  { label: "25 to 30%", min: 25, max: 30 },
-  { label: "30% and up", min: 30, max: Infinity },
+  { label: t("Under 20%"), min: 0, max: 20 },
+  { label: t("20 to 25%"), min: 20, max: 25 },
+  { label: t("25 to 30%"), min: 25, max: 30 },
+  { label: t("30% and up"), min: 30, max: Infinity },
 ];
 const TERP_BANDS = [
-  { label: "Under 1.5%", min: 0, max: 1.5 },
-  { label: "1.5 to 2.5%", min: 1.5, max: 2.5 },
-  { label: "2.5% and up", min: 2.5, max: Infinity },
+  { label: t("Under 1.5%"), min: 0, max: 1.5 },
+  { label: t("1.5 to 2.5%"), min: 1.5, max: 2.5 },
+  { label: t("2.5% and up"), min: 2.5, max: Infinity },
 ];
 
-const mg = (n: number) => Math.round(n).toLocaleString();
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const mg = (n: number) => Math.round(n).toLocaleString(getLocale());
 const mean = (xs: number[]) => (xs.length > 0 ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 
 function weightedThc(list: Batch[]): number | null {
@@ -90,9 +90,9 @@ function BandTable({ head, rows }: { head: string; rows: BandRow[] }) {
         <thead>
           <tr>
             <th>{head}</th>
-            <th className="r-n">Buys</th>
-            <th className="r-rate">Rating</th>
-            <th className="r-n">Rebuy</th>
+            <th className="r-n">{t("Buys")}</th>
+            <th className="r-rate">{t("Rating")}</th>
+            <th className="r-n">{t("Rebuy")}</th>
           </tr>
         </thead>
         <tbody>
@@ -192,20 +192,20 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
     thcR == null
       ? null
       : thcR > 0.3
-        ? "So far, yes: your stronger jars tend to rate higher."
+        ? t("So far, yes: your stronger jars tend to rate higher.")
         : thcR < -0.3
-          ? "Not for you: your stronger jars tend to rate lower."
-          : "Not much either way: THC barely moves your ratings.";
+          ? t("Not for you: your stronger jars tend to rate lower.")
+          : t("Not much either way: THC barely moves your ratings.");
   const terpVerdict =
     terpR == null
       ? null
       : thcR != null && Math.abs(terpR) > Math.abs(thcR) + 0.1
-        ? "Total terpenes track your ratings more closely than THC does."
+        ? t("Total terpenes track your ratings more closely than THC does.")
         : thcR != null && Math.abs(thcR) > Math.abs(terpR) + 0.1
-          ? "THC tracks your ratings more closely than total terpenes do."
+          ? t("THC tracks your ratings more closely than total terpenes do.")
           : terpR > 0.3
-            ? "Your terpier jars tend to rate higher."
-            : "Terpenes and THC say about as much as each other so far.";
+            ? t("Your terpier jars tend to rate higher.")
+            : t("Terpenes and THC say about as much as each other so far.");
 
   // Label vs felt: how far each jar's potency score sits from where its label ranks it
   const felt = reviewed
@@ -281,8 +281,9 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
     return (
       <section className="report-lede">
         <p className="report-empty">
-          Add the THC % from the label when you log a buy, and this tab fills in: how strong you buy, how much THC
-          you take in a day, and whether stronger jars actually rate higher for you.
+          {t(
+            "Add the THC % from the label when you log a buy, and this tab fills in: how strong you buy, how much THC you take in a day, and whether stronger jars actually rate higher for you.",
+          )}
         </p>
       </section>
     );
@@ -292,10 +293,13 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
     <>
       <section className="report-lede">
         <div className="lbl report-kicker">
-          What you smoke, by the numbers
+          {t("What you smoke, by the numbers")}
           <span className="num">
             {" "}
-            · {labelled.length} of {smokable.length} buys have a lab THC %
+            ·{" "}
+            {tn(smokable.length, "{with} of {n} buy has a lab THC %", "{with} of {n} buys have a lab THC %", {
+              with: labelled.length,
+            })}
           </span>
         </div>
         <dl className="report-figs">
@@ -304,35 +308,41 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
               {flowerThc != null ? flowerThc.toFixed(1) : "—"}
               <small> %</small>
             </dt>
-            <dd>average THC in your flower</dd>
+            <dd>{t("average THC in your flower")}</dd>
           </div>
           <div>
             <dt className="num">
               {mg(potency.thc_mg_per_day_30d)}
               <small> mg</small>
             </dt>
-            <dd>THC a day, last 30 days</dd>
+            <dd>{t("THC a day, last 30 days")}</dd>
           </div>
           <div>
             <dt className="num">
               {mg(potency.thc_mg_per_hit_30d)}
               <small> mg</small>
             </dt>
-            <dd>THC a hit</dd>
+            <dd>{t("THC a hit")}</dd>
           </div>
         </dl>
         {flowerPcts.length > 0 && (
           <p className="report-prose">
-            Your flower runs from <b className="num">{Math.min(...flowerPcts).toFixed(1)}%</b> to{" "}
-            <b className="num">{Math.max(...flowerPcts).toFixed(1)}%</b> THC
-            {flowerTerps.length > 0 && (
-              <>
-                , with <b className="num">{mean(flowerTerps).toFixed(1)}%</b> terpenes on average
-              </>
-            )}
-            .
+            {(() => {
+              const vars = {
+                lo: <b className="num">{Math.min(...flowerPcts).toFixed(1)}%</b>,
+                hi: <b className="num">{Math.max(...flowerPcts).toFixed(1)}%</b>,
+                terps: <b className="num">{mean(flowerTerps).toFixed(1)}%</b>,
+              };
+              return flowerTerps.length > 0
+                ? tx("Your flower runs from {lo} to {hi} THC, with {terps} terpenes on average.", vars)
+                : tx("Your flower runs from {lo} to {hi} THC.", vars);
+            })()}
             {uncovered > 0 &&
-              ` ${plural(uncovered, "hit")} in the last 30 days had no lab number to go on and ${uncovered === 1 ? "is" : "are"} left out of the THC figures.`}
+              ` ${tn(
+                uncovered,
+                "{n} hit in the last 30 days had no lab number to go on and is left out of the THC figures.",
+                "{n} hits in the last 30 days had no lab number to go on and are left out of the THC figures.",
+              )}`}
           </p>
         )}
       </section>
@@ -340,14 +350,14 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>THC a day</h2>
+            <h2>{t("THC a day")}</h2>
             <span className="lbl num">
               {(() => {
                 const idx = doseHoverIdx ?? doseFocusIdx ?? doseTapIdx;
                 const d = idx != null ? trend[idx] : undefined;
                 return d
-                  ? `${SHORT_FMT.format(new Date(`${d.date}T12:00:00`))} · ${mg(d.thc_mg)} mg THC · ${plural(d.hits, "session")}`
-                  : `${mg(thisWeek)} mg this week · ${mg(lastWeek)} mg last week`;
+                  ? `${SHORT_FMT.format(new Date(`${d.date}T12:00:00`))} · ${t("{n} mg THC", { n: mg(d.thc_mg) })} · ${tn(d.hits, "{n} session", "{n} sessions")}`
+                  : `${t("{n} mg this week", { n: mg(thisWeek) })} · ${t("{n} mg last week", { n: mg(lastWeek) })}`;
               })()}
             </span>
           </div>
@@ -357,13 +367,19 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                 ref={doseBarsRef}
                 className="bars report-bars"
                 role="group"
-                aria-label={`Milligrams of THC a day over the last 14 days: ${mg(thisWeek)} this week, ${mg(lastWeek)} the week before`}
+                aria-label={t(
+                  "Milligrams of THC a day over the last 14 days: {thisWeek} this week, {lastWeek} the week before",
+                  { thisWeek: mg(thisWeek), lastWeek: mg(lastWeek) },
+                )}
                 onMouseLeave={() => setDoseHoverIdx(null)}
               >
                 {trend.map((d, i) => {
                   const activeIdx = doseHoverIdx ?? doseFocusIdx ?? doseTapIdx;
                   const isActive = activeIdx === i;
-                  const label = `${SHORT_FMT.format(new Date(`${d.date}T12:00:00`))}: ${mg(d.thc_mg)} mg THC · ${plural(d.hits, "session")}`;
+                  const label = t("{label}: {value}", {
+                    label: SHORT_FMT.format(new Date(`${d.date}T12:00:00`)),
+                    value: `${t("{n} mg THC", { n: mg(d.thc_mg) })} · ${tn(d.hits, "{n} session", "{n} sessions")}`,
+                  });
                   return (
                     <button
                       key={d.date}
@@ -401,87 +417,92 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
               </div>
               <div className="bars-x">
                 <span>{SHORT_FMT.format(new Date(`${trend[0].date}T12:00:00`))}</span>
-                <span>Week before · This week</span>
-                <span>Today</span>
+                <span>{t("Week before · This week")}</span>
+                <span>{t("Today")}</span>
               </div>
               <p className="report-fine">
-                Each hit's amount times its jar's THC %. Stash hits with no jar use the average of your open jars.
-                Edibles count their labelled mg.
+                {t(
+                  "Each hit's amount times its jar's THC %. Stash hits with no jar use the average of your open jars. Edibles count their labelled mg.",
+                )}
               </p>
             </>
           ) : (
-            <p className="report-empty">Log hits from jars with a THC % to see your daily dose.</p>
+            <p className="report-empty">{t("Log hits from jars with a THC % to see your daily dose.")}</p>
           )}
         </section>
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>By format</h2>
-            <span className="lbl">What you buy</span>
+            <h2>{t("By format")}</h2>
+            <span className="lbl">{t("What you buy")}</span>
           </div>
           <div className="table-wrap">
             <table className="rtable">
               <thead>
                 <tr>
-                  <th>Format</th>
-                  <th className="r-n">Buys</th>
-                  <th className="r-n">Avg THC</th>
-                  <th className="r-n r-wide">Range</th>
+                  <th>{t("Format")}</th>
+                  <th className="r-n">{t("Buys")}</th>
+                  <th className="r-n">{t("Avg THC")}</th>
+                  <th className="r-n r-wide">{t("Range")}</th>
                 </tr>
               </thead>
               <tbody>
                 {formats.map((f) => (
                   <tr key={f.category}>
-                    <td>{CATEGORY_LABELS[f.category]}</td>
+                    <td>{t(CATEGORY_LABELS[f.category])}</td>
                     <td className="r-n num">{f.buys}</td>
                     <td className="r-n num">
-                      {f.category === "edible" ? "in mg" : f.avg != null ? `${f.avg.toFixed(1)}%` : "—"}
+                      {f.category === "edible" ? t("in mg") : f.avg != null ? `${f.avg.toFixed(1)}%` : "—"}
                     </td>
                     <td className="r-n r-wide num">
                       {f.category === "edible" || f.low == null || f.high == null
                         ? "—"
                         : f.low === f.high
                           ? `${f.low.toFixed(1)}`
-                          : `${f.low.toFixed(1)} to ${f.high.toFixed(1)}`}
+                          : t("{lo} to {hi}", { lo: f.low.toFixed(1), hi: f.high.toFixed(1) })}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="report-fine">Average THC is weighted by the amount bought.</p>
+          <p className="report-fine">{t("Average THC is weighted by the amount bought.")}</p>
         </section>
       </div>
 
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>Does more THC rate higher?</h2>
-            <span className="lbl num">{plural(reviewed.length, "reviewed flower buy")}</span>
+            <h2>{t("Does more THC rate higher?")}</h2>
+            <span className="lbl num">
+              {tn(reviewed.length, "{n} reviewed flower buy", "{n} reviewed flower buys")}
+            </span>
           </div>
           {reviewed.length === 0 ? (
-            <p className="report-empty">Review flower that has a THC % to see if stronger jars rate higher.</p>
+            <p className="report-empty">{t("Review flower that has a THC % to see if stronger jars rate higher.")}</p>
           ) : (
             <>
               {thcVerdict && <p className="report-prose small">{thcVerdict}</p>}
-              <BandTable head="THC on the label" rows={thcRows} />
+              <BandTable head={t("THC on the label")} rows={thcRows} />
             </>
           )}
         </section>
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>Or more terpenes?</h2>
-            <span className="lbl num">{plural(terpReviewed.length, "buy")} with total terpenes</span>
+            <h2>{t("Or more terpenes?")}</h2>
+            <span className="lbl num">
+              {tn(terpReviewed.length, "{n} buy with total terpenes", "{n} buys with total terpenes")}
+            </span>
           </div>
           {terpReviewed.length === 0 ? (
-            <p className="report-empty">Add total terpenes to your buys to compare them against THC.</p>
+            <p className="report-empty">{t("Add total terpenes to your buys to compare them against THC.")}</p>
           ) : (
             <>
               {terpVerdict && <p className="report-prose small">{terpVerdict}</p>}
-              <BandTable head="Total terpenes" rows={terpRows} />
+              <BandTable head={t("Total terpenes")} rows={terpRows} />
               {terpReviewed.length < 12 && (
-                <p className="report-fine">With this few buys per row, read these as a lean, not a rule.</p>
+                <p className="report-fine">{t("With this few buys per row, read these as a lean, not a rule.")}</p>
               )}
             </>
           )}
@@ -491,21 +512,27 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
       <div className="report-two">
         <section className="report-sec">
           <div className="group-h">
-            <h2>Label vs felt</h2>
+            <h2>{t("Label vs felt")}</h2>
             {(() => {
               const activeFeltId = feltHoverId ?? feltFocusId ?? feltTapId;
               const activeFelt = activeFeltId ? felt.find((f) => f.b.id === activeFeltId) : undefined;
               return (
                 <span className={activeFelt ? "lbl num" : "lbl"}>
                   {activeFelt
-                    ? `${batchTitle(activeFelt.b)} · ${activeFelt.thc.toFixed(1)}% THC vs ${activeFelt.score.toFixed(1)} felt`
-                    : "Lab THC % against your potency score"}
+                    ? t("{name} · {thc}% THC vs {score} felt", {
+                        name: batchTitle(activeFelt.b),
+                        thc: activeFelt.thc.toFixed(1),
+                        score: activeFelt.score.toFixed(1),
+                      })
+                    : t("Lab THC % against your potency score")}
                 </span>
               );
             })()}
           </div>
           {felt.length < 2 ? (
-            <p className="report-empty">Review a few flower buys to see which jars hit harder than their label.</p>
+            <p className="report-empty">
+              {t("Review a few flower buys to see which jars hit harder than their label.")}
+            </p>
           ) : (
             <>
               <div className="scatter">
@@ -513,7 +540,11 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                   ref={scatterRef}
                   viewBox="0 0 400 190"
                   role="group"
-                  aria-label={`Label THC percent against your potency score for ${felt.length} flower jars`}
+                  aria-label={tn(
+                    felt.length,
+                    "Label THC percent against your potency score for {n} flower jar",
+                    "Label THC percent against your potency score for {n} flower jars",
+                  )}
                   onMouseLeave={() => setFeltHoverId(null)}
                 >
                   <line
@@ -526,29 +557,33 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                     strokeDasharray="4 4"
                     aria-hidden="true"
                   />
-                  {yTicks.map((t) => (
-                    <g key={t}>
-                      <line className="scatter-grid" x1="30" x2="390" y1={py(t)} y2={py(t)} />
-                      <text className="scatter-axis" x="22" y={py(t) + 3} textAnchor="end">
-                        {t}
+                  {yTicks.map((tick) => (
+                    <g key={tick}>
+                      <line className="scatter-grid" x1="30" x2="390" y1={py(tick)} y2={py(tick)} />
+                      <text className="scatter-axis" x="22" y={py(tick) + 3} textAnchor="end">
+                        {tick}
                       </text>
                     </g>
                   ))}
-                  {xTicks.map((t, i) => (
+                  {xTicks.map((tick, i) => (
                     <text
-                      key={t}
+                      key={tick}
                       className="scatter-axis"
-                      x={px(t)}
+                      x={px(tick)}
                       y="186"
                       textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"}
                     >
-                      {t}%{i === xTicks.length - 1 ? " THC" : ""}
+                      {tick}%{i === xTicks.length - 1 ? " THC" : ""}
                     </text>
                   ))}
                   {felt.map((f) => {
                     const activeId = feltHoverId ?? feltFocusId ?? feltTapId;
                     const isActive = activeId === f.b.id;
-                    const dotLabel = `${batchTitle(f.b)}: ${f.thc.toFixed(1)}% THC, felt ${f.score.toFixed(1)}`;
+                    const dotLabel = t("{name}: {thc}% THC, felt {score}", {
+                      name: batchTitle(f.b),
+                      thc: f.thc.toFixed(1),
+                      score: f.score.toFixed(1),
+                    });
                     const baseR = outliers.has(f.b.id) ? 6 : 5;
                     return (
                       <g
@@ -590,10 +625,10 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                   <table className="rtable">
                     <thead>
                       <tr>
-                        <th>Jar</th>
-                        <th className="r-n">Label</th>
-                        <th className="r-n">Felt</th>
-                        <th className="r-n r-wide">Verdict</th>
+                        <th>{t("Jar")}</th>
+                        <th className="r-n">{t("Label")}</th>
+                        <th className="r-n">{t("Felt")}</th>
+                        <th className="r-n r-wide">{t("Verdict")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -604,7 +639,7 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                             <div className="t-sub num">
                               {[
                                 g.b.grower,
-                                g.b.total_terps_pct != null ? `${g.b.total_terps_pct.toFixed(1)}% terps` : "",
+                                g.b.total_terps_pct != null ? t("{n}% terps", { n: g.b.total_terps_pct.toFixed(1) }) : "",
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -613,7 +648,7 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                           <td className="r-n num">{g.thc.toFixed(1)}%</td>
                           <td className="r-n num">{g.score.toFixed(1)}</td>
                           <td className={`r-n r-wide verdict-${g.gap > 0 ? "hard" : "soft"}`}>
-                            {g.gap > 0 ? "Hits harder" : "Softer"}
+                            {g.gap > 0 ? t("Hits harder") : t("Softer")}
                           </td>
                         </tr>
                       ))}
@@ -621,7 +656,7 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                   </table>
                 </div>
               ) : (
-                <p className="report-fine">No jar stands out from its label yet.</p>
+                <p className="report-fine">{t("No jar stands out from its label yet.")}</p>
               )}
             </>
           )}
@@ -629,25 +664,28 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
 
         <section className="report-sec">
           <div className="group-h">
-            <h2>Edibles and oils</h2>
-            <span className="lbl">Where price per mg means something</span>
+            <h2>{t("Edibles and oils")}</h2>
+            <span className="lbl">{t("Where price per mg means something")}</span>
           </div>
           {edibles.length === 0 ? (
-            <p className="report-empty">Log an edible or an oil in mg to compare what a dose costs.</p>
+            <p className="report-empty">{t("Log an edible or an oil in mg to compare what a dose costs.")}</p>
           ) : (
             <>
               <p className="report-prose small">
-                You paid about <b className="num">{formatMoney(ediblePer10, currency)}</b> per 10 mg across{" "}
-                <b className="num">{edibles.length}</b> {edibles.length === 1 ? "buy" : "buys"}.
+                {tx("You paid about {price} per 10 mg across {n} {buys}.", {
+                  price: <b className="num">{formatMoney(ediblePer10, currency)}</b>,
+                  n: <b className="num">{edibles.length}</b>,
+                  buys: tn(edibles.length, "buy", "buys"),
+                })}
               </p>
               <div className="table-wrap">
                 <table className="rtable">
                   <thead>
                     <tr>
-                      <th>Product</th>
-                      <th className="r-n">Total</th>
-                      <th className="r-n">Price</th>
-                      <th className="r-n r-wide">Per 10 mg</th>
+                      <th>{t("Product")}</th>
+                      <th className="r-n">{t("Total")}</th>
+                      <th className="r-n">{t("Price")}</th>
+                      <th className="r-n r-wide">{t("Per 10 mg")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -659,7 +697,7 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                             {[
                               b.product_name && b.strain_name ? b.strain_name : "",
                               b.grower,
-                              b.pieces_total ? plural(b.pieces_total, "pc") : "",
+                              b.pieces_total ? tn(b.pieces_total, "{n} pc", "{n} pcs") : "",
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -681,41 +719,63 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
       {minor.length > 0 && (
         <section className="report-sec">
           <div className="group-h">
-            <h2>CBD and CBG</h2>
-            <span className="lbl num">{plural(minor.length, "buy")} with lab numbers</span>
+            <h2>{t("CBD and CBG")}</h2>
+            <span className="lbl num">
+              {tn(minor.length, "{n} buy with lab numbers", "{n} buys with lab numbers")}
+            </span>
           </div>
           <p className="report-prose small">
             {split.thc === minor.length
-              ? "Everything you buy is THC-dominant."
-              : `${split.thc} of your ${minor.length} buys are THC-dominant.`}{" "}
+              ? t("Everything you buy is THC-dominant.")
+              : tn(
+                  minor.length,
+                  "{thc} of your {n} buy is THC-dominant.",
+                  "{thc} of your {n} buys are THC-dominant.",
+                  { thc: split.thc },
+                )}{" "}
             {cbgRich.length === 0 ? (
-              "None of them has 1% CBG or more."
+              t("None of them has 1% CBG or more.")
             ) : (
               <>
-                <b className="num">{cbgRich.length}</b> {cbgRich.length === 1 ? "has" : "have"} <b>1% CBG or more</b>
-                {cbgRated.length > 0 && restRated.length > 0 && (
-                  <>
-                    , averaging <b className="num">{mean(cbgRated).toFixed(1)}</b> against{" "}
-                    <b className="num">{mean(restRated).toFixed(1)}</b> for the rest
-                  </>
-                )}
-                .{cbgRated.length > 0 && cbgRated.length < 5 && " That is too few to lean on yet."}
+                {(() => {
+                  const vars = {
+                    n: <b className="num">{cbgRich.length}</b>,
+                    cbg: <b>{t("1% CBG or more")}</b>,
+                    a: <b className="num">{mean(cbgRated).toFixed(1)}</b>,
+                    b: <b className="num">{mean(restRated).toFixed(1)}</b>,
+                  };
+                  // Never zero here, so "exactly one" is the singular in French as well
+                  const one = cbgRich.length === 1;
+                  if (cbgRated.length > 0 && restRated.length > 0) {
+                    return one
+                      ? tx("{n} has {cbg}, averaging {a} against {b} for the rest.", vars)
+                      : tx("{n} have {cbg}, averaging {a} against {b} for the rest.", vars);
+                  }
+                  return one ? tx("{n} has {cbg}.", vars) : tx("{n} have {cbg}.", vars);
+                })()}
+                {cbgRated.length > 0 && cbgRated.length < 5 && ` ${t("That is too few to lean on yet.")}`}
               </>
             )}
           </p>
           <div
             className="split"
             role="img"
-            aria-label={`${split.thc} THC-dominant, ${split.bal} balanced, ${split.cbd} CBD-dominant`}
+            aria-label={t("{thc} THC-dominant, {bal} balanced, {cbd} CBD-dominant", split)}
           >
             <i className="split-thc" style={{ flexGrow: split.thc }} />
             <i className="split-bal" style={{ flexGrow: split.bal }} />
             <i className="split-cbd" style={{ flexGrow: split.cbd }} />
           </div>
           <div className="split-keys num">
-            <span className="split-thc">THC-dominant · {split.thc}</span>
-            <span className="split-bal">Balanced, about 1:1 · {split.bal}</span>
-            <span className="split-cbd">CBD-dominant · {split.cbd}</span>
+            <span className="split-thc">
+              {t("THC-dominant")} · {split.thc}
+            </span>
+            <span className="split-bal">
+              {t("Balanced, about 1:1")} · {split.bal}
+            </span>
+            <span className="split-cbd">
+              {t("CBD-dominant")} · {split.cbd}
+            </span>
           </div>
         </section>
       )}
@@ -723,8 +783,8 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
       {months.length > 0 && (
         <section className="report-sec">
           <div className="group-h">
-            <h2>THC by month</h2>
-            <span className="lbl">Are you buying stronger or lighter?</span>
+            <h2>{t("THC by month")}</h2>
+            <span className="lbl">{t("Are you buying stronger or lighter?")}</span>
           </div>
           <div className="months">
             {months.map((m) => {
@@ -735,13 +795,15 @@ export function PotencyView({ analytics, batches, currency }: PotencyViewProps) 
                   <span className="month-track" aria-hidden="true">
                     <i style={{ width: `${(m.thc / monthMax) * 100}%` }} />
                   </span>
-                  <span className="month-buys num">{plural(m.buys, "buy")}</span>
+                  <span className="month-buys num">{tn(m.buys, "{n} buy", "{n} buys")}</span>
                   <span className="month-spent num">{m.thc.toFixed(1)}%</span>
                 </div>
               );
             })}
           </div>
-          <p className="report-fine">Flower only, weighted by grams, so one cart doesn't drag a month to 80%.</p>
+          <p className="report-fine">
+            {t("Flower only, weighted by grams, so one cart doesn't drag a month to 80%.")}
+          </p>
         </section>
       )}
     </>

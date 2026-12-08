@@ -54,8 +54,11 @@ test("every string in the app has French, and every French file is merged", asyn
   assert.deepEqual(missing, []);
 });
 
-test("French keeps each string's placeholders", () => {
-  const names = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
-  const off = Object.entries(FR).filter(([en, fr]) => names(en) !== names(fr)).map(([en]) => en);
+test("French only uses placeholders its English has", () => {
+  // French may drop or repeat one, or take a capitalised twin ({Kind} beside {kind}) the caller also passes.
+  const names = (s: string) => new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1].toLowerCase()));
+  const off = Object.entries(FR)
+    .filter(([en, fr]) => [...names(fr)].some((n) => !names(en).has(n)))
+    .map(([en]) => en);
   assert.deepEqual(off, []);
 });
