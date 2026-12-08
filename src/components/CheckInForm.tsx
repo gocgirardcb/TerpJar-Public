@@ -17,6 +17,7 @@ import {
   batchTitle,
   defaultMethodForCategory,
   formatMethodLabel,
+  methodForCartType,
   methodsForCategory,
   unitForMethod,
 } from "../types/domain";
@@ -96,6 +97,12 @@ interface CheckInFormProps {
  * method/setup notes, optional stash hit deduction, effects/downsides,
  * aroma & taste drawers, and edit mode.
  */
+/** The method a new session on this jar starts with: a cart's type decides it, otherwise the format's default. */
+function defaultMethodForBatch(b: Batch, settings?: AppSettings | null): string {
+  const fallback = defaultMethodForCategory(b.category, settings);
+  return b.category === "cart" ? methodForCartType(b.cart_type, methodsForCategory("cart", settings), fallback) : fallback;
+}
+
 export function CheckInForm({
   batch,
   batches,
@@ -200,7 +207,7 @@ export function CheckInForm({
     if (existingCheckin?.method) return existingCheckin.method;
     if (initialMethod) return initialMethod;
     if (initialMix?.method) return initialMix.method;
-    return primaryBatch ? defaultMethodForCategory(primaryBatch.category, settings) : "bong";
+    return primaryBatch ? defaultMethodForBatch(primaryBatch, settings) : "bong";
   });
   const [setupNote, setSetupNote] = useState(existingCheckin?.setup_note ?? "");
   const [aromas, setAromas] = useState<string[]>(existingCheckin?.aromas ?? last?.aromas ?? []);
@@ -240,7 +247,7 @@ export function CheckInForm({
       existingCheckin?.partner_batch_id ?? "",
       existingCheckin?.overall_rating ?? (lastScore != null ? Math.round(lastScore * 2) / 2 : 8),
       existingCheckin?.trend ?? (lastScore != null ? "same" : ""),
-      existingCheckin?.method ?? initialMethod ?? initialMix?.method ?? (primaryBatch ? defaultMethodForCategory(primaryBatch.category, settings) : "bong"),
+      existingCheckin?.method ?? initialMethod ?? initialMix?.method ?? (primaryBatch ? defaultMethodForBatch(primaryBatch, settings) : "bong"),
       existingCheckin?.setup_note ?? "",
       existingCheckin?.aromas ?? last?.aromas ?? [],
       existingCheckin?.tastes ?? last?.tastes ?? [],
@@ -276,6 +283,8 @@ export function CheckInForm({
     first?.focus({ preventScroll: true });
   }, [hideFooter]);
 
+  // A cart's type already says how it is hit, so there is nothing to ask
+  const askMethod = !(primaryBatch?.category === "cart" && primaryBatch.cart_type);
   const methodOptions = useMemo(() => {
     if (!primaryBatch) return ["bong", "joint", "dry_herb_vape"];
     const base = methodsForCategory(primaryBatch.category, settings);
@@ -287,7 +296,7 @@ export function CheckInForm({
     const nextBatch = poolBatches.find((b) => b.id === nextId);
     if (!nextBatch) return;
     if (!isEditing) {
-      const nextMethod = defaultMethodForCategory(nextBatch.category, settings);
+      const nextMethod = defaultMethodForBatch(nextBatch, settings);
       setMethod(nextMethod);
       const u = unitForMethod(nextMethod, settings);
       setHitAmount(settings?.default_doses?.[nextMethod] ?? (u === "mg" ? 10 : u === "mL" ? 0.02 : 0.15));
@@ -490,8 +499,9 @@ export function CheckInForm({
       )}
 
       <div className="ci-row">
-        <span className="ci-label">{t("Method & setup")}</span>
+        <span className="ci-label">{askMethod ? t("Method & setup") : t("Setup")}</span>
         <div className="sesh-method-col">
+          {askMethod && (
           <div className="chips">
             {methodOptions.map((m) => (
               <button
@@ -511,6 +521,7 @@ export function CheckInForm({
               </button>
             ))}
           </div>
+          )}
           <input
             type="text"
             className="input"

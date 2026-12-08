@@ -14,6 +14,7 @@ import {
   DEFAULT_INGESTIBLE_KINDS,
   batchTitle,
   defaultMethodForCategory,
+  cartKindLabel,
   methodForCartType,
   formatAmount,
   formatConcentrateKind,
@@ -189,9 +190,13 @@ export function QuickLogModal({
   }
 
   const availableMethods = methodsForCategory(category, settings);
-  const effectiveMethod = availableMethods.includes(method)
-    ? method
-    : defaultMethodForCategory(category, settings);
+  // A cart's type already says how it is hit, so there is nothing to ask
+  const cartTypeOfSource = category === "cart" ? selectedBatch?.cart_type || "" : "";
+  const pickedMethod = availableMethods.includes(method) ? method : defaultMethodForCategory(category, settings);
+  const effectiveMethod = cartTypeOfSource
+    ? methodForCartType(cartTypeOfSource, availableMethods, pickedMethod)
+    : pickedMethod;
+  const askHow = !cartTypeOfSource;
 
   const effectiveConcKind = hasConcentrateKind(category) ? selectedBatch?.concentrate_kind || "" : "";
   const effectiveIngKind =
@@ -277,7 +282,10 @@ export function QuickLogModal({
     if (b.product_name && b.strain_name && b.product_name.toLowerCase() !== b.strain_name.toLowerCase()) {
       parts.push(b.strain_name);
     }
-    if (hasConcentrateKind(b.category) && b.concentrate_kind) {
+    if (b.category === "cart") {
+      // The type stands in for the method picker, so say it here
+      if (cartKindLabel(b)) parts.push(cartKindLabel(b));
+    } else if (hasConcentrateKind(b.category) && b.concentrate_kind) {
       parts.push(formatConcentrateKind(b.concentrate_kind));
     } else if (b.category === "edible" && b.ingestible_kind) {
       parts.push(formatIngestibleKind(b.ingestible_kind));
@@ -435,6 +443,7 @@ export function QuickLogModal({
         </div>
       </DlgSection>
 
+      {askHow && (
       <DlgSection n="02" title={t("How")}>
         <div className="chips" role="radiogroup" aria-label={t("Method of consumption")}>
           {availableMethods.map((m) => (
@@ -451,8 +460,9 @@ export function QuickLogModal({
           ))}
         </div>
       </DlgSection>
+      )}
 
-      <DlgSection n="03" title={t("How much")}>
+      <DlgSection n={askHow ? "03" : "02"} title={t("How much")}>
         <div className="fgrid">
           <Field
             label={
