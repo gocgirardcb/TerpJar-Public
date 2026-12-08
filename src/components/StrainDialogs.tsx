@@ -8,6 +8,7 @@ import {
   formatStrainTypeLabel,
 } from "../types/domain";
 import { strainClock } from "../clock";
+import { getLocale, t, tn, tx } from "../i18n";
 import { similarStrains } from "../strainMatch";
 import { profileOf, strainNoteTags } from "../tasting";
 import { Dialog, DlgSection, Field } from "./Dialog";
@@ -18,10 +19,14 @@ import { TerpFingerprint } from "./TerpFingerprint";
 const STRAIN_SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const REBUY_TIER_ORDER: Exclude<RebuyTier, "">[] = ["staple", "rebuy", "grower", "pass"];
 
+function noteCount(s: StrainSummary) {
+  return s.notes_log.length + s.batches.reduce((n, b) => n + b.notes_log.length, 0);
+}
+
 function countLine(s: StrainSummary) {
-  const notes = s.notes_log.length + s.batches.reduce((n, b) => n + b.notes_log.length, 0);
-  const parts = [`${s.batch_count} ${s.batch_count === 1 ? "buy" : "buys"}`];
-  if (notes) parts.push(`${notes} ${notes === 1 ? "note" : "notes"}`);
+  const notes = noteCount(s);
+  const parts = [tn(s.batch_count, "{n} buy", "{n} buys")];
+  if (notes) parts.push(tn(notes, "{n} note", "{n} notes"));
   return parts.join(" · ");
 }
 
@@ -55,7 +60,7 @@ export function RenameStrainModal({ summary, strains, onClose, onRename, onMerge
       await onRename(trimmed);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't rename the strain.");
+      setError(err instanceof Error ? err.message : t("Couldn't rename the strain."));
     } finally {
       setBusy(false);
     }
@@ -64,9 +69,11 @@ export function RenameStrainModal({ summary, strains, onClose, onRename, onMerge
   return (
     <Dialog
       size="sm"
-      kicker="Rename strain"
+      kicker={t("Rename strain")}
       title={summary.strain.name}
-      subtitle={`Every buy and note (${countLine(summary)}) keeps pointing at this strain under its new name.`}
+      subtitle={t("Every buy and note ({counts}) keeps pointing at this strain under its new name.", {
+        counts: countLine(summary),
+      })}
       onSubmit={submit}
       isDirty={() => !unchanged}
       onClose={onClose}
@@ -78,15 +85,15 @@ export function RenameStrainModal({ summary, strains, onClose, onRename, onMerge
             </span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || !trimmed || unchanged || Boolean(clash)}>
-            {busy ? "Saving…" : "Rename"}
+            {busy ? t("Saving…") : t("Rename")}
           </button>
         </>
       }
     >
-      <Field label="New name" htmlFor="rs-name">
+      <Field label={t("New name")} htmlFor="rs-name">
         <input
           id="rs-name"
           className="input"
@@ -99,11 +106,13 @@ export function RenameStrainModal({ summary, strains, onClose, onRename, onMerge
       {clash && (
         <div className="callout" role="status">
           <p>
-            <b>{clash.strain.name}</b> is already in your library ({countLine(clash)}). Two strains can't share a name,
-            but you can merge this one into it.
+            {tx(
+              "{name} is already in your library ({counts}). Two strains can't share a name, but you can merge this one into it.",
+              { name: <b>{clash.strain.name}</b>, counts: countLine(clash) },
+            )}
           </p>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => onMergeInstead(clash)}>
-            Merge into {clash.strain.name}
+            {t("Merge into {name}", { name: clash.strain.name })}
           </button>
         </div>
       )}
@@ -131,7 +140,7 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
   const suggestedIds = new Set(suggested.map((s) => s.strain.id));
   const rest = others
     .filter((s) => !suggestedIds.has(s.strain.id))
-    .sort((a, b) => a.strain.name.localeCompare(b.strain.name, undefined, { sensitivity: "base" }));
+    .sort((a, b) => a.strain.name.localeCompare(b.strain.name, getLocale(), { sensitivity: "base" }));
 
   const [targetId, setTargetId] = useState(initialTargetId ?? suggested[0]?.strain.id ?? "");
   const [query, setQuery] = useState("");
@@ -152,7 +161,7 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
       await onMerge(target.strain.id);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't merge the strains.");
+      setError(err instanceof Error ? err.message : t("Couldn't merge the strains."));
     } finally {
       setBusy(false);
     }
@@ -161,9 +170,9 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
   return (
     <Dialog
       size="sm"
-      kicker="Merge strain"
-      title={`Merge ${source.strain.name} into…`}
-      subtitle="Use this when the same strain ended up in the library twice, like a typo on a new buy."
+      kicker={t("Merge strain")}
+      title={t("Merge {name} into…", { name: source.strain.name })}
+      subtitle={t("Use this when the same strain ended up in the library twice, like a typo on a new buy.")}
       onSubmit={submit}
       onClose={onClose}
       footer={
@@ -173,34 +182,34 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
               {error}
             </span>
           ) : (
-            <span className="dlg-foot-note">This can't be undone.</span>
+            <span className="dlg-foot-note">{t("This can't be undone.")}</span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || !target}>
-            {busy ? "Merging…" : target ? `Merge into ${target.strain.name}` : "Pick a strain"}
+            {busy ? t("Merging…") : target ? t("Merge into {name}", { name: target.strain.name }) : t("Pick a strain")}
           </button>
         </>
       }
     >
       {others.length === 0 ? (
-        <p className="lib-fine">There's no other strain in the library to merge into.</p>
+        <p className="lib-fine">{t("There's no other strain in the library to merge into.")}</p>
       ) : (
         <>
-          <Field label="Find the right strain" htmlFor="ms-q">
+          <Field label={t("Find the right strain")} htmlFor="ms-q">
             <input
               id="ms-q"
               className="input"
               type="search"
-              placeholder="Search the library"
+              placeholder={t("Search the library")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               autoComplete="off"
             />
           </Field>
-          <div className="pick-list" role="radiogroup" aria-label="Strain to merge into">
-            {list.length === 0 && <p className="lib-fine">No strain matches “{query.trim()}”.</p>}
+          <div className="pick-list" role="radiogroup" aria-label={t("Strain to merge into")}>
+            {list.length === 0 && <p className="lib-fine">{t("No strain matches “{query}”.", { query: query.trim() })}</p>}
             {list.map((s) => (
               <label key={s.strain.id} className={`pick ${targetId === s.strain.id ? "on" : ""}`}>
                 <input
@@ -212,27 +221,29 @@ export function MergeStrainModal({ source, strains, initialTargetId, onClose, on
                 <span className="pick-text">
                   <b>{s.strain.name}</b>
                   <span className="muted">
-                    {formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct)} · {countLine(s)}
+                    {t(formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct))} · {countLine(s)}
                   </span>
                 </span>
-                {suggestedIds.has(s.strain.id) && <span className="badge badge-accent">Looks like a match</span>}
+                {suggestedIds.has(s.strain.id) && <span className="badge badge-accent">{t("Looks like a match")}</span>}
               </label>
             ))}
           </div>
           {target && (
             <p className="callout">
-              {countLine(source) === "0 buys" ? (
-                <>
-                  <b>{source.strain.name}</b> has no buys. Merging moves its notes to <b>{target.strain.name}</b> and
-                  removes it.
-                </>
-              ) : (
-                <>
-                  {countLine(source)} move from <b>{source.strain.name}</b> to <b>{target.strain.name}</b>, then{" "}
-                  <b>{source.strain.name}</b> is removed from the library. {target.strain.name}'s own type and lineage are
-                  kept.
-                </>
-              )}
+              {source.batch_count === 0 && noteCount(source) === 0
+                ? tx("{source} has no buys. Merging moves its notes to {target} and removes it.", {
+                    source: <b>{source.strain.name}</b>,
+                    target: <b>{target.strain.name}</b>,
+                  })
+                : tx(
+                    "{counts} move from {source} to {target}, then {source} is removed from the library. {targetName}'s own type and lineage are kept.",
+                    {
+                      counts: countLine(source),
+                      source: <b>{source.strain.name}</b>,
+                      target: <b>{target.strain.name}</b>,
+                      targetName: target.strain.name,
+                    },
+                  )}
             </p>
           )}
         </>
@@ -300,7 +311,7 @@ export function useStrainReviewEditor({ summary, onSave, onClose }: UseStrainRev
       await onSave(review);
       onClose();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "Couldn't save the strain review.");
+      setError(err instanceof Error && err.message ? err.message : t("Couldn't save the strain review."));
     } finally {
       setBusy(false);
     }
@@ -363,14 +374,14 @@ export function StrainReviewFooter({
   if (editor.confirmRemove) {
     return (
       <>
-        <span className="dlg-error">Remove your strain review? Batches will speak for it again.</span>
+        <span className="dlg-error">{t("Remove your strain review? Batches will speak for it again.")}</span>
         <button
           type="button"
           className="btn"
           disabled={editor.busy}
           onClick={() => editor.setConfirmRemove(false)}
         >
-          Keep review
+          {t("Keep review")}
         </button>
         <button
           type="button"
@@ -378,7 +389,7 @@ export function StrainReviewFooter({
           disabled={editor.busy}
           onClick={() => void editor.run(null)}
         >
-          {editor.busy ? "Removing…" : "Yes, remove"}
+          {editor.busy ? t("Removing…") : t("Yes, remove")}
         </button>
       </>
     );
@@ -390,7 +401,7 @@ export function StrainReviewFooter({
           {editor.error}
         </span>
       ) : (
-        <span className="dlg-foot-note">Ctrl+Enter saves</span>
+        <span className="dlg-foot-note">{t("Ctrl+Enter saves")}</span>
       )}
       {editor.rev && (
         <button
@@ -399,14 +410,14 @@ export function StrainReviewFooter({
           disabled={editor.busy}
           onClick={() => editor.setConfirmRemove(true)}
         >
-          Remove
+          {t("Remove")}
         </button>
       )}
       <button type="button" className="btn" onClick={onCancel}>
-        Cancel
+        {t("Cancel")}
       </button>
       <button type="submit" className="btn btn-primary" disabled={editor.busy}>
-        {editor.busy ? "Saving…" : editor.rev ? "Save strain review" : "Add strain review"}
+        {editor.busy ? t("Saving…") : editor.rev ? t("Save strain review") : t("Add strain review")}
       </button>
     </>
   );
@@ -425,7 +436,7 @@ export function StrainReviewBody({
   const terps = useMemo(
     () =>
       profileOf(summary.batches)
-        .filter((t) => t.pct > 0)
+        .filter((terp) => terp.pct > 0)
         .sort((a, b) => b.pct - a.pct)
         .slice(0, 4),
     [summary.batches],
@@ -445,21 +456,21 @@ export function StrainReviewBody({
         <div className="sr-dossier-info">
           <div className="sr-dossier-meta">
             <span className={`badge badge-${summary.strain.strain_type}`}>
-              {formatStrainTypeLabel(summary.strain.strain_type, summary.strain.sativa_pct)}
+              {t(formatStrainTypeLabel(summary.strain.strain_type, summary.strain.sativa_pct))}
             </span>
             {summary.strain.lineage && <span className="muted">{summary.strain.lineage}</span>}
             <span className="muted num">
-              {summary.batch_count} {summary.batch_count === 1 ? "buy" : "buys"}
+              {tn(summary.batch_count, "{n} buy", "{n} buys")}
             </span>
             {editor.batchAvg != null && (
-              <span className="muted num">Batch avg {editor.batchAvg.toFixed(1)}</span>
+              <span className="muted num">{t("Batch avg {n}", { n: editor.batchAvg.toFixed(1) })}</span>
             )}
           </div>
           {terps.length > 0 && (
             <div className="sr-dossier-terps">
-              {terps.map((t) => (
-                <span key={t.name} className="sr-terp-pill num">
-                  {t.name} {t.pct.toFixed(2)}%
+              {terps.map((terp) => (
+                <span key={terp.name} className="sr-terp-pill num">
+                  {t(terp.name)} {terp.pct.toFixed(2)}%
                 </span>
               ))}
             </div>
@@ -468,12 +479,12 @@ export function StrainReviewBody({
             <div className="sr-dossier-palate">
               {commonPalate.aromas.length > 0 && (
                 <span>
-                  <b>Jar aroma:</b> {commonPalate.aromas.slice(0, 4).join(", ")}
+                  <b>{t("Jar aroma:")}</b> {commonPalate.aromas.slice(0, 4).map((tag) => t(tag)).join(", ")}
                 </span>
               )}
               {commonPalate.tastes.length > 0 && (
                 <span>
-                  <b>Jar taste:</b> {commonPalate.tastes.slice(0, 4).join(", ")}
+                  <b>{t("Jar taste:")}</b> {commonPalate.tastes.slice(0, 4).map((tag) => t(tag)).join(", ")}
                 </span>
               )}
             </div>
@@ -508,22 +519,22 @@ export function StrainReviewBody({
           <span className="overall-of">/ 10</span>
         </div>
         <div className="overall-side">
-          <b>Your score for the strain</b>
+          <b>{t("Your score for the strain")}</b>
           {editor.batchAvg != null && editor.batchAvg !== editor.score ? (
             <button
               type="button"
               className="linkish"
               onClick={() => editor.setScore(Math.max(1, editor.batchAvg!))}
             >
-              Use the batch average ({editor.batchAvg.toFixed(1)})
+              {t("Use the batch average ({n})", { n: editor.batchAvg.toFixed(1) })}
             </button>
           ) : editor.batchAvg != null ? (
-            <span>Same as the batch average.</span>
+            <span>{t("Same as the batch average.")}</span>
           ) : (
-            <span>No batch has been reviewed yet.</span>
+            <span>{t("No batch has been reviewed yet.")}</span>
           )}
         </div>
-        <div className="steps" role="radiogroup" aria-label="Strain rating">
+        <div className="steps" role="radiogroup" aria-label={t("Strain rating")}>
           {STRAIN_SCORE_STEPS.map((s) => (
             <button
               key={s}
@@ -539,8 +550,8 @@ export function StrainReviewBody({
         </div>
       </section>
 
-      <DlgSection n="01" title="Verdict & time of day">
-        <div className="sr-tiers" role="radiogroup" aria-label="Rebuy tier">
+      <DlgSection n="01" title={t("Verdict & time of day")}>
+        <div className="sr-tiers" role="radiogroup" aria-label={t("Rebuy tier")}>
           {REBUY_TIER_ORDER.map((tier) => {
             const info = REBUY_TIER_LABELS[tier];
             const active = editor.rebuyTier === tier;
@@ -553,14 +564,14 @@ export function StrainReviewBody({
                 className={`sr-tier-btn ${active ? "active" : ""}`}
                 onClick={() => editor.setRebuyTier(tier)}
               >
-                <strong>{info.label}</strong>
-                <span>{info.hint}</span>
+                <strong>{t(info.label)}</strong>
+                <span>{t(info.hint)}</span>
               </button>
             );
           })}
         </div>
         <div style={{ marginTop: 12 }}>
-          <span className="fld-label">Best time of day</span>
+          <span className="fld-label">{t("Best time of day")}</span>
           <div className="chips">
             {TIME_OF_DAY_TAGS.map((tod) => {
               const on = editor.timeOfDay.includes(tod);
@@ -572,7 +583,7 @@ export function StrainReviewBody({
                   className={`chip ${on ? "selected" : ""}`}
                   onClick={() => toggleTag(editor.timeOfDay, editor.setTimeOfDay, tod)}
                 >
-                  {tod}
+                  {t(tod)}
                 </button>
               );
             })}
@@ -580,9 +591,9 @@ export function StrainReviewBody({
         </div>
       </DlgSection>
 
-      <DlgSection n="02" title="Signature palate">
+      <DlgSection n="02" title={t("Signature palate")}>
         <div className="fld-head-row">
-          <span className="fld-label">Signature aroma</span>
+          <span className="fld-label">{t("Signature aroma")}</span>
           <span className="fld-head-actions">
             {commonPalate.aromas.length > 0 && editor.aromas.length === 0 && (
               <button
@@ -590,12 +601,12 @@ export function StrainReviewBody({
                 className="btn btn-sm"
                 onClick={() => editor.setAromas(commonPalate.aromas)}
               >
-                Pull from jars
+                {t("Pull from jars")}
               </button>
             )}
             {editor.aromas.length > 0 && (
               <button type="button" className="linkish fld-act" onClick={() => editor.setAromas([])}>
-                Clear
+                {t("Clear")}
               </button>
             )}
           </span>
@@ -603,7 +614,7 @@ export function StrainReviewBody({
         <FlavorDrawer selected={editor.aromas} onChange={editor.setAromas} terpenes={terps} />
 
         <div className="fld-head-row" style={{ marginTop: 12 }}>
-          <span className="fld-label">Signature taste</span>
+          <span className="fld-label">{t("Signature taste")}</span>
           <span className="fld-head-actions">
             {editor.aromas.length > 0 && (
               <button
@@ -611,7 +622,7 @@ export function StrainReviewBody({
                 className="btn btn-sm"
                 onClick={() => editor.setFlavors([...editor.aromas])}
               >
-                Same as aroma
+                {t("Same as aroma")}
               </button>
             )}
             {commonPalate.tastes.length > 0 && editor.flavors.length === 0 && (
@@ -620,12 +631,12 @@ export function StrainReviewBody({
                 className="btn btn-sm"
                 onClick={() => editor.setFlavors(commonPalate.tastes)}
               >
-                Pull from jars
+                {t("Pull from jars")}
               </button>
             )}
             {editor.flavors.length > 0 && (
               <button type="button" className="linkish fld-act" onClick={() => editor.setFlavors([])}>
-                Clear
+                {t("Clear")}
               </button>
             )}
           </span>
@@ -633,8 +644,8 @@ export function StrainReviewBody({
         <FlavorDrawer selected={editor.flavors} onChange={editor.setFlavors} terpenes={terps} />
       </DlgSection>
 
-      <DlgSection n="03" title="Effects & downsides">
-        <span className="fld-label">Effects</span>
+      <DlgSection n="03" title={t("Effects & downsides")}>
+        <span className="fld-label">{t("Effects")}</span>
         <div className="chips">
           {EFFECT_TAGS.map((tag) => {
             const on = editor.effects.includes(tag);
@@ -646,13 +657,13 @@ export function StrainReviewBody({
                 className={`chip ${on ? "selected" : ""}`}
                 onClick={() => toggleTag(editor.effects, editor.setEffects, tag)}
               >
-                {tag}
+                {t(tag)}
               </button>
             );
           })}
         </div>
         <p className="fld-hint" style={{ marginTop: 12 }}>
-          Recurring downsides across batches (jar-only cure or trim flaws belong on the batch review).
+          {t("Recurring downsides across batches (jar-only cure or trim flaws belong on the batch review).")}
         </p>
         <div className="chips">
           {NEGATIVE_TAGS.map((tag) => {
@@ -665,22 +676,22 @@ export function StrainReviewBody({
                 className={`chip ${on ? "selected-danger" : ""}`}
                 onClick={() => toggleTag(editor.negatives, editor.setNegatives, tag)}
               >
-                {tag}
+                {t(tag)}
               </button>
             );
           })}
         </div>
       </DlgSection>
 
-      <DlgSection n="04" title="Overall impression">
+      <DlgSection n="04" title={t("Overall impression")}>
         <label className="fld-label" htmlFor="sr-notes">
-          What you think of {summary.strain.name}
+          {t("What you think of {name}", { name: summary.strain.name })}
         </label>
         <textarea
           id="sr-notes"
           className="textarea"
           rows={3}
-          placeholder="Evening staple. Sweet gas, calm heavy drop when the cure is fresh…"
+          placeholder={t("Evening staple. Sweet gas, calm heavy drop when the cure is fresh…")}
           value={editor.notes}
           onChange={(e) => editor.setNotes(e.target.value)}
         />
@@ -764,12 +775,12 @@ export function StrainReviewModal({
   return (
     <Dialog
       size="lg"
-      kicker={editor.rev ? "Edit strain review" : "Strain review"}
+      kicker={editor.rev ? t("Edit strain review") : t("Strain review")}
       title={summary.strain.name}
-      subtitle="Across every buy of this cultivar. Batch reviews stay on each jar and never alter this verdict."
+      subtitle={t("Across every buy of this cultivar. Batch reviews stay on each jar and never alter this verdict.")}
       onSubmit={submit}
       isDirty={() => editor.dirty}
-      dirtyMessage="Discard this strain review?"
+      dirtyMessage={t("Discard this strain review?")}
       onClose={onClose}
       footer={<StrainReviewFooter editor={editor} onCancel={onClose} />}
     >
