@@ -222,7 +222,7 @@ const fr: Record<string, string> = {
   "Overall impression": "Impression générale",
   "What you think of {name}": "Votre avis sur {name}",
   "Evening staple. Sweet gas, calm heavy drop when the cure is fresh…":
-    "Un incontournable du soir. Gaz sucré, détente lourde et calme quand l'affinage est récent…",
+    "Un incontournable du soir. Gazeux et sucré, détente lourde et calme quand l'affinage est récent…",
   "Across every buy of this cultivar. Batch reviews stay on each jar and never alter this verdict.":
     "Pour l'ensemble des achats de ce cultivar. Les évaluations de lot restent sur chaque bocal et ne modifient jamais ce verdict.",
   "Discard this strain review?": "Abandonner cette évaluation de la variété?",

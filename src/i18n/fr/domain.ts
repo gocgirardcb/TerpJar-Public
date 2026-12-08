@@ -42,7 +42,7 @@ const fr: Record<string, string> = {
   "Pepper bite on the exhale, warm spice": "Piquant poivré à l'expiration, épices chaudes",
   "Black pepper, cloves, cinnamon, hops": "Poivre noir, clou de girofle, cannelle, houblon",
   "The peppery bite in gassy and OG strains. Often reported as calming and body-centred.":
-    "Le piquant poivré des variétés OG et à odeur de carburant. Souvent décrit comme apaisant et centré sur le corps.",
+    "Le piquant poivré des variétés OG et gazeuses. Souvent décrit comme apaisant et centré sur le corps.",
 
   "Lemon and orange peel, bright and clean": "Écorce de citron et d'orange, vif et net",
   "Citrus rind, sweet-sour, candy-like": "Zeste d'agrumes, aigre-doux, façon bonbon",
@@ -310,7 +310,7 @@ const fr: Record<string, string> = {
   Creamy: "Crémeux",
   "Pastry & Cream": "Pâtisserie et crème",
   Sour: "Acide",
-  Gassy: "Carburant",
+  Gassy: "Gazeux",
   Skunky: "Mouffette",
   "Garlic / Funk": "Ail / funk",
   "Garlic & Funk": "Ail et funk",
