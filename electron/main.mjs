@@ -177,7 +177,7 @@ function methodVerb(method, settings = null) {
     case "cart":
       return "cart puff";
     case "disposable":
-      return "disposable puff";
+      return "AIO puff";
     case "cart_bubbler":
       return "bubbler puff";
     case "edible":

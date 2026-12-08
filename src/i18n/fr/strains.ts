@@ -112,7 +112,6 @@ const fr: Record<string, string> = {
   "No photos on this strain yet. Tap {button} to attach a bud or label shot.":
     "Aucune photo pour cette variété. Touchez {button} pour joindre une photo de la fleur ou de l'étiquette.",
   "Bought {date}": "Acheté le {date}",
-  "{kind} Cart": "Cartouche {kind}",
 
   // Scores
   Scores: "Notes",

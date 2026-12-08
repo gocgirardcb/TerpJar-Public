@@ -3,6 +3,7 @@
  * and the rename / merge strain dialogs.
  */
 const fr: Record<string, string> = {
+  Setup: "Matériel",
   // Jar status shown beside a jar's name in pickers
   empty: "vide",
   archived: "archivé",

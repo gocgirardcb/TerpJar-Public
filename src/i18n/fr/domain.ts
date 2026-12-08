@@ -184,8 +184,8 @@ const fr: Record<string, string> = {
   "Dab Pen / Straw": "Dab pen / paille",
   "Hash Pipe / Kettle": "Pipe à hash / bouilloire",
   "Concentrate Vape": "Vapo de concentré",
-  "510 Cart / Pod Puff": "Cartouche 510 / pod",
-  "Disposable Puff": "Vapoteuse jetable",
+  "510 cartridge": "Cartouche 510",
+  AIO: "AIO",
   "Bubbler / Bong Adapter": "Bubbler / adaptateur à bong",
   "Edible / Chew": "Comestible / à mâcher",
   "Beverage / Drink": "Boisson",
@@ -309,7 +309,7 @@ const fr: Record<string, string> = {
   Berry: "Petits fruits",
   Creamy: "Crémeux",
   "Pastry & Cream": "Pâtisserie et crème",
-  Sour: "Acide",
+  Sour: "Surette",
   Gassy: "Gazeux",
   Skunky: "Mouffette",
   "Garlic / Funk": "Ail / funk",
@@ -362,10 +362,10 @@ const fr: Record<string, string> = {
   Nutty: "Noix",
 
   // Sour
-  "Sour Candy": "Bonbon sur",
+  "Sour Candy": "Bonbon suret",
   Tart: "Aigre",
   Tangy: "Acidulé",
-  "Sour Citrus": "Agrumes acides",
+  "Sour Citrus": "Agrumes surets",
   Fermented: "Fermenté",
 
   // Gassy (Diesel stays)
@@ -378,7 +378,7 @@ const fr: Record<string, string> = {
   // Skunky (Dank stays)
   "Classic Skunk": "Mouffette classique",
   Acrid: "Âcre",
-  "Sour Skunk": "Mouffette acide",
+  "Sour Skunk": "Mouffette surette",
   Hashy: "Haschich",
 
   // Garlic / Funk

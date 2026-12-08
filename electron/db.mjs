@@ -698,6 +698,8 @@ function cleanTerpenesLoose(arr) {
 }
 
 const ALLOWED_DATE_KINDS = new Set(["packaged", "harvest"]);
+/** Vape cart hardware: a 510-thread cartridge or an all-in-one. "" for carts logged before this was asked. */
+const ALLOWED_CART_TYPES = new Set(["", "510", "aio"]);
 const ALLOWED_TRENDS = new Set(["better", "same", "faded"]);
 const ALLOWED_REBUY_TIERS = new Set(["", "staple", "rebuy", "grower", "pass"]);
 const ALLOWED_ENTRY_KINDS = new Set(["sesh", "nose"]);
@@ -1092,7 +1094,7 @@ export function deleteOrphanPhotos(db, photoStore, candidates) {
   }
 }
 
-const SCHEMA_USER_VERSION = 7;
+const SCHEMA_USER_VERSION = 8;
 
 export class TerpDatabase {
   constructor(dbPath) {
@@ -1466,6 +1468,12 @@ export class TerpDatabase {
       } finally {
         this.db.exec("PRAGMA foreign_keys = ON");
       }
+    }
+
+    // Added after the rebuild above on purpose: that copy only carries the columns it lists.
+    const batchColsFinal = this.db.prepare("PRAGMA table_info(batches)").all();
+    if (!batchColsFinal.some((c) => c.name === "cart_type")) {
+      this.db.exec("ALTER TABLE batches ADD COLUMN cart_type TEXT NOT NULL DEFAULT ''");
     }
 
     // Dated note entries, each belonging to a strain or to one jar (batch)
@@ -2265,6 +2273,12 @@ export class TerpDatabase {
       JSON.stringify(cleanStringArray(input.bud_flaws, 20, 60)),
       now,
     );
+    if (category === "cart") {
+      this._stmt("UPDATE batches SET cart_type = ? WHERE id = ?").run(
+        assertEnum(input.cart_type, ALLOWED_CART_TYPES, "", "cart_type"),
+        id,
+      );
+    }
 
     if (isPooledCategory(category) && unit === "g" && initAmt > 0) {
       this.adjustPoolDelta(category, initAmt, initAmt, 0);
@@ -2411,6 +2425,15 @@ export class TerpDatabase {
       status,
       nextPinned,
       JSON.stringify(cleanPhotos(keep("photos"))),
+      batchId,
+    );
+    // Same for the cart type; a buy that is no longer a cart loses it
+    this._stmt("UPDATE batches SET cart_type = ? WHERE id = ?").run(
+      category !== "cart"
+        ? ""
+        : input.cart_type !== undefined
+          ? assertEnum(input.cart_type, ALLOWED_CART_TYPES, "", "cart_type")
+          : existing.cart_type || "",
       batchId,
     );
     // An older phone client doesn't send the list; leave what is stored alone then
@@ -2616,6 +2639,7 @@ export class TerpDatabase {
           r.category === "edible" && isSafeSlug(r.ingestible_kind) ? r.ingestible_kind : "",
         concentrate_kind:
           hasConcentrateKind(r.category) && isSafeSlug(r.concentrate_kind) ? r.concentrate_kind : "",
+        cart_type: r.category === "cart" && ALLOWED_CART_TYPES.has(r.cart_type) ? r.cart_type : "",
         grower: r.grower || "",
         dispensary: r.dispensary || "",
         purchase_date: r.purchase_date,
@@ -5316,6 +5340,7 @@ export class TerpDatabase {
           photos_json, bud_flaws_json, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
+      const updBatchCartType = this._stmt("UPDATE batches SET cart_type = ? WHERE id = ?");
       const updBatchBudFlaws = this._stmt(
         "UPDATE batches SET bud_flaws_json = ? WHERE id = ? AND bud_flaws_json = '[]'",
       );
@@ -5406,6 +5431,9 @@ export class TerpDatabase {
           addedToPool[cat] = (addedToPool[cat] || 0) + initAmt;
         }
         if (!batchExists.get(bid)) continue;
+        if (Number(inserted.changes) > 0 && cat === "cart" && ALLOWED_CART_TYPES.has(b.cart_type)) {
+          updBatchCartType.run(b.cart_type, bid);
+        }
         if (Number(inserted.changes) === 0 && hasBudFlaws) {
           updBatchBudFlaws.run(budFlawsJson, bid);
         }

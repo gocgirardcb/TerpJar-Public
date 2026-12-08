@@ -10,6 +10,7 @@ import type {
   UpdateCheckInInput,
 } from "../types/domain";
 import {
+  cartKindLabel,
   CATEGORY_LABELS,
   DATE_KIND_LABELS,
   REBUY_TIER_LABELS,
@@ -607,8 +608,8 @@ function StrainPage({
       b.grower,
       b.category === "concentrate" && b.concentrate_kind
         ? t(formatConcentrateKind(b.concentrate_kind))
-        : b.category === "cart" && b.concentrate_kind
-          ? t("{kind} Cart", { kind: t(formatConcentrateKind(b.concentrate_kind)) })
+        : b.category === "cart" && cartKindLabel(b)
+          ? cartKindLabel(b)
           : b.category === "edible" && b.ingestible_kind
             ? t(formatIngestibleKind(b.ingestible_kind))
             : t(CATEGORY_LABELS[b.category]),
@@ -2056,8 +2057,8 @@ function HistoryRows({
       <td className="h-form">
         {b.category === "concentrate" && b.concentrate_kind
           ? t(formatConcentrateKind(b.concentrate_kind))
-          : b.category === "cart" && b.concentrate_kind
-            ? t("{kind} Cart", { kind: t(formatConcentrateKind(b.concentrate_kind)) })
+          : b.category === "cart" && cartKindLabel(b)
+            ? cartKindLabel(b)
             : b.category === "edible" && b.ingestible_kind
               ? t(formatIngestibleKind(b.ingestible_kind))
               : t(CATEGORY_LABELS[b.category])}
