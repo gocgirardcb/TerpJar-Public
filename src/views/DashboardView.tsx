@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Undo2 } from "../components/Icons";
 import type {
   AnalyticsSnapshot,
@@ -32,6 +32,7 @@ import { TerpFingerprint } from "../components/TerpFingerprint";
 import { PotencyLine, TopTerps, useAccessionNumbers } from "../components/JarParts";
 import type { SeshMixDraft } from "../components/CheckInForm";
 import { clockTime, usePrefs } from "../prefs";
+import { t, tn, tx, getLocale } from "../i18n";
 
 interface DashboardViewProps {
   batches: Batch[];
@@ -76,9 +77,9 @@ const CONC_QUICK_DOSES = [0.02, 0.04, 0.07, 0.1, 0.15];
 const BUILTIN_MIX_METHODS: HitMethod[] = ["dry_herb_vape", "bong", "pipe", "joint"];
 const EMPTY_TERPS: TerpeneEntry[] = [];
 
-const DAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
-const WEEKDAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-const SHORT_DATE_FMT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const DAY_FMT = new Intl.DateTimeFormat(getLocale(), { weekday: "long", day: "numeric", month: "long" });
+const WEEKDAY_FMT = new Intl.DateTimeFormat(getLocale(), { weekday: "short" });
+const SHORT_DATE_FMT = new Intl.DateTimeFormat(getLocale(), { month: "short", day: "numeric" });
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -94,6 +95,19 @@ function sessionStamp(iso: string): { main: string; title: string } {
   const ageDays = (now.getTime() - d.getTime()) / 86_400_000;
   const day = ageDays < 6 ? WEEKDAY_FMT.format(d) : SHORT_DATE_FMT.format(d);
   return { main: day, title: `${day} ${time}` };
+}
+
+/** Bolds the figure inside an already-translated sentence, wherever the language put it. */
+function boldFigure(text: string, figure: string): ReactNode {
+  const at = text.indexOf(figure);
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <b className="num">{figure}</b>
+      {text.slice(at + figure.length)}
+    </>
+  );
 }
 
 function clamp2(val: number, min: number, max: number): number {
@@ -150,9 +164,46 @@ interface TimelineEntry {
   cost_estimate: number;
   note: string;
   dotKind: "flower" | "conc" | "mix";
+  /** Shown on screen, in the app language. */
   label: string;
+  /** Same text with the built-in words left in English: this one gets stored with a sesh review. */
+  storedLabel: string;
   batch_id?: string | null;
   partner_batch_id?: string | null;
+}
+
+type Wording = (english: "Concentrate" | "Flower mix" | "Mix") => string;
+const shown: Wording = (english) => t(english);
+const stored: Wording = (english) => english;
+
+function mixPartLabel(h: Hit, word: Wording): string {
+  return h.batch_id != null
+    ? h.strain_name
+    : h.concentrate_kind
+      ? formatConcentrateKind(h.concentrate_kind)
+      : h.category === "concentrate"
+        ? word("Concentrate")
+        : word("Flower mix");
+}
+
+function mixFirstLabel(h: Hit, word: Wording): string {
+  return h.batch_id != null
+    ? h.strain_name
+    : h.category === "flower"
+      ? word("Flower mix")
+      : h.concentrate_kind
+        ? formatConcentrateKind(h.concentrate_kind)
+        : word("Concentrate");
+}
+
+function singleHitLabel(h: Hit, word: Wording): string {
+  if (h.batch_id != null) return h.strain_name;
+  if (h.category === "concentrate" && h.concentrate_kind) {
+    const kind = formatConcentrateKind(h.concentrate_kind);
+    return word === shown ? t("{kind} (stash)", { kind }) : `${kind} (stash)`;
+  }
+  if (h.category === "cart" || (h.category === "edible" && h.ingestible_kind)) return h.strain_name;
+  return word("Mix");
 }
 
 function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
@@ -163,34 +214,22 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
     if (h.mix_group_id) {
       const existing = byMixGroup.get(h.mix_group_id);
       if (existing) {
-        const partLabel =
-          h.batch_id != null
-            ? h.strain_name
-            : h.concentrate_kind
-              ? formatConcentrateKind(h.concentrate_kind)
-              : h.category === "concentrate"
-                ? "Concentrate"
-                : "Flower mix";
+        const partLabel = mixPartLabel(h, shown);
+        const partStored = mixPartLabel(h, stored);
         existing.amount = Math.round((existing.amount + h.amount) * 10000) / 10000;
         existing.cost_estimate += h.cost_estimate;
         if (!existing.note && h.note) existing.note = h.note;
         if (h.category === "concentrate") {
           existing.label = `${existing.label} + ${partLabel}`;
+          existing.storedLabel = `${existing.storedLabel} + ${partStored}`;
           if (h.batch_id) existing.partner_batch_id = h.batch_id;
         } else {
           existing.label = `${partLabel} + ${existing.label}`;
+          existing.storedLabel = `${partStored} + ${existing.storedLabel}`;
           if (h.batch_id) existing.batch_id = h.batch_id;
         }
         continue;
       }
-      const firstLabel =
-        h.batch_id != null
-          ? h.strain_name
-          : h.category === "flower"
-            ? "Flower mix"
-            : h.concentrate_kind
-              ? formatConcentrateKind(h.concentrate_kind)
-              : "Concentrate";
       const entry: TimelineEntry = {
         id: h.id,
         logged_at: h.logged_at,
@@ -201,7 +240,8 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
         cost_estimate: h.cost_estimate,
         note: h.note,
         dotKind: "mix",
-        label: firstLabel,
+        label: mixFirstLabel(h, shown),
+        storedLabel: mixFirstLabel(h, stored),
         batch_id: h.category === "flower" ? h.batch_id : null,
         partner_batch_id: h.category === "concentrate" ? h.batch_id : null,
       };
@@ -217,15 +257,6 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
       h.method === "capsules" ||
       h.method === "tincture" ||
       h.method === "rso";
-    const singleLabel =
-      h.batch_id == null
-        ? h.category === "concentrate" && h.concentrate_kind
-          ? `${formatConcentrateKind(h.concentrate_kind)} (stash)`
-          : h.category === "cart" || (h.category === "edible" && h.ingestible_kind)
-            ? h.strain_name
-            : "Mix"
-        : h.strain_name;
-
     out.push({
       id: h.id,
       logged_at: h.logged_at,
@@ -236,7 +267,8 @@ function groupTimelineHits(hits: Hit[]): TimelineEntry[] {
       cost_estimate: h.cost_estimate,
       note: h.note,
       dotKind: isConc ? "conc" : "flower",
-      label: singleLabel,
+      label: singleHitLabel(h, shown),
+      storedLabel: singleHitLabel(h, stored),
       batch_id: h.batch_id,
     });
   }
@@ -417,7 +449,7 @@ export function DashboardView({
 
   // Single-pool hero metrics
   const heroMethod = defaultMethodForCategory(activePoolCat, settings);
-  const heroMethodLabel = formatMethodLabel(heroMethod);
+  const heroMethodLabel = t(formatMethodLabel(heroMethod));
   const heroDose = settings.default_doses[heroMethod] ?? (activePoolCat === "concentrate" ? 0.05 : 0.2);
 
   const poolBase = Math.max(pool.cycle_bought_amount, pool.active_initial_total, pool.remaining_amount);
@@ -551,8 +583,8 @@ export function DashboardView({
       ? batchTitle(mixConcBatch)
       : effectiveConcKind
         ? formatConcentrateKind(effectiveConcKind)
-        : "Concentrate";
-    const herbPart = mixHerbBatch ? batchTitle(mixHerbBatch) : "Dry Herb";
+        : t("Concentrate");
+    const herbPart = mixHerbBatch ? batchTitle(mixHerbBatch) : t("Dry Herb");
     return `${concPart} + ${herbPart}`.slice(0, 44);
   }
 
@@ -650,19 +682,30 @@ export function DashboardView({
     ? batchTitle(mixConcBatch)
     : effectiveConcKind
       ? formatConcentrateKind(effectiveConcKind)
-      : "Concentrate";
+      : t("Concentrate");
+  const mixTitle = `${mixHerbBatch ? batchTitle(mixHerbBatch) : t("Flower mix")} + ${concLegendLabel}`;
+  // Saved with the sesh review, so the built-in words stay English here.
+  const mixStoredSummary = `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${
+    mixConcBatch
+      ? batchTitle(mixConcBatch)
+      : effectiveConcKind
+        ? formatConcentrateKind(effectiveConcKind)
+        : "Concentrate"
+  }`;
 
   return (
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Today</h1>
+          <h1 className="page-title">{t("Today")}</h1>
           <p className="page-subtitle">
-            {DAY_FMT.format(new Date())} · {br.today_hits} {br.today_hits === 1 ? "session" : "sessions"} so far
+            {tn(br.today_hits, "{date} · {n} session so far", "{date} · {n} sessions so far", {
+              date: DAY_FMT.format(new Date()),
+            })}
             {isDesktop && settings.hotkey ? (
               <>
-                {" "}
-                · hotkey <span className="num">{settings.hotkey}</span>
+                {" · "}
+                {tx("hotkey {key}", { key: <span className="num">{settings.hotkey}</span> })}
               </>
             ) : null}
           </p>
@@ -678,26 +721,26 @@ export function DashboardView({
               )
             }
           >
-            Custom sesh
+            {t("Custom sesh")}
           </button>
           <button type="button" className="btn btn-primary" onClick={onOpenNewBatch}>
-            New buy
+            {t("New buy")}
           </button>
         </div>
       </header>
 
       <div className="today-grid">
         {/* ---- Stash on hand / Tweakable Mix + the rip control ---- */}
-        <section className="card card-pad" aria-label="Stash on hand">
+        <section className="card card-pad" aria-label={t("Stash on hand")}>
           <div className="card-h">
             <span className="lbl">
               {isMixMode
-                ? "Tweakable mix · Herb + Concentrate"
+                ? t("Tweakable mix · Herb + Concentrate")
                 : activePoolCat === "flower"
-                  ? "Flower on hand"
-                  : "Concentrate on hand"}
+                  ? t("Flower on hand")
+                  : t("Concentrate on hand")}
             </span>
-            <div className="segmented" role="group" aria-label="Stash mode">
+            <div className="segmented" role="group" aria-label={t("Stash mode")}>
               {(["flower", "concentrate", "mix"] as TodayStashMode[]).map((mode) => (
                 <button
                   key={mode}
@@ -709,7 +752,7 @@ export function DashboardView({
                     setAdjusting(false);
                   }}
                 >
-                  {mode === "flower" ? "Flower" : mode === "concentrate" ? "Dab" : "Mix"}
+                  {mode === "flower" ? t("Flower") : mode === "concentrate" ? t("Dab") : t("Mix")}
                 </button>
               ))}
             </div>
@@ -726,16 +769,20 @@ export function DashboardView({
                   <div className="hero-meta">
                     {estRipsLeft > 0 && (
                       <span>
-                        <b className="num">~{estRipsLeft}</b> {estRipsLeft === 1 ? "rip" : "rips"} left
+                        {boldFigure(tn(estRipsLeft, "~{n} rip left", "~{n} rips left"), `~${estRipsLeft}`)}
                       </span>
                     )}
                     <span>
-                      <b className="num">{pool.active_batch_count}</b>{" "}
-                      {pool.active_batch_count === 1 ? "jar" : "jars"}
+                      {boldFigure(
+                        tn(pool.active_batch_count, "{n} jar", "{n} jars"),
+                        String(pool.active_batch_count),
+                      )}
                     </span>
                     {pool.avg_price_per_unit > 0 && (
                       <span>
-                        <b className="num">{formatMoney(pool.avg_price_per_unit, cur)}</b>/g avg
+                        {tx("{price}/g avg", {
+                          price: <b className="num">{formatMoney(pool.avg_price_per_unit, cur)}</b>,
+                        })}
                       </span>
                     )}
                     {!adjusting && (
@@ -750,7 +797,7 @@ export function DashboardView({
                         }}
                         onClick={openAdjust}
                       >
-                        Re-weigh
+                        {t("Re-weigh")}
                       </button>
                     )}
                   </div>
@@ -774,9 +821,9 @@ export function DashboardView({
                         }}
                       >
                         <span>
-                          {pool.cycle_hits} {pool.cycle_hits === 1 ? "hit" : "hits"} this cycle
+                          {tn(pool.cycle_hits, "{n} hit this cycle", "{n} hits this cycle")}
                         </span>
-                        <span>{Math.round(poolPct)}% left</span>
+                        <span>{t("{pct}% left", { pct: Math.round(poolPct) })}</span>
                       </div>
                     </div>
                   )}
@@ -791,7 +838,7 @@ export function DashboardView({
                           className="input num"
                           value={adjustDraft}
                           onChange={(e) => setAdjustDraft(e.target.value)}
-                          aria-label="Grams on hand"
+                          aria-label={t("Grams on hand")}
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -802,14 +849,14 @@ export function DashboardView({
                             }
                           }}
                         />
-                        <span style={{ fontSize: 12.5, color: "var(--ink-2)" }}>g on hand</span>
+                        <span style={{ fontSize: 12.5, color: "var(--ink-2)" }}>{t("g on hand")}</span>
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
                           disabled={savingPool}
                           onClick={() => saveAdjust()}
                         >
-                          Save
+                          {t("Save")}
                         </button>
                         <button
                           type="button"
@@ -817,7 +864,7 @@ export function DashboardView({
                           disabled={savingPool}
                           onClick={() => saveAdjust(0)}
                         >
-                          Set 0 g
+                          {t("Set 0 g")}
                         </button>
                         <button
                           type="button"
@@ -825,13 +872,17 @@ export function DashboardView({
                           style={{ border: 0 }}
                           onClick={() => setAdjusting(false)}
                         >
-                          Cancel
+                          {t("Cancel")}
                         </button>
                       </div>
                       {impliedDose != null && (
                         <div className="num" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                          Implied pace ~{impliedDose.toFixed(3)} g/hit across {pool.cycle_hits} logged{" "}
-                          {pool.cycle_hits === 1 ? "hit" : "hits"}
+                          {tn(
+                            pool.cycle_hits,
+                            "Implied pace ~{dose} g/hit across {n} logged hit",
+                            "Implied pace ~{dose} g/hit across {n} logged hits",
+                            { dose: impliedDose.toFixed(3) },
+                          )}
                         </div>
                       )}
                     </div>
@@ -852,12 +903,12 @@ export function DashboardView({
                       })
                     }
                   >
-                    <b>{ripState === "logged" ? "Rip ✓" : "Rip"}</b>
+                    <b>{ripState === "logged" ? t("Rip ✓") : t("Rip")}</b>
                     <span className="rip-sub">
                       {ripState === "logging" ? (
-                        <span className="num">Logging…</span>
+                        <span className="num">{t("Logging…")}</span>
                       ) : ripState === "logged" ? (
-                        <span className="num">Logged</span>
+                        <span className="num">{t("Logged")}</span>
                       ) : (
                         <>
                           {taggedBatch && <span className="rip-strain">{batchTitle(taggedBatch)}</span>}
@@ -878,7 +929,7 @@ export function DashboardView({
                       })
                     }
                   >
-                    Live sesh
+                    {t("Live sesh")}
                   </button>
                   {taggedBatch ? (
                     <button
@@ -886,7 +937,9 @@ export function DashboardView({
                       className="btn btn-sm"
                       onClick={() => onOpenReview(taggedBatch)}
                     >
-                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
+                      {taggedBatch.review
+                        ? t("Rated {rating}/10", { rating: taggedBatch.review.overall_rating.toFixed(1) })
+                        : t("Rate jar")}
                     </button>
                   ) : (
                     <button
@@ -894,7 +947,7 @@ export function DashboardView({
                       className="btn btn-sm"
                       onClick={() => onOpenCustomLog(undefined, activePoolCat)}
                     >
-                      Multi-hit log
+                      {t("Multi-hit log")}
                     </button>
                   )}
                 </div>
@@ -903,7 +956,7 @@ export function DashboardView({
               {/* Next-rip tag: the whole pool (Mix) or one jar */}
               <div className="tagged-row">
                 <span className="lbl" style={{ marginRight: 2 }}>
-                  Next rip
+                  {t("Next rip")}
                 </span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   <button
@@ -911,7 +964,7 @@ export function DashboardView({
                     className={`chip ${taggedBatchId === null ? "selected" : ""}`}
                     onClick={() => setTaggedBatchId(null)}
                   >
-                    Mix
+                    {t("Mix")}
                   </button>
                   {poolJars.map((b) => (
                     <button
@@ -927,11 +980,11 @@ export function DashboardView({
               </div>
 
               {taggedBatch && (
-                <article className="chosen-jar-card" aria-label="Active chosen jar">
+                <article className="chosen-jar-card" aria-label={t("Active chosen jar")}>
                   <div className="chosen-jar-top">
                     <div className="chosen-jar-main">
                       <div className="chosen-jar-kicker">
-                        <span className="lbl">Active next rip</span>
+                        <span className="lbl">{t("Active next rip")}</span>
                       </div>
                       <h3 className="chosen-jar-title">{batchTitle(taggedBatch)}</h3>
                       <div className="chosen-jar-sub">
@@ -951,7 +1004,7 @@ export function DashboardView({
                             accession.get(taggedBatch.id),
                             taggedBatch.product_name && taggedBatch.strain_name ? taggedBatch.strain_name : "",
                             taggedBatch.grower,
-                            CATEGORY_LABELS[taggedBatch.category],
+                            t(CATEGORY_LABELS[taggedBatch.category]),
                           ]
                             .filter(Boolean)
                             .join(" · "),
@@ -976,14 +1029,16 @@ export function DashboardView({
                         })
                       }
                     >
-                      Live sesh
+                      {t("Live sesh")}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={() => onOpenReview(taggedBatch)}
                     >
-                      {taggedBatch.review ? `Rated ${taggedBatch.review.overall_rating.toFixed(1)}/10` : "Rate jar"}
+                      {taggedBatch.review
+                        ? t("Rated {rating}/10", { rating: taggedBatch.review.overall_rating.toFixed(1) })
+                        : t("Rate jar")}
                     </button>
                     <button
                       type="button"
@@ -991,7 +1046,7 @@ export function DashboardView({
                       style={{ marginLeft: "auto", fontSize: 12 }}
                       onClick={() => setTaggedBatchId(null)}
                     >
-                      Clear
+                      {t("Clear")}
                     </button>
                   </div>
                 </article>
@@ -1001,7 +1056,7 @@ export function DashboardView({
             /* ---- MIX TAB: Presets + Dual-Pool Hero + 2-Lane Tweakable Workbench ---- */
             <>
               <div className="preset-bar">
-                <span className="lbl">Presets</span>
+                <span className="lbl">{t("Presets")}</span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {mixPresets.map((p) => {
                     const active = mixDraft.presetId === p.id;
@@ -1012,7 +1067,7 @@ export function DashboardView({
                           className={`chip ${active ? "selected" : ""}`}
                           onClick={() => applyPreset(p)}
                         >
-                          <span>{p.label}</span>
+                          <span>{t(p.label)}</span>
                           <span className="preset-sub">
                             {p.flower_amount.toFixed(2)}+{p.concentrate_amount.toFixed(2)}g
                           </span>
@@ -1021,8 +1076,8 @@ export function DashboardView({
                           <button
                             type="button"
                             className="preset-pill-x"
-                            title={`Remove ${p.label}`}
-                            aria-label={`Remove preset ${p.label}`}
+                            title={t("Remove {name}", { name: t(p.label) })}
+                            aria-label={t("Remove preset {name}", { name: t(p.label) })}
                             onClick={() => handleRemovePreset(p.id)}
                           >
                             ×
@@ -1040,7 +1095,7 @@ export function DashboardView({
                         className="btn btn-sm"
                         onClick={handleUpdateActivePreset}
                       >
-                        Update {activePreset.label}
+                        {t("Update {name}", { name: t(activePreset.label) })}
                       </button>
                     )}
                     <button
@@ -1052,7 +1107,7 @@ export function DashboardView({
                         setSavingPresetOpen((v) => !v);
                       }}
                     >
-                      + Save mix
+                      {t("+ Save mix")}
                     </button>
                   </div>
                 )}
@@ -1060,8 +1115,8 @@ export function DashboardView({
                   <div className="preset-save-row">
                     <input
                       className="input"
-                      placeholder="Mix preset name…"
-                      aria-label="Mix preset name"
+                      placeholder={t("Mix preset name…")}
+                      aria-label={t("Mix preset name")}
                       value={newPresetName}
                       onChange={(e) => setNewPresetName(e.target.value)}
                       autoFocus
@@ -1075,10 +1130,10 @@ export function DashboardView({
                       }}
                     />
                     <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveNewPreset}>
-                      Save preset
+                      {t("Save preset")}
                     </button>
                     <button type="button" className="btn btn-sm" onClick={() => setSavingPresetOpen(false)}>
-                      Cancel
+                      {t("Cancel")}
                     </button>
                   </div>
                 )}
@@ -1088,11 +1143,11 @@ export function DashboardView({
                 <div className="stash-figures">
                   <div className="weight">
                     {totalMixGrams.toFixed(2)}
-                    <small>g / mix</small>
+                    <small>{t("g / mix")}</small>
                   </div>
                   <div className="hero-meta">
                     <span>
-                      <b className="num">~{mixesLeft}</b> {mixesLeft === 1 ? "mix" : "mixes"} left
+                      {boldFigure(tn(mixesLeft, "~{n} mix left", "~{n} mixes left"), `~${mixesLeft}`)}
                     </span>
                     {totalMixThcMg > 0 && (
                       <span>
@@ -1101,14 +1156,14 @@ export function DashboardView({
                     )}
                     {totalMixCost > 0 && (
                       <span>
-                        <b className="num">{formatMoney(totalMixCost, cur)}</b> / mix
+                        {tx("{cost} / mix", { cost: <b className="num">{formatMoney(totalMixCost, cur)}</b> })}
                       </span>
                     )}
                   </div>
 
                   <div className="mix-meters">
                     <div>
-                      <div className="ratio-bar" title="Dry herb vs concentrate weight ratio">
+                      <div className="ratio-bar" title={t("Dry herb vs concentrate weight ratio")}>
                         <div className="ratio-herb" style={{ width: `${herbSharePct}%` }} />
                         <div className="ratio-conc" style={{ width: `${concSharePct}%` }} />
                       </div>
@@ -1116,7 +1171,7 @@ export function DashboardView({
                         <span>
                           <i className="mix-swatch herb" aria-hidden="true" />
                           <b>{mixDraft.flowerAmount.toFixed(2)} g</b>{" "}
-                          {mixHerbBatch ? batchTitle(mixHerbBatch) : "Dry Herb"} ({herbSharePct}%)
+                          {mixHerbBatch ? batchTitle(mixHerbBatch) : t("Dry Herb")} ({herbSharePct}%)
                         </span>
                         <span>
                           <i className="mix-swatch conc" aria-hidden="true" />
@@ -1128,7 +1183,7 @@ export function DashboardView({
                     <div className="dual-pools">
                       <div className="mini-pool">
                         <div className="mini-pool-top num">
-                          <span className="muted">Flower pool</span>
+                          <span className="muted">{t("Flower pool")}</span>
                           <b>{pools.flower.remaining_amount.toFixed(2)} g</b>
                         </div>
                         <div className="meter-track">
@@ -1138,13 +1193,14 @@ export function DashboardView({
                           />
                         </div>
                         <div className="num muted" style={{ fontSize: 11 }}>
-                          ~{flowerMixesCovered} mixes{limitingPool === "flower" ? " · limiting" : ""}
+                          {tn(flowerMixesCovered, "~{n} mix", "~{n} mixes")}
+                          {limitingPool === "flower" ? ` · ${t("limiting")}` : ""}
                         </div>
                       </div>
 
                       <div className="mini-pool">
                         <div className="mini-pool-top num">
-                          <span className="muted">Concentrate pool</span>
+                          <span className="muted">{t("Concentrate pool")}</span>
                           <b>{pools.concentrate.remaining_amount.toFixed(2)} g</b>
                         </div>
                         <div className="meter-track">
@@ -1154,7 +1210,8 @@ export function DashboardView({
                           />
                         </div>
                         <div className="num muted" style={{ fontSize: 11 }}>
-                          ~{concMixesCovered} mixes{limitingPool === "concentrate" ? " · limiting" : ""}
+                          {tn(concMixesCovered, "~{n} mix", "~{n} mixes")}
+                          {limitingPool === "concentrate" ? ` · ${t("limiting")}` : ""}
                         </div>
                       </div>
                     </div>
@@ -1180,18 +1237,18 @@ export function DashboardView({
                       })
                     }
                   >
-                    <b>{ripState === "logged" ? "Rip ✓" : "Rip"}</b>
+                    <b>{ripState === "logged" ? t("Rip ✓") : t("Rip")}</b>
                     <span className="rip-sub num">
                       {ripState === "logging" ? (
-                        <span>Logging…</span>
+                        <span>{t("Logging…")}</span>
                       ) : ripState === "logged" ? (
-                        <span>Logged</span>
+                        <span>{t("Logged")}</span>
                       ) : (
                         <>
                           <span>
                             {mixDraft.flowerAmount.toFixed(2)}g + {mixDraft.concentrateAmount.toFixed(2)}g
                           </span>
-                          <span>{formatMethodLabel(effectiveMixMethod)}</span>
+                          <span>{t(formatMethodLabel(effectiveMixMethod))}</span>
                         </>
                       )}
                     </span>
@@ -1210,12 +1267,12 @@ export function DashboardView({
                           concentrateKind: effectiveConcKind || null,
                           concentrateAmount: mixDraft.concentrateAmount,
                           method: effectiveMixMethod,
-                          summary: `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${concLegendLabel}`,
+                          summary: mixStoredSummary,
                         },
                       })
                     }
                   >
-                    Live sesh
+                    {t("Live sesh")}
                   </button>
                   <button
                     type="button"
@@ -1224,7 +1281,7 @@ export function DashboardView({
                       setMixDraft((prev) => ({ ...prev, workbenchOpen: !prev.workbenchOpen }))
                     }
                   >
-                    {mixDraft.workbenchOpen ? "Hide tweaks" : "Tweak mix"}
+                    {mixDraft.workbenchOpen ? t("Hide tweaks") : t("Tweak mix")}
                   </button>
                 </div>
               </div>
@@ -1235,7 +1292,7 @@ export function DashboardView({
                     {/* Lane 01: Dry Herb Base (slider max 2.00g, presets up to 1g & 2g) */}
                     <div className="mix-lane lane-herb">
                       <div className="lane-head">
-                        <span className="lane-title">01 · Dry Herb Base</span>
+                        <span className="lane-title">{t("01 · Dry Herb Base")}</span>
                         {herbThcPct > 0 && (
                           <span className="num" style={{ fontSize: 12, fontWeight: 700 }}>
                             {herbThcPct.toFixed(1)}% THC
@@ -1247,7 +1304,7 @@ export function DashboardView({
                         <div className="mix-stepper">
                           <button
                             type="button"
-                            aria-label="Less dry herb"
+                            aria-label={t("Less dry herb")}
                             onClick={() => setHerbAmount(mixDraft.flowerAmount - 0.01)}
                           >
                             −
@@ -1259,7 +1316,7 @@ export function DashboardView({
                             max="2.00"
                             inputMode="decimal"
                             className="num"
-                            aria-label="Dry herb grams"
+                            aria-label={t("Dry herb grams")}
                             value={herbDoseText}
                             onChange={(e) => {
                               setHerbDoseText(e.target.value);
@@ -1275,7 +1332,7 @@ export function DashboardView({
                           />
                           <button
                             type="button"
-                            aria-label="More dry herb"
+                            aria-label={t("More dry herb")}
                             onClick={() => setHerbAmount(mixDraft.flowerAmount + 0.01)}
                           >
                             +
@@ -1292,7 +1349,7 @@ export function DashboardView({
                           value={mixDraft.flowerAmount}
                           onChange={(e) => setHerbAmount(parseFloat(e.target.value))}
                           className="mix-dose-slider"
-                          aria-label="Dry herb amount slider"
+                          aria-label={t("Dry herb amount slider")}
                         />
                       </div>
 
@@ -1314,14 +1371,14 @@ export function DashboardView({
                       </div>
 
                       <div className="lane-sources">
-                        <span className="lane-sub-lbl">Source jar or pool</span>
+                        <span className="lane-sub-lbl">{t("Source jar or pool")}</span>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                           <button
                             type="button"
                             className={`chip chip-xs ${!mixHerbBatch ? "selected-herb" : ""}`}
                             onClick={() => setMixDraft((prev) => ({ ...prev, flowerBatchId: null }))}
                           >
-                            Flower mix (pool)
+                            {t("Flower mix (pool)")}
                           </button>
                           {flowerJars.map((b) => (
                             <button
@@ -1350,7 +1407,7 @@ export function DashboardView({
                     {/* Lane 02: Concentrate Infuser (slider max 0.50g, presets kept as is) */}
                     <div className="mix-lane lane-conc">
                       <div className="lane-head">
-                        <span className="lane-title">02 · Concentrate Infuser</span>
+                        <span className="lane-title">{t("02 · Concentrate Infuser")}</span>
                         {concThcPct > 0 && (
                           <span className="num" style={{ fontSize: 12, fontWeight: 700 }}>
                             {concThcPct.toFixed(1)}% THC
@@ -1362,7 +1419,7 @@ export function DashboardView({
                         <div className="mix-stepper">
                           <button
                             type="button"
-                            aria-label="Less concentrate"
+                            aria-label={t("Less concentrate")}
                             onClick={() => setConcAmount(mixDraft.concentrateAmount - 0.01)}
                           >
                             −
@@ -1374,7 +1431,7 @@ export function DashboardView({
                             max="0.50"
                             inputMode="decimal"
                             className="num"
-                            aria-label="Concentrate grams"
+                            aria-label={t("Concentrate grams")}
                             value={concDoseText}
                             onChange={(e) => {
                               setConcDoseText(e.target.value);
@@ -1390,7 +1447,7 @@ export function DashboardView({
                           />
                           <button
                             type="button"
-                            aria-label="More concentrate"
+                            aria-label={t("More concentrate")}
                             onClick={() => setConcAmount(mixDraft.concentrateAmount + 0.01)}
                           >
                             +
@@ -1407,7 +1464,7 @@ export function DashboardView({
                           value={mixDraft.concentrateAmount}
                           onChange={(e) => setConcAmount(parseFloat(e.target.value))}
                           className="mix-dose-slider"
-                          aria-label="Concentrate amount slider"
+                          aria-label={t("Concentrate amount slider")}
                         />
                       </div>
 
@@ -1428,7 +1485,7 @@ export function DashboardView({
                       </div>
 
                       <div className="lane-sources">
-                        <span className="lane-sub-lbl">Concentrate type (pool)</span>
+                        <span className="lane-sub-lbl">{t("Concentrate type (pool)")}</span>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                           {concentrateKinds.map((k) => {
                             const sel = !mixConcBatch && effectiveConcKind === k.id;
@@ -1445,7 +1502,7 @@ export function DashboardView({
                                   }))
                                 }
                               >
-                                {k.label}
+                                {t(k.label)}
                               </button>
                             );
                           })}
@@ -1454,7 +1511,7 @@ export function DashboardView({
                         {concJars.length > 0 && (
                           <>
                             <span className="lane-sub-lbl" style={{ marginTop: 4 }}>
-                              Or tag active concentrate jar
+                              {t("Or tag active concentrate jar")}
                             </span>
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                               {concJars.map((b) => {
@@ -1491,7 +1548,7 @@ export function DashboardView({
 
                   <div className="mix-bottom">
                     <div className="mix-method-pick">
-                      <span className="lbl">Method</span>
+                      <span className="lbl">{t("Method")}</span>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                         {mixMethods.map((m) => (
                           <button
@@ -1500,7 +1557,7 @@ export function DashboardView({
                             className={`chip chip-xs ${effectiveMixMethod === m ? "selected" : ""}`}
                             onClick={() => setMixDraft((prev) => ({ ...prev, method: m }))}
                           >
-                            {formatMethodLabel(m)}
+                            {t(formatMethodLabel(m))}
                           </button>
                         ))}
                       </div>
@@ -1512,13 +1569,16 @@ export function DashboardView({
                           terpenes={blendedTerpenes}
                           size={40}
                           detail={{
-                            title: `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${concLegendLabel}`,
-                            subtitle: `${mixDraft.flowerAmount.toFixed(2)} g dry herb · ${mixDraft.concentrateAmount.toFixed(2)} g concentrate`,
+                            title: mixTitle,
+                            subtitle: t("{herb} g dry herb · {conc} g concentrate", {
+                              herb: mixDraft.flowerAmount.toFixed(2),
+                              conc: mixDraft.concentrateAmount.toFixed(2),
+                            }),
                           }}
                         />
                         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                           <span className="lbl" style={{ fontSize: 10.5 }}>
-                            Blended nose
+                            {t("Blended nose")}
                           </span>
                           <TopTerps terpenes={blendedTerpenes} limit={3} />
                         </div>
@@ -1532,16 +1592,21 @@ export function DashboardView({
         </section>
 
         {/* ---- Session timeline ---- */}
-        <section className="card card-pad" aria-label="Recent sessions">
+        <section className="card card-pad" aria-label={t("Recent sessions")}>
           <div className="card-h">
-            <span className="lbl">Recent sessions</span>
+            <span className="lbl">{t("Recent sessions")}</span>
             <span className="lbl num">
-              {br.today_grams.toFixed(2)} g · {formatMoney(br.today_cost, cur)} today
+              {t("{grams} g · {cost} today", {
+                grams: br.today_grams.toFixed(2),
+                cost: formatMoney(br.today_cost, cur),
+              })}
             </span>
           </div>
           {groupedTimeline.length === 0 ? (
             <p className="empty">
-              Nothing logged yet. Hit Rip{isDesktop && settings.hotkey ? ` or press ${settings.hotkey}` : ""} to start.
+              {isDesktop && settings.hotkey
+                ? t("Nothing logged yet. Hit Rip or press {key} to start.", { key: settings.hotkey })
+                : t("Nothing logged yet. Hit Rip to start.")}
             </p>
           ) : (
             <ul className="timeline">
@@ -1550,7 +1615,7 @@ export function DashboardView({
                 const details = [
                   entry.label,
                   entry.cost_estimate > 0 ? formatMoney(entry.cost_estimate, cur) : null,
-                  entry.note ? `“${entry.note}”` : null,
+                  entry.note ? t("“{note}”", { note: entry.note }) : null,
                 ]
                   .filter(Boolean)
                   .join(" · ");
@@ -1566,7 +1631,7 @@ export function DashboardView({
                     <span className="what" title={details}>
                       <b>
                         {entry.count > 1 ? `${entry.count}× ` : ""}
-                        {formatMethodLabel(entry.method)}
+                        {t(formatMethodLabel(entry.method))}
                       </b>{" "}
                       <span>· {details}</span>
                     </span>
@@ -1575,13 +1640,13 @@ export function DashboardView({
                       <button
                         type="button"
                         className="btn btn-sm timeline-review"
-                        title="Log a live sesh review for this session"
+                        title={t("Log a live sesh review for this session")}
                         onClick={() =>
                           onOpenSeshReview({
                             batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
                             method: entry.method as HitMethod,
                             hitId: entry.id,
-                            hitLabel: `${formatMethodLabel(entry.method)} · ${entry.label}`,
+                            hitLabel: `${t(formatMethodLabel(entry.method))} · ${entry.label}`,
                             mix:
                               entry.dotKind === "mix"
                                 ? {
@@ -1589,20 +1654,23 @@ export function DashboardView({
                                     concentrateBatchId: entry.partner_batch_id ?? null,
                                     method: entry.method as HitMethod,
                                     hitId: entry.id,
-                                    summary: entry.label,
+                                    summary: entry.storedLabel,
                                   }
                                 : null,
                           })
                         }
                       >
-                        Review
+                        {t("Review##verb")}
                       </button>
                       <button
                         type="button"
                         className="undo"
                         style={{ marginLeft: 4, minWidth: 28, minHeight: 28 }}
-                        title="Undo and restore stash"
-                        aria-label={`Undo ${formatMethodLabel(entry.method)} at ${stamp.title}`}
+                        title={t("Undo and restore stash")}
+                        aria-label={t("Undo {method} at {time}", {
+                          method: t(formatMethodLabel(entry.method)),
+                          time: stamp.title,
+                        })}
                         onClick={() => onUndoHit(entry.id)}
                       >
                         <Undo2 size={13} />
@@ -1618,30 +1686,32 @@ export function DashboardView({
 
       {/* ---- Pace strip ---- */}
       {prefs.todayStats && (
-        <section className="stats" aria-label="Pace">
+        <section className="stats" aria-label={t("Pace")}>
           <div className="stat">
-            <div className="lbl">Today</div>
+            <div className="lbl">{t("Today")}</div>
             <div className="v">{br.today_hits}</div>
             <div className="s num">{br.today_grams.toFixed(2)} g</div>
           </div>
           <div className="stat">
-            <div className="lbl">7-day pace</div>
+            <div className="lbl">{t("7-day pace")}</div>
             <div className="v">
               {br.avg_hits_per_day_7d.toFixed(1)}
-              <small>/day</small>
+              <small>{t("/day")}</small>
             </div>
-            <div className="s num">{br.avg_grams_per_day_7d.toFixed(2)} g/day</div>
+            <div className="s num">{t("{grams} g/day", { grams: br.avg_grams_per_day_7d.toFixed(2) })}</div>
           </div>
           <div className="stat">
-            <div className="lbl">Weekly burn</div>
+            <div className="lbl">{t("Weekly burn")}</div>
             <div className="v">{formatMoney(br.cost_per_week_30d, cur).replace(/\.\d+$/, "")}</div>
-            <div className="s num">{formatMoney(br.avg_cost_per_rip, cur)} per hit</div>
+            <div className="s num">{t("{cost} per hit", { cost: formatMoney(br.avg_cost_per_rip, cur) })}</div>
           </div>
           <div className={`stat ${dry != null && dry < 4 ? "warn" : ""}`}>
-            <div className="lbl">Days until dry</div>
+            <div className="lbl">{t("Days until dry")}</div>
             <div className="v">{dry != null ? dry.toFixed(dry < 10 ? 1 : 0) : "—"}</div>
             <div className="s num">
-              {dryDate ? `around ${dryDate}` : `${br.active_flower_grams.toFixed(2)} g flower`}
+              {dryDate
+                ? t("around {date}", { date: dryDate })
+                : t("{grams} g flower", { grams: br.active_flower_grams.toFixed(2) })}
             </div>
           </div>
         </section>
@@ -1649,21 +1719,23 @@ export function DashboardView({
 
       {/* ---- Active rotation as jar labels ---- */}
       {prefs.todayJars && (
-        <section aria-label="Active rotation" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <section aria-label={t("Active rotation")} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="card-h" style={{ marginBottom: 0 }}>
-            <span className="lbl">Active rotation · {activeBatches.length}</span>
+            <span className="lbl">
+              {t("Active rotation")} · {activeBatches.length}
+            </span>
             <span className="lbl" style={{ color: "var(--muted)" }}>
               {isMixMode
-                ? "Click a Flower jar for Base, or a Concentrate jar for Infuser"
-                : "Click a jar to tag or inspect"}
+                ? t("Click a Flower jar for Base, or a Concentrate jar for Infuser")
+                : t("Click a jar to tag or inspect")}
             </span>
           </div>
 
           {activeBatches.length === 0 ? (
             <div className="empty" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              No active jars. You can still log hits to the mix above.
+              {t("No active jars. You can still log hits to the mix above.")}
               <button type="button" className="btn btn-sm btn-primary" onClick={onOpenNewBatch}>
-                Log a buy
+                {t("Log a buy")}
               </button>
             </div>
           ) : (
@@ -1712,7 +1784,7 @@ export function DashboardView({
                     role="button"
                     tabIndex={0}
                     aria-pressed={pooled ? isAnyTagged : undefined}
-                    aria-label={pooled ? undefined : `Open ${batchTitle(b)}`}
+                    aria-label={pooled ? undefined : t("Open {name}", { name: batchTitle(b) })}
                     style={{ cursor: "pointer" }}
                     onClick={onCardActivate}
                     onKeyDown={(e) => {
@@ -1737,7 +1809,7 @@ export function DashboardView({
                               accession.get(b.id),
                               b.product_name && b.strain_name ? b.strain_name : "",
                               b.grower,
-                              CATEGORY_LABELS[b.category],
+                              t(CATEGORY_LABELS[b.category]),
                             ]
                               .filter(Boolean)
                               .join(" · "),
@@ -1773,15 +1845,13 @@ export function DashboardView({
                       {pooled ? (
                         <span>
                           {isMixHerbTagged ? (
-                            <b style={{ color: "var(--accent)" }}>Mix · Dry Herb</b>
+                            <b style={{ color: "var(--accent)" }}>{t("Mix · Dry Herb")}</b>
                           ) : isMixConcTagged ? (
-                            <b style={{ color: "var(--warn)" }}>Mix · Infuser</b>
+                            <b style={{ color: "var(--warn)" }}>{t("Mix · Infuser")}</b>
                           ) : isSingleTagged ? (
-                            <b style={{ color: "var(--accent)" }}>Tagged</b>
+                            <b style={{ color: "var(--accent)" }}>{t("Tagged")}</b>
                           ) : (
-                            <>
-                              <b>{formatAmount(b.initial_amount, b.unit)}</b> jar
-                            </>
+                            tx("{amount} jar", { amount: <b>{formatAmount(b.initial_amount, b.unit)}</b> })
                           )}
                         </span>
                       ) : (
@@ -1812,16 +1882,21 @@ export function DashboardView({
 
       {/* ---- 14-day rhythm ---- */}
       {prefs.todayChart && trend.length > 0 && (
-        <section className="card card-pad" aria-label="Last 14 days">
+        <section className="card card-pad" aria-label={t("Last 14 days")}>
           <div className="card-h">
-            <span className="lbl">Last 14 days</span>
+            <span className="lbl">{t("Last 14 days")}</span>
             <span className="lbl num">
               {(() => {
                 const idx = chartHoverIdx ?? chartFocusIdx ?? chartTapIdx;
                 const d = idx != null ? trend[idx] : undefined;
                 return d
-                  ? `${SHORT_DATE_FMT.format(new Date(d.date + "T12:00:00"))} · ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g`
-                  : `${trendHits} sessions · ${trendGrams.toFixed(1)} g`;
+                  ? tn(d.hits, "{date} · {n} session · {grams} g", "{date} · {n} sessions · {grams} g", {
+                      date: SHORT_DATE_FMT.format(new Date(d.date + "T12:00:00")),
+                      grams: d.grams.toFixed(2),
+                    })
+                  : tn(trendHits, "{n} session · {grams} g", "{n} sessions · {grams} g", {
+                      grams: trendGrams.toFixed(1),
+                    });
               })()}
             </span>
           </div>
@@ -1829,14 +1904,17 @@ export function DashboardView({
             ref={chartBarsRef}
             className="bars"
             role="group"
-            aria-label={`Daily sessions, last 14 days, total ${trendHits}`}
+            aria-label={t("Daily sessions, last 14 days, total {n}", { n: trendHits })}
             onMouseLeave={() => setChartHoverIdx(null)}
           >
             {trend.map((d, i) => {
               const activeIdx = chartHoverIdx ?? chartFocusIdx ?? chartTapIdx;
               const isActive = activeIdx === i;
               const dayLabel = SHORT_DATE_FMT.format(new Date(d.date + "T12:00:00"));
-              const summary = `${dayLabel}: ${d.hits} ${d.hits === 1 ? "session" : "sessions"} · ${d.grams.toFixed(2)} g`;
+              const summary = tn(d.hits, "{date}: {n} session · {grams} g", "{date}: {n} sessions · {grams} g", {
+                date: dayLabel,
+                grams: d.grams.toFixed(2),
+              });
               return (
                 <button
                   key={d.date}
@@ -1874,7 +1952,7 @@ export function DashboardView({
           </div>
           <div className="bars-x">
             <span>{SHORT_DATE_FMT.format(new Date(trend[0].date + "T12:00:00"))}</span>
-            <span>Today</span>
+            <span>{t("Today")}</span>
           </div>
         </section>
       )}

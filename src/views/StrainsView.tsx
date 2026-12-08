@@ -34,8 +34,9 @@ import type { ReviewDialogMode } from "../components/ReviewModal";
 import { MergeStrainModal, RenameStrainModal, StrainReviewModal } from "../components/StrainDialogs";
 import { similarStrains } from "../strainMatch";
 import { usePrefs } from "../prefs";
+import { getLocale, t, tn, tx } from "../i18n";
 
-const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+const NAME_COLLATOR = new Intl.Collator(getLocale(), { sensitivity: "base", numeric: true });
 
 export interface StrainActions {
   rename: (summary: StrainSummary, name: string) => Promise<void>;
@@ -76,17 +77,17 @@ interface StrainsViewProps {
 
 type SortKey = "az" | "rating" | "recent" | "most";
 const SORT_LABELS: Record<SortKey, string> = {
-  az: "A–Z",
-  rating: "Top rated",
-  recent: "Recently bought",
-  most: "Most bought",
+  az: t("A–Z"),
+  rating: t("Top rated"),
+  recent: t("Recently bought"),
+  most: t("Most bought"),
 };
 const TYPE_FILTERS: (StrainType | "all")[] = ["all", "indica", "hybrid", "sativa", "cbd"];
 const TYPE_LABELS: Record<StrainType | "all", string> = {
-  all: "All",
-  indica: "Indica",
-  hybrid: "Hybrid",
-  sativa: "Sativa",
+  all: t("All##strains"),
+  indica: t("Indica"),
+  hybrid: t("Hybrid"),
+  sativa: t("Sativa"),
   cbd: "CBD",
 };
 
@@ -174,7 +175,7 @@ export function StrainsView({
             b.grower,
             b.dispensary,
             ...b.bud_flaws,
-            ...b.terpenes.map((t) => t.name),
+            ...b.terpenes.map((tp) => tp.name),
           ]),
           ...s.batches.flatMap((b) =>
             b.review
@@ -232,23 +233,26 @@ export function StrainsView({
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Library</h1>
+          <h1 className="page-title">{t("Library")}</h1>
           <p className="page-subtitle num">
-            {strains.length} {strains.length === 1 ? "strain" : "strains"} · {totalBuys}{" "}
-            {totalBuys === 1 ? "buy" : "buys"} · {formatMoney(totalSpent, currency)} spent · {rebuyCount} worth
-            buying again
+            {[
+              tn(strains.length, "{n} strain", "{n} strains"),
+              tn(totalBuys, "{n} buy", "{n} buys"),
+              t("{amount} spent", { amount: formatMoney(totalSpent, currency) }),
+              t("{n} worth buying again", { n: rebuyCount }),
+            ].join(" · ")}
           </p>
         </div>
       </header>
 
       <div className="toolbar">
         <label className="search">
-          <span className="sr-only">Search the library</span>
+          <span className="sr-only">{t("Search the library")}</span>
           <input
             ref={searchRef}
             className="input"
             type="search"
-            placeholder="Search strain, terpene, aroma, sub-note…"
+            placeholder={t("Search strain, terpene, aroma, sub-note…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -263,15 +267,15 @@ export function StrainsView({
           </span>
         </label>
 
-        <div className="segmented" role="group" aria-label="Type">
-          {TYPE_FILTERS.map((t) => (
+        <div className="segmented" role="group" aria-label={t("Type")}>
+          {TYPE_FILTERS.map((tf) => (
             <button
-              key={t}
+              key={tf}
               type="button"
-              className={`segmented-btn ${typeFilter === t ? "active" : ""}`}
-              onClick={() => setTypeFilter(t)}
+              className={`segmented-btn ${typeFilter === tf ? "active" : ""}`}
+              onClick={() => setTypeFilter(tf)}
             >
-              {TYPE_LABELS[t]}
+              {TYPE_LABELS[tf]}
             </button>
           ))}
         </div>
@@ -282,11 +286,11 @@ export function StrainsView({
           aria-pressed={buyAgainOnly}
           onClick={() => setBuyAgainOnly((v) => !v)}
         >
-          Would buy again
+          {t("Would buy again")}
         </button>
 
         <label className="sort toolbar-end">
-          <span className="lbl">Sort</span>
+          <span className="lbl">{t("Sort")}</span>
           <select className="select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
             {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
               <option key={k} value={k}>
@@ -299,11 +303,11 @@ export function StrainsView({
 
       {strains.length === 0 ? (
         <div className="empty-state">
-          <p>The library fills itself in as you log buys. Each strain gets a page here with its history and notes.</p>
+          <p>{t("The library fills itself in as you log buys. Each strain gets a page here with its history and notes.")}</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="empty-state">
-          <p>Nothing matches {q ? `“${query.trim()}”` : "these filters"}.</p>
+          <p>{q ? t("Nothing matches “{query}”.", { query: query.trim() }) : t("Nothing matches these filters.")}</p>
           <button
             type="button"
             className="btn"
@@ -313,12 +317,12 @@ export function StrainsView({
               setBuyAgainOnly(false);
             }}
           >
-            Clear filters
+            {t("Clear filters")}
           </button>
         </div>
       ) : (
         <div className="lib" data-open={pageOpen && current ? "page" : "index"}>
-          <nav className="lib-index" aria-label="Strains">
+          <nav className="lib-index" aria-label={t("Strains")}>
             {filtered.map((s, i) => {
               const letter = letterOf(s.strain.name);
               const showLetter = sort === "az" && (i === 0 || letterOf(filtered[i - 1].strain.name) !== letter);
@@ -342,11 +346,9 @@ export function StrainsView({
                       <span className="lib-row-sub num">
                         {formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct)} ·{" "}
                         {s.batch_count === 0 ? (
-                          <span className="lib-nobuys">no buys</span>
+                          <span className="lib-nobuys">{t("no buys")}</span>
                         ) : (
-                          <>
-                            {s.batch_count} {s.batch_count === 1 ? "buy" : "buys"}
-                          </>
+                          tn(s.batch_count, "{n} buy", "{n} buys")
                         )}
                       </span>
                     </span>
@@ -355,15 +357,15 @@ export function StrainsView({
                         className={`lib-row-rating num ${s.rating_source === "batches" ? "from-batches" : ""}`}
                         title={
                           s.rating_source === "own"
-                            ? "Your strain review"
+                            ? t("Your strain review")
                             : s.rating_source === "batches"
-                              ? "Average of its batches; you haven't reviewed the strain"
-                              : "Not rated"
+                              ? t("Average of its batches; you haven't reviewed the strain")
+                              : t("Not rated")
                         }
                       >
                         {s.avg_rating != null ? s.avg_rating.toFixed(1) : "—"}
                       </span>
-                      {s.rebuy && <span className="lib-rebuy">Rebuy</span>}
+                      {s.rebuy && <span className="lib-rebuy">{t("Rebuy##verdict")}</span>}
                     </span>
                   </button>
                 </div>
@@ -479,20 +481,24 @@ function StrainPage({
   );
   const withLabel = s.batches.filter((b) => b.terpenes.length).length;
   const menu: MenuItem[] = [
-    { label: s.strain.review ? "Edit strain review…" : "Rate this strain…", onSelect: onReview },
-    { label: "Rename…", onSelect: onRename },
+    { label: s.strain.review ? t("Edit strain review…") : t("Rate this strain…"), onSelect: onReview },
+    { label: t("Rename…"), onSelect: onRename },
     {
-      label: "Merge into another strain…",
-      hint: "Moves every buy and note to the strain you pick, then removes this one",
+      label: t("Merge into another strain…"),
+      hint: t("Moves every buy and note to the strain you pick, then removes this one"),
       onSelect: () => onMerge(),
     },
     ...(s.batch_count === 0
       ? [
           {
-            label: "Delete strain…",
+            label: t("Delete strain…"),
             danger: true,
             onSelect: () => {
-              if (window.confirm(`Delete ${s.strain.name} from the library? Its notes go too. This can't be undone.`)) {
+              if (
+                window.confirm(
+                  t("Delete {name} from the library? Its notes go too. This can't be undone.", { name: s.strain.name }),
+                )
+              ) {
                 actions.remove(s).catch(() => {});
               }
             },
@@ -554,13 +560,13 @@ function StrainPage({
   const pos = (v: number | null | undefined) => (v != null && v > 0 ? v : null);
   const avgPos = (vals: number[]) => avg(vals.filter((v) => v > 0));
   const scores: [string, number | null, number | null][] = [
-    ["Overall", scoreEntry?.overall ?? null, s.batch_avg_rating],
-    ["Flavour", pos(rv?.flavor_score), avgPos(reviews.map((r) => r.flavor_score))],
-    ["Potency", pos(rv?.potency_score), avgPos(reviews.map((r) => r.potency_score))],
-    ["Smoothness", pos(rv?.smoothness_score), avgPos(reviews.map((r) => r.smoothness_score))],
-    ["Burn", pos(rv?.burn_score), avgPos(reviews.map((r) => r.burn_score ?? 0))],
-    ["Bag appeal", pos(rv?.bag_appeal_score), avgPos(reviews.map((r) => r.bag_appeal_score))],
-    ["Value", pos(rv?.value_score), avgPos(reviews.map((r) => r.value_score))],
+    [t("Overall"), scoreEntry?.overall ?? null, s.batch_avg_rating],
+    [t("Flavour"), pos(rv?.flavor_score), avgPos(reviews.map((r) => r.flavor_score))],
+    [t("Potency"), pos(rv?.potency_score), avgPos(reviews.map((r) => r.potency_score))],
+    [t("Smoothness"), pos(rv?.smoothness_score), avgPos(reviews.map((r) => r.smoothness_score))],
+    [t("Burn"), pos(rv?.burn_score), avgPos(reviews.map((r) => r.burn_score ?? 0))],
+    [t("Bag appeal"), pos(rv?.bag_appeal_score), avgPos(reviews.map((r) => r.bag_appeal_score))],
+    [t("Value"), pos(rv?.value_score), avgPos(reviews.map((r) => r.value_score))],
   ];
 
   // Terpenes: scoped buy or strain average next to the measured range across buys
@@ -597,15 +603,15 @@ function StrainPage({
 
   const slideSubtitle = (b: Batch) =>
     [
-      b.purchase_date ? `Bought ${shortDate(b.purchase_date)}` : "",
+      b.purchase_date ? t("Bought {date}", { date: shortDate(b.purchase_date) }) : "",
       b.grower,
       b.category === "concentrate" && b.concentrate_kind
-        ? formatConcentrateKind(b.concentrate_kind)
+        ? t(formatConcentrateKind(b.concentrate_kind))
         : b.category === "cart" && b.concentrate_kind
-          ? `${formatConcentrateKind(b.concentrate_kind)} Cart`
+          ? t("{kind} Cart", { kind: t(formatConcentrateKind(b.concentrate_kind)) })
           : b.category === "edible" && b.ingestible_kind
-            ? formatIngestibleKind(b.ingestible_kind)
-            : CATEGORY_LABELS[b.category],
+            ? t(formatIngestibleKind(b.ingestible_kind))
+            : t(CATEGORY_LABELS[b.category]),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -650,32 +656,34 @@ function StrainPage({
   return (
     <article className="lib-page" aria-label={s.strain.name}>
       <button type="button" className="btn btn-sm lib-back" onClick={onBack}>
-        ← All strains
+        {t("← All strains")}
       </button>
 
       {(lookalike || s.batch_count === 0) && (
         <div className="callout lib-dupe" role="status">
           {lookalike ? (
             <p>
-              Looks like <b>{lookalike.strain.name}</b> (
-              {lookalike.batch_count} {lookalike.batch_count === 1 ? "buy" : "buys"}). If it's the same strain, merge
-              this one into it.
+              {tx("Looks like {name} ({buys}). If it's the same strain, merge this one into it.", {
+                name: <b>{lookalike.strain.name}</b>,
+                buys: tn(lookalike.batch_count, "{n} buy", "{n} buys"),
+              })}
             </p>
           ) : (
             <p>
-              No buys left on this strain, probably from a rename or a typo that was fixed on the jar. Delete it, or
-              merge its notes into the right strain.
+              {t(
+                "No buys left on this strain, probably from a rename or a typo that was fixed on the jar. Delete it, or merge its notes into the right strain.",
+              )}
             </p>
           )}
           <span className="callout-actions">
             {lookalike && (
               <button type="button" className="btn btn-sm btn-primary" onClick={() => onMerge(lookalike.strain.id)}>
-                Merge into {lookalike.strain.name}
+                {t("Merge into {name}", { name: lookalike.strain.name })}
               </button>
             )}
             {!lookalike && (
               <button type="button" className="btn btn-sm" onClick={() => onMerge()}>
-                Merge…
+                {t("Merge…")}
               </button>
             )}
             {s.batch_count === 0 && (
@@ -683,7 +691,7 @@ function StrainPage({
                 type="button"
                 className="btn btn-sm btn-danger"
                 onClick={() => {
-                  if (window.confirm(`Delete ${s.strain.name} from the library? Its notes go too.`)) {
+                  if (window.confirm(t("Delete {name} from the library? Its notes go too.", { name: s.strain.name }))) {
                     actions
                       .remove(s)
                       .then(() => onBack())
@@ -691,7 +699,7 @@ function StrainPage({
                   }
                 }}
               >
-                Delete strain
+                {t("Delete strain")}
               </button>
             )}
           </span>
@@ -706,7 +714,7 @@ function StrainPage({
             title: s.strain.name,
             subtitle:
               withLabel > 1
-                ? `Averaged across ${withLabel} buys`
+                ? t("Averaged across {n} buys", { n: withLabel })
                 : formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct),
             strainId: s.strain.id,
             averagedOver: withLabel,
@@ -723,12 +731,12 @@ function StrainPage({
               <span
                 className={`badge ${s.strain.review.rebuy_tier === "staple" || s.strain.review.rebuy_tier === "rebuy" ? "badge-accent" : ""}`}
               >
-                {REBUY_TIER_LABELS[s.strain.review.rebuy_tier as keyof typeof REBUY_TIER_LABELS].label}
+                {t(REBUY_TIER_LABELS[s.strain.review.rebuy_tier as keyof typeof REBUY_TIER_LABELS].label)}
               </span>
             ) : (
               <>
-                {s.rebuy && <span className="badge badge-accent">Would buy again</span>}
-                {s.strain.review && !s.strain.review.would_buy_again && <span className="badge">Wouldn't rebuy</span>}
+                {s.rebuy && <span className="badge badge-accent">{t("Would buy again")}</span>}
+                {s.strain.review && !s.strain.review.would_buy_again && <span className="badge">{t("Wouldn't rebuy")}</span>}
               </>
             )}
           </div>
@@ -736,39 +744,39 @@ function StrainPage({
         <div className="lib-head-end">
           <div className="lib-scores">
             {latestOverall != null && ratedBatches.length > 1 && (
-              <div className="lib-score" aria-label="Latest rating">
+              <div className="lib-score" aria-label={t("Latest rating")}>
                 <span className="lib-score-n num">{(batchScore(ratedBatches[0]) ?? latestOverall).toFixed(1)}</span>
-                <span className="lbl">Latest buy</span>
+                <span className="lbl">{t("Latest buy")}</span>
               </div>
             )}
             <div
               className={`lib-score ${s.rating_source === "batches" ? "lib-score-avg" : ""}`}
-              aria-label={s.rating_source === "own" ? "Your strain review" : "Average of its batches"}
+              aria-label={s.rating_source === "own" ? t("Your strain review") : t("Average of its batches")}
             >
               <span className="lib-score-n num">{s.avg_rating != null ? s.avg_rating.toFixed(1) : "—"}</span>
               <span className="lbl">
                 {s.rating_source === "own"
-                  ? "Your strain review"
+                  ? t("Your strain review")
                   : s.rating_source === "batches"
-                    ? `From ${ratedBatches.length === 1 ? "1 batch" : `${ratedBatches.length} batches`}`
-                    : "Not rated"}
+                    ? tn(ratedBatches.length, "From {n} batch", "From {n} batches")
+                    : t("Not rated")}
               </span>
             </div>
           </div>
-          <MoreMenu items={menu} label="Edit strain" />
+          <MoreMenu items={menu} label={t("Edit strain")} />
         </div>
       </header>
 
       <section
         className={`lib-verdict ${s.strain.review ? "lib-verdict-reviewed" : "lib-verdict-open"}`}
-        aria-label="Strain review"
+        aria-label={t("Strain review")}
       >
         {s.strain.review ? (
           <>
             <div className="lib-verdict-head">
-              <span className="lbl">Your strain review</span>
+              <span className="lbl">{t("Your strain review")}</span>
               <button type="button" className="btn btn-sm" onClick={onReview}>
-                Edit strain review
+                {t("Edit strain review")}
               </button>
             </div>
             {((s.strain.review.time_of_day?.length ?? 0) > 0 ||
@@ -779,32 +787,32 @@ function StrainPage({
               <div className="tn-grid lib-verdict-grid">
                 {(s.strain.review.time_of_day?.length ?? 0) > 0 && (
                   <>
-                    <span className="tn-label">Best time</span>
+                    <span className="tn-label">{t("Best time")}</span>
                     <span className="tn-tags">
                       {s.strain.review.time_of_day!.map((tod) => (
                         <span key={tod} className="tn-tag tn-tag-ink">
-                          {tod}
+                          {t(tod)}
                         </span>
                       ))}
                     </span>
                   </>
                 )}
                 {(s.strain.review.aromas?.length ?? 0) > 0 && (
-                  <GroupedTagLine label="Signature aroma" tags={s.strain.review.aromas!} />
+                  <GroupedTagLine label={t("Signature aroma")} tags={s.strain.review.aromas!} />
                 )}
                 {(s.strain.review.flavors?.length ?? 0) > 0 && (
-                  <GroupedTagLine label="Signature taste" tags={s.strain.review.flavors!} />
+                  <GroupedTagLine label={t("Signature taste")} tags={s.strain.review.flavors!} />
                 )}
                 {s.strain.review.effects.length > 0 && (
-                  <TagLine label="Effects" tags={s.strain.review.effects} />
+                  <TagLine label={t("Effects")} tags={s.strain.review.effects} />
                 )}
                 {s.strain.review.negatives.length > 0 && (
                   <>
-                    <span className="tn-label">Downsides</span>
+                    <span className="tn-label">{t("Downsides")}</span>
                     <span className="tn-tags">
                       {s.strain.review.negatives.map((e) => (
                         <span key={e} className="tn-tag tn-tag-danger">
-                          {e}
+                          {t(e)}
                         </span>
                       ))}
                     </span>
@@ -819,34 +827,41 @@ function StrainPage({
               (s.strain.review.aromas?.length ?? 0) === 0 &&
               (s.strain.review.flavors?.length ?? 0) === 0 &&
               (s.strain.review.time_of_day?.length ?? 0) === 0 && (
-                <p className="lib-fine">A score only. Add time of day, palate, effects or notes whenever you like.</p>
+                <p className="lib-fine">{t("A score only. Add time of day, palate, effects or notes whenever you like.")}</p>
               )}
           </>
         ) : (
           <>
             <div className="lib-verdict-text">
-              <span className="lbl">{s.batch_avg_rating != null ? "From batches" : "Not rated yet"}</span>
+              <span className="lbl">{s.batch_avg_rating != null ? t("From batches") : t("Not rated yet")}</span>
               <p>
                 {s.batch_avg_rating != null
-                  ? "You haven't reviewed this strain. The score is the average of its batches, so one bad jar still moves it."
-                  : "You haven't reviewed this strain yet."}
+                  ? t(
+                      "You haven't reviewed this strain. The score is the average of its batches, so one bad jar still moves it.",
+                    )
+                  : t("You haven't reviewed this strain yet.")}
               </p>
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={onReview}>
-              Rate this strain
+              {t("Rate this strain")}
             </button>
           </>
         )}
       </section>
 
       {ratedBatches.length > 0 && (
-        <section className="lib-batches" aria-label="Batches">
+        <section className="lib-batches" aria-label={t("Batches")}>
           <div className="lib-batches-h">
             <span className="lbl">
-              Batches · {batches.length} bought
-              {s.batch_avg_rating != null ? ` · batch average ${s.batch_avg_rating.toFixed(1)}` : ""}
+              {[
+                t("Batches"),
+                tn(batches.length, "{n} bought", "{n} bought##plural"),
+                s.batch_avg_rating != null ? t("batch average {avg}", { avg: s.batch_avg_rating.toFixed(1) }) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
-            {s.strain.review && <span className="lib-fine">These don't change your strain review.</span>}
+            {s.strain.review && <span className="lib-fine">{t("These don't change your strain review.")}</span>}
           </div>
           <div className="lib-batch-chips">
             {batches.map((b) => {
@@ -859,16 +874,22 @@ function StrainPage({
                   key={b.id}
                   type="button"
                   className={`lib-batch ${low ? "low" : ""} ${effectiveScope === b.id ? "on" : ""}`}
-                  title={low ? "Well under your score for the strain" : undefined}
+                  title={low ? t("Well under your score for the strain") : undefined}
                   onClick={() => setScope(effectiveScope === b.id ? "all" : b.id)}
                 >
                   <span className="lib-batch-n num">{n != null ? n.toFixed(1) : "—"}</span>
                   <span className="lib-batch-body">
-                    <span className="lib-batch-t">{b.grower || "Unknown producer"}</span>
+                    <span className="lib-batch-t">{b.grower || t("Unknown producer")}</span>
                     <span className="lib-batch-s">
                       {shortDate(b.purchase_date)}
-                      {n == null ? " · not reviewed" : ""}
-                      {batchFlaws.length ? ` · ${batchFlaws.slice(0, 3).join(", ").toLowerCase()}` : ""}
+                      {n == null ? ` · ${t("not reviewed")}` : ""}
+                      {batchFlaws.length
+                        ? ` · ${batchFlaws
+                            .slice(0, 3)
+                            .map((flaw) => t(flaw))
+                            .join(", ")
+                            .toLowerCase()}`
+                        : ""}
                     </span>
                     {bNum && <span className="lib-batch-code num">{bNum}</span>}
                   </span>
@@ -881,39 +902,39 @@ function StrainPage({
 
       <dl className="lib-stats">
         <div>
-          <dt className="lbl">Buys</dt>
+          <dt className="lbl">{t("Buys")}</dt>
           <dd className="num">{s.batch_count}</dd>
         </div>
         <div>
-          <dt className="lbl">Spent</dt>
+          <dt className="lbl">{t("Spent")}</dt>
           <dd className="num">{formatMoney(s.total_spent, currency)}</dd>
         </div>
         <div>
-          <dt className="lbl">Sessions</dt>
+          <dt className="lbl">{t("Sessions")}</dt>
           <dd className="num">{s.total_hits}</dd>
         </div>
         <div>
-          <dt className="lbl">Last bought</dt>
+          <dt className="lbl">{t("Last bought")}</dt>
           <dd>{last ? shortDate(last) : "—"}</dd>
         </div>
         <div>
-          <dt className="lbl">Buy again</dt>
+          <dt className="lbl">{t("Buy again")}</dt>
           <dd className="num">
-            {reviews.length > 0 ? `${s.buy_again_count} of ${reviews.length}` : "—"}
+            {reviews.length > 0 ? t("{count} of {total}", { count: s.buy_again_count, total: reviews.length }) : "—"}
           </dd>
         </div>
       </dl>
 
       {batches.length > 1 && (
         <div className="lib-scope">
-          <span className="lbl">Showing</span>
-          <div className="segmented" role="group" aria-label="Which buy">
+          <span className="lbl">{t("Showing")}</span>
+          <div className="segmented" role="group" aria-label={t("Which buy")}>
             <button
               type="button"
               className={`segmented-btn ${effectiveScope === "all" ? "active" : ""}`}
               onClick={() => setScope("all")}
             >
-              All buys
+              {t("All buys")}
             </button>
             {batches.map((b) => (
               <button
@@ -933,14 +954,14 @@ function StrainPage({
         <section className="lib-photos-sec">
           <div className="lib-h lib-h-row">
             <span>
-              Photos{" "}
+              {t("Photos")}{" "}
               <small>
                 {shownPhotoItems.length > 0
                   ? scoped
-                    ? `${shownPhotoItems.length} on ${buyLabel(scoped)}`
+                    ? t("{n} on {buy}", { n: shownPhotoItems.length, buy: buyLabel(scoped) })
                     : batches.length > 1
-                      ? `${shownPhotoItems.length} across your buys · click to zoom`
-                      : `${shownPhotoItems.length} ${shownPhotoItems.length === 1 ? "photo" : "photos"} · click to zoom`
+                      ? t("{n} across your buys · click to zoom", { n: shownPhotoItems.length })
+                      : tn(shownPhotoItems.length, "{n} photo · click to zoom", "{n} photos · click to zoom")
                   : ""}
               </small>
             </span>
@@ -951,7 +972,7 @@ function StrainPage({
                 disabled={uploadingPhotos}
                 onClick={() => photoInputRef.current?.click()}
               >
-                {uploadingPhotos ? "Saving…" : "+ Add photo"}
+                {uploadingPhotos ? t("Saving…") : t("+ Add photo")}
               </button>
             )}
           </div>
@@ -976,7 +997,11 @@ function StrainPage({
                       index: idx,
                     })
                   }
-                  aria-label={`View photo ${idx + 1} of ${shownPhotoItems.length} for ${s.strain.name}`}
+                  aria-label={t("View photo {index} of {total} for {name}", {
+                    index: idx + 1,
+                    total: shownPhotoItems.length,
+                    name: s.strain.name,
+                  })}
                 >
                   <span className="lib-photo-frame">
                     <PhotoThumb
@@ -987,7 +1012,7 @@ function StrainPage({
                   </span>
                   {!scoped && batches.length > 1 && (
                     <span className="lib-photo-cap num">
-                      {shortDate(item.batch.purchase_date) || item.batch.grower || "Buy"}
+                      {shortDate(item.batch.purchase_date) || item.batch.grower || t("Buy##noun")}
                     </span>
                   )}
                 </button>
@@ -995,7 +1020,13 @@ function StrainPage({
             </div>
           ) : (
             <p className="lib-fine">
-              No photos on {scoped ? "this buy" : "this strain"} yet. Tap <b>+ Add photo</b> to attach a bud or label shot.
+              {scoped
+                ? tx("No photos on this buy yet. Tap {button} to attach a bud or label shot.", {
+                    button: <b>{t("+ Add photo")}</b>,
+                  })
+                : tx("No photos on this strain yet. Tap {button} to attach a bud or label shot.", {
+                    button: <b>{t("+ Add photo")}</b>,
+                  })}
             </p>
           )}
         </section>
@@ -1004,14 +1035,14 @@ function StrainPage({
       <div className="lib-cols">
         <section>
           <h3 className="lib-h">
-            Scores
+            {t("Scores")}
             <small>
               {scoped
                 ? batchRefLabel(scoped)
                 : entryCount > 1
                   ? latestRated && batchNumber(latestRated)
-                    ? `${batchNumber(latestRated)} next to your average`
-                    : "latest buy next to your average"
+                    ? t("{batch} next to your average", { batch: batchNumber(latestRated) })
+                    : t("latest buy next to your average")
                   : scoreBatch
                     ? batchRefLabel(scoreBatch)
                     : ""}
@@ -1021,8 +1052,8 @@ function StrainPage({
             <div className="lib-scoregrid">
               <div className="lib-scorehead">
                 <span />
-                <span>{scoped ? "This buy" : "Latest"}</span>
-                <span>Average</span>
+                <span>{scoped ? t("This buy") : t("Latest")}</span>
+                <span>{t("Average")}</span>
               </div>
               {scores.map(([label, v, mean]) => {
                 const d = v != null && mean != null ? v - mean : 0;
@@ -1031,8 +1062,8 @@ function StrainPage({
                     <span>{label}</span>
                     <span className="num latest">
                       {v != null ? v.toFixed(1) : "—"}
-                      {d >= 0.3 && <i className="up" aria-label="above your average"> ▲</i>}
-                      {d <= -0.3 && <i className="down" aria-label="below your average"> ▼</i>}
+                      {d >= 0.3 && <i className="up" aria-label={t("above your average")}> ▲</i>}
+                      {d <= -0.3 && <i className="down" aria-label={t("below your average")}> ▼</i>}
                     </span>
                     <span className="num muted">{mean != null ? mean.toFixed(1) : "—"}</span>
                   </div>
@@ -1041,23 +1072,25 @@ function StrainPage({
             </div>
           ) : (
             <p className="lib-fine">
-              {scoped ? "This buy isn't rated yet." : "Rate a buy or add a quick check-in to start scoring this strain."}
+              {scoped
+                ? t("This buy isn't rated yet.")
+                : t("Rate a buy or add a quick check-in to start scoring this strain.")}
             </p>
           )}
         </section>
 
         <section>
           <h3 className="lib-h">
-            Terpenes
+            {t("Terpenes")}
             <small>
               {terpRows.length > 0
                 ? scoped
-                  ? `${batchRefLabel(scoped)} label`
+                  ? t("{batch} label", { batch: batchRefLabel(scoped) })
                   : spread
-                    ? `averaged across ${labelled.length} buys`
+                    ? t("averaged across {n} buys", { n: labelled.length })
                     : labelled[0]
-                      ? `${batchRefLabel(labelled[0])} label`
-                      : "from the label"
+                      ? t("{batch} label", { batch: batchRefLabel(labelled[0]) })
+                      : t("from the label")
                 : ""}
             </small>
           </h3>
@@ -1068,7 +1101,7 @@ function StrainPage({
                   <div className="tbar" key={r.name} style={{ "--terp": terpColorVar(r.name) } as CSSProperties}>
                     <span className="tbar-name">
                       <i className="terp-dot" aria-hidden="true" />
-                      {r.name}
+                      {t(r.name)}
                     </span>
                     <span className="tbar-track">
                       {r.pct > 0 && (
@@ -1087,7 +1120,7 @@ function StrainPage({
                         </>
                       )}
                     </span>
-                    <span className="tbar-pct num">{r.pct > 0 ? `${r.pct.toFixed(2)}%` : "dominant, no %"}</span>
+                    <span className="tbar-pct num">{r.pct > 0 ? `${r.pct.toFixed(2)}%` : t("dominant, no %")}</span>
                   </div>
                 ))}
               </div>
@@ -1095,22 +1128,22 @@ function StrainPage({
                 <div className="tbar-legend lib-fine">
                   <span>
                     <i className="k-fill" />
-                    {scoped ? "this buy" : "strain average"}
+                    {scoped ? t("this buy") : t("strain average")}
                   </span>
                   <span>
                     <i className="k-range" />
-                    low to high
+                    {t("low to high")}
                   </span>
                   <span>
                     <i className="k-avg" />
-                    average
+                    {t("average")}
                   </span>
                 </div>
               )}
             </>
           ) : (
             <p className="lib-fine">
-              {scoped && labelled.length ? "No terpenes on this buy's label." : "No terpene data logged yet."}
+              {scoped && labelled.length ? t("No terpenes on this buy's label.") : t("No terpene data logged yet.")}
             </p>
           )}
         </section>
@@ -1119,7 +1152,7 @@ function StrainPage({
       {spread && (
         <section>
           <h3 className="lib-h">
-            Terpenes by buy <small>one clock per label · click for the breakdown</small>
+            {t("Terpenes by buy")} <small>{t("one clock per label · click for the breakdown")}</small>
           </h3>
           <div className="lib-clocks">
             {labelled.map((b) => (
@@ -1138,7 +1171,7 @@ function StrainPage({
                 <figcaption>
                   <b>{shortDate(b.purchase_date)}</b>
                   <span className="muted num">
-                    {b.total_terps_pct != null ? `${b.total_terps_pct.toFixed(2)}% total` : b.grower || " "}
+                    {b.total_terps_pct != null ? t("{pct}% total", { pct: b.total_terps_pct.toFixed(2) }) : b.grower || " "}
                   </span>
                 </figcaption>
               </figure>
@@ -1158,18 +1191,18 @@ function StrainPage({
       />
 
       <section>
-        <h3 className="lib-h">History</h3>
+        <h3 className="lib-h">{t("History")}</h3>
         <div className="table-wrap">
           <table className="hist-table">
             <thead>
               <tr>
-                <th className="h-date">Bought</th>
-                <th>Grower</th>
-                <th className="h-form">Form</th>
+                <th className="h-date">{t("Bought")}</th>
+                <th>{t("Grower")}</th>
+                <th className="h-form">{t("Form")}</th>
                 <th className="h-n h-thc">THC</th>
-                <th className="h-n h-paid">Paid</th>
-                <th className="h-n">Rating</th>
-                <th className="h-act" aria-label="Review" />
+                <th className="h-n h-paid">{t("Paid")}</th>
+                <th className="h-n">{t("Rating")}</th>
+                <th className="h-act" aria-label={t("Review")} />
               </tr>
             </thead>
             <tbody>
@@ -1323,8 +1356,8 @@ function JournalLogSection({
     <section className="jlog-sec">
       <div className="jlog-head">
         <div className="lib-h" style={{ margin: 0 }}>
-          Journal &amp; tasting log{" "}
-          <small>{scoped ? buyLabel(scoped) : counts.all ? "every review, sesh, first impression & note" : ""}</small>
+          {t("Journal & tasting log")}{" "}
+          <small>{scoped ? buyLabel(scoped) : counts.all ? t("every review, sesh, first impression & note") : ""}</small>
         </div>
         <div className="jlog-actions">
           {defaultBatch && (
@@ -1333,7 +1366,7 @@ function JournalLogSection({
               className={`btn btn-sm ${composer === "sesh" ? "btn-primary" : ""}`}
               onClick={() => setComposer((c) => (c === "sesh" ? "none" : "sesh"))}
             >
-              + Live sesh
+              {t("+ Live sesh")}
             </button>
           )}
           {targetReviewBatch && (
@@ -1347,7 +1380,7 @@ function JournalLogSection({
                 })
               }
             >
-              + Batch review
+              {t("+ Batch review")}
             </button>
           )}
           {canAddFirstImpression && (
@@ -1356,7 +1389,7 @@ function JournalLogSection({
               className={`btn btn-sm ${composer === "nose" ? "btn-primary" : ""}`}
               onClick={openFirstImpressionComposer}
             >
-              + First impression
+              {t("+ First impression")}
             </button>
           )}
           <button
@@ -1364,7 +1397,7 @@ function JournalLogSection({
             className={`btn btn-sm ${composer === "note" ? "btn-primary" : ""}`}
             onClick={() => setComposer((c) => (c === "note" ? "none" : "note"))}
           >
-            + Note
+            {t("+ Note")}
           </button>
         </div>
       </div>
@@ -1399,7 +1432,7 @@ function JournalLogSection({
           }}
         >
           <div className="jlog-comp-head">
-            <b>Log first impression</b>
+            <b>{t("Log first impression")}</b>
             {batches.length > 1 && (
               <select
                 className="select"
@@ -1420,11 +1453,11 @@ function JournalLogSection({
               </select>
             )}
           </div>
-          <span className="fld-label">Aroma · on crack of jar</span>
+          <span className="fld-label">{t("Aroma · on crack of jar")}</span>
           <FlavorDrawer selected={noseAromas} onChange={setNoseAromas} terpenes={targetNoseBatch.terpenes} />
           {conditionTagsForCategory(targetNoseBatch.category, settings).length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <span className="fld-label">Condition on arrival</span>
+              <span className="fld-label">{t("Condition on arrival")}</span>
               <div className="chips">
                 {conditionTagsForCategory(targetNoseBatch.category, settings).map((tag) => {
                   const on = noseFlaws.includes(tag);
@@ -1438,7 +1471,7 @@ function JournalLogSection({
                         setNoseFlaws(on ? noseFlaws.filter((x) => x !== tag) : [...noseFlaws, tag])
                       }
                     >
-                      {tag}
+                      {t(tag)}
                     </button>
                   );
                 })}
@@ -1450,13 +1483,13 @@ function JournalLogSection({
             className="input"
             maxLength={300}
             style={{ marginTop: 10 }}
-            placeholder="First-impression note on opening the jar…"
+            placeholder={t("First-impression note on opening the jar…")}
             value={noseNote}
             onChange={(e) => setNoseNote(e.target.value)}
           />
           <div className="ci-foot">
             <button type="button" className="btn btn-sm" onClick={() => setComposer("none")}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="button"
@@ -1464,7 +1497,7 @@ function JournalLogSection({
               disabled={noseBusy || (noseAromas.length === 0 && noseFlaws.length === 0 && !noseNote.trim())}
               onClick={() => void submitNewFirstImpression()}
             >
-              {noseBusy ? "Saving…" : "Save first impression"}
+              {noseBusy ? t("Saving…") : t("Save first impression")}
             </button>
           </div>
         </div>
@@ -1473,18 +1506,18 @@ function JournalLogSection({
       {composer === "note" && (
         <div className="jlog-composer">
           <div className="jlog-comp-head">
-            <b>Add dated note</b>
+            <b>{t("Add dated note")}</b>
             {batches.length > 0 && (
               <select
                 className="select"
-                aria-label="Note scope"
+                aria-label={t("Note scope")}
                 value={noteTarget}
                 onChange={(e) => setNoteTarget(e.target.value)}
               >
-                <option value="strain">Whole strain ({strain.strain.name})</option>
+                <option value="strain">{t("Whole strain ({name})", { name: strain.strain.name })}</option>
                 {batches.map((b) => (
                   <option key={b.id} value={b.id}>
-                    Jar: {buyLabel(b)}
+                    {t("Jar: {buy}", { buy: buyLabel(b) })}
                   </option>
                 ))}
               </select>
@@ -1494,7 +1527,7 @@ function JournalLogSection({
             className="textarea"
             rows={2}
             maxLength={4000}
-            placeholder="Where this works best, cure change, pairing, or reminder…"
+            placeholder={t("Where this works best, cure change, pairing, or reminder…")}
             value={noteBody}
             onChange={(e) => setNoteBody(e.target.value)}
             onKeyDown={(e) => {
@@ -1506,7 +1539,7 @@ function JournalLogSection({
           />
           <div className="ci-foot">
             <button type="button" className="btn btn-sm" onClick={() => setComposer("none")}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="button"
@@ -1514,21 +1547,21 @@ function JournalLogSection({
               disabled={noteBusy || !noteBody.trim()}
               onClick={() => void submitNewNote()}
             >
-              {noteBusy ? "Saving…" : "Save note"}
+              {noteBusy ? t("Saving…") : t("Save note")}
             </button>
           </div>
         </div>
       )}
 
       {entries.length > 0 && (
-        <div className="jlog-filters" role="tablist" aria-label="Filter journal entries">
+        <div className="jlog-filters" role="tablist" aria-label={t("Filter journal entries")}>
           {(
             [
-              ["all", "All", counts.all],
-              ["review", "Batch reviews", counts.review],
-              ["sesh", "Live sesh", counts.sesh],
-              ["nose", "First impressions", counts.nose],
-              ["notes", "Notes", counts.notes],
+              ["all", t("All"), counts.all],
+              ["review", t("Batch reviews"), counts.review],
+              ["sesh", t("Live sesh"), counts.sesh],
+              ["nose", t("First impressions"), counts.nose],
+              ["notes", t("Notes"), counts.notes],
             ] as [JournalFilter, string, number][]
           ).map(([key, label, count]) => (
             <button
@@ -1549,8 +1582,8 @@ function JournalLogSection({
       {filteredEntries.length === 0 ? (
         <p className="lib-fine">
           {entries.length === 0
-            ? "No tasting entries or notes yet. Log a Live sesh, Batch review, First impression, or Note above."
-            : "No entries match this filter."}
+            ? t("No tasting entries or notes yet. Log a Live sesh, Batch review, First impression, or Note above.")
+            : t("No entries match this filter.")}
         </p>
       ) : (
         <div className="jlog-list">
@@ -1579,9 +1612,9 @@ function TagLine({ label, tags }: { label: string; tags: string[] }) {
     <>
       <span className="tn-label">{label}</span>
       <span className="tn-tags">
-        {tags.map((t) => (
-          <span className="tn-tag" key={t}>
-            {t}
+        {tags.map((tag) => (
+          <span className="tn-tag" key={tag}>
+            {t(tag)}
           </span>
         ))}
       </span>
@@ -1726,14 +1759,14 @@ function JournalEntryRow({
 
   const kindLabel =
     entry.kind === "review"
-      ? "Batch review"
+      ? t("Batch review")
       : entry.kind === "sesh"
-        ? "Live sesh"
+        ? t("Live sesh")
         : entry.kind === "nose"
-          ? "First impression"
+          ? t("First impression")
           : entry.kind === "jar_note"
-            ? "Jar note"
-            : "Strain note";
+            ? t("Jar note")
+            : t("Strain note");
 
   if (editing && entry.kind === "sesh" && rawCheckin && entry.batch) {
     return (
@@ -1765,13 +1798,13 @@ function JournalEntryRow({
       >
         <div className="tn-head">
           <b>{shortDate(entry.date)}</b>
-          <span className="tn-kind">Edit first impression</span>
+          <span className="tn-kind">{t("Edit first impression")}</span>
         </div>
-        <span className="fld-label">Aroma · on crack of jar</span>
+        <span className="fld-label">{t("Aroma · on crack of jar")}</span>
         <FlavorDrawer selected={noseAromas} onChange={setNoseAromas} terpenes={entry.batch.terpenes} />
         {condTags.length > 0 && (
           <div style={{ marginTop: 10 }}>
-            <span className="fld-label">Condition on arrival</span>
+            <span className="fld-label">{t("Condition on arrival")}</span>
             <div className="chips">
               {condTags.map((tag) => {
                 const on = noseFlaws.includes(tag);
@@ -1785,7 +1818,7 @@ function JournalEntryRow({
                       setNoseFlaws(on ? noseFlaws.filter((x) => x !== tag) : [...noseFlaws, tag])
                     }
                   >
-                    {tag}
+                    {t(tag)}
                   </button>
                 );
               })}
@@ -1797,13 +1830,13 @@ function JournalEntryRow({
           className="input"
           maxLength={300}
           style={{ marginTop: 10 }}
-          placeholder="First-impression note…"
+          placeholder={t("First-impression note…")}
           value={noseNote}
           onChange={(e) => setNoseNote(e.target.value)}
         />
         <div className="ci-foot">
           <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -1811,7 +1844,7 @@ function JournalEntryRow({
             disabled={busy}
             onClick={() => void saveFirstImpressionEdit()}
           >
-            {busy ? "Saving…" : "Save first impression"}
+            {busy ? t("Saving…") : t("Save first impression")}
           </button>
         </div>
       </div>
@@ -1823,18 +1856,18 @@ function JournalEntryRow({
       <div className="tn-entry tn-entry-edit">
         <div className="tn-head">
           <b>{noteStamp(entry.date)}</b>
-          <span className="tn-kind">Edit note</span>
+          <span className="tn-kind">{t("Edit note")}</span>
           {batches.length > 0 && (
             <select
               className="select"
-              aria-label="Note scope"
+              aria-label={t("Note scope")}
               value={noteScope}
               onChange={(e) => setNoteScope(e.target.value)}
             >
-              <option value="strain">Whole strain ({strain.strain.name})</option>
+              <option value="strain">{t("Whole strain ({name})", { name: strain.strain.name })}</option>
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  Jar: {buyLabel(b)}
+                  {t("Jar: {buy}", { buy: buyLabel(b) })}
                 </option>
               ))}
             </select>
@@ -1855,7 +1888,7 @@ function JournalEntryRow({
         />
         <div className="ci-foot">
           <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -1863,22 +1896,22 @@ function JournalEntryRow({
             disabled={busy || !noteDraft.trim()}
             onClick={() => void saveNoteEdit()}
           >
-            {busy ? "Saving…" : "Save note"}
+            {busy ? t("Saving…") : t("Save note")}
           </button>
         </div>
       </div>
     );
   }
 
-  const t = entry.tasting;
-  const subScores = t?.scores
+  const tt = entry.tasting;
+  const subScores = tt?.scores
     ? ([
-        ["Flavour", t.scores.flavor],
-        ["Potency", t.scores.potency],
-        ["Smoothness", t.scores.smoothness],
-        ["Burn", t.scores.burn],
-        ["Bag appeal", t.scores.bag_appeal],
-        ["Value", t.scores.value],
+        [t("Flavour"), tt.scores.flavor],
+        [t("Potency"), tt.scores.potency],
+        [t("Smoothness"), tt.scores.smoothness],
+        [t("Burn"), tt.scores.burn],
+        [t("Bag appeal"), tt.scores.bag_appeal],
+        [t("Value"), tt.scores.value],
       ] as [string, number][]).filter(([, v]) => v > 0)
     : [];
 
@@ -1887,32 +1920,32 @@ function JournalEntryRow({
       <div className="tn-head">
         <b>{entry.kind === "strain_note" || entry.kind === "jar_note" ? noteStamp(entry.date) : shortDate(entry.date)}</b>
         <span className={`tn-kind tn-kind-${entry.kind}`}>{kindLabel}</span>
-        {t?.label && <span className="badge">{t.label}</span>}
-        {t?.mixSummary ? (
-          <span className="badge badge-accent">{t.mixSummary}</span>
+        {tt?.label && <span className="badge">{tt.label}</span>}
+        {tt?.mixSummary ? (
+          <span className="badge badge-accent">{tt.mixSummary}</span>
         ) : (
           entry.batch &&
           (showBuy || entry.kind === "jar_note") && (
             <span className="muted">{buyLabel(entry.batch)}</span>
           )
         )}
-        {t?.method && <span className="badge">{formatMethodLabel(t.method)}</span>}
-        {t?.setupNote && <span className="muted">{t.setupNote}</span>}
-        {t?.trend && <span className="muted">{TREND_LABELS[t.trend]}</span>}
-        {t?.overall != null && <span className="tn-score num">{t.overall.toFixed(1)}</span>}
-        {t?.wouldBuyAgain != null && (
-          <span className={`badge ${t.wouldBuyAgain ? "badge-accent" : ""}`}>
-            {t.wouldBuyAgain ? "Rebuy" : "Pass"}
+        {tt?.method && <span className="badge">{t(formatMethodLabel(tt.method))}</span>}
+        {tt?.setupNote && <span className="muted">{tt.setupNote}</span>}
+        {tt?.trend && <span className="muted">{t(TREND_LABELS[tt.trend])}</span>}
+        {tt?.overall != null && <span className="tn-score num">{tt.overall.toFixed(1)}</span>}
+        {tt?.wouldBuyAgain != null && (
+          <span className={`badge ${tt.wouldBuyAgain ? "badge-accent" : ""}`}>
+            {tt.wouldBuyAgain ? t("Rebuy##verdict") : t("Pass##verdict")}
           </span>
         )}
         <span className="tn-head-actions">
           {confirmDelete ? (
             <span className="tn-confirm">
               <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
-                Keep
+                {t("Keep")}
               </button>
               <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => void handleDelete()}>
-                {busy ? "…" : "Delete"}
+                {busy ? "…" : t("Delete")}
               </button>
             </span>
           ) : (
@@ -1928,10 +1961,10 @@ function JournalEntryRow({
                   }
                 }}
               >
-                Edit
+                {t("Edit")}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setConfirmDelete(true)}>
-                Delete
+                {t("Delete")}
               </button>
             </>
           )}
@@ -1949,11 +1982,11 @@ function JournalEntryRow({
       )}
 
       {entry.note?.body && <q>{entry.note.body}</q>}
-      {t?.note && <q>{t.note}</q>}
+      {tt?.note && <q>{tt.note}</q>}
 
-      {t?.moments && t.moments.length > 0 && (
+      {tt?.moments && tt.moments.length > 0 && (
         <div className="tn-moments">
-          {t.moments.map((m, i) => (
+          {tt.moments.map((m, i) => (
             <span key={`${m.time}-${i}`} className="tn-moment-chip">
               {m.time && <b className="num">{m.time}</b>} {m.text}
             </span>
@@ -1961,13 +1994,13 @@ function JournalEntryRow({
         </div>
       )}
 
-      {t && (
+      {tt && (
         <div className="tn-grid">
-          <GroupedTagLine label="Aroma" tags={t.aromas} />
-          <GroupedTagLine label="Taste" tags={t.tastes} />
-          <TagLine label="Effects" tags={t.effects} />
-          <TagLine label="Condition" tags={t.budFlaws ?? []} />
-          <TagLine label="Downsides" tags={t.negatives} />
+          <GroupedTagLine label={t("Aroma")} tags={tt.aromas} />
+          <GroupedTagLine label={t("Taste")} tags={tt.tastes} />
+          <TagLine label={t("Effects")} tags={tt.effects} />
+          <TagLine label={t("Condition")} tags={tt.budFlaws ?? []} />
+          <TagLine label={t("Downsides")} tags={tt.negatives} />
         </div>
       )}
     </div>
@@ -1993,7 +2026,7 @@ function HistoryRows({
         {shortDate(b.purchase_date)}
         {b.harvest_date && (
           <div className="t-sub">
-            {DATE_KIND_LABELS[b.date_kind]} {shortDate(b.harvest_date)}
+            {t(DATE_KIND_LABELS[b.date_kind])} {shortDate(b.harvest_date)}
           </div>
         )}
       </td>
@@ -2004,7 +2037,7 @@ function HistoryRows({
               type="button"
               className="jar-photo t-photo"
               onClick={() => onZoomPhotos(b, 0)}
-              aria-label={`View ${b.photos.length} ${b.photos.length === 1 ? "photo" : "photos"} from this buy`}
+              aria-label={tn(b.photos.length, "View {n} photo from this buy", "View {n} photos from this buy")}
             >
               <PhotoThumb
                 filename={b.photos[0]}
@@ -2015,19 +2048,19 @@ function HistoryRows({
             </button>
           )}
           <div className="t-strain-text">
-            <div className="t-name">{b.grower || "Unknown grower"}</div>
+            <div className="t-name">{b.grower || t("Unknown grower")}</div>
             {b.dispensary && <div className="t-sub">{b.dispensary}</div>}
           </div>
         </div>
       </td>
       <td className="h-form">
         {b.category === "concentrate" && b.concentrate_kind
-          ? formatConcentrateKind(b.concentrate_kind)
+          ? t(formatConcentrateKind(b.concentrate_kind))
           : b.category === "cart" && b.concentrate_kind
-            ? `${formatConcentrateKind(b.concentrate_kind)} Cart`
+            ? t("{kind} Cart", { kind: t(formatConcentrateKind(b.concentrate_kind)) })
             : b.category === "edible" && b.ingestible_kind
-              ? formatIngestibleKind(b.ingestible_kind)
-              : CATEGORY_LABELS[b.category]}
+              ? t(formatIngestibleKind(b.ingestible_kind))
+              : t(CATEGORY_LABELS[b.category])}
         {b.product_name && b.product_name.toLowerCase() !== b.strain_name.toLowerCase() && (
           <div className="t-sub">{b.product_name}</div>
         )}
@@ -2045,7 +2078,7 @@ function HistoryRows({
       </td>
       <td className="h-act">
         <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b)}>
-          {revCount > 1 ? "Reviews" : r ? "Edit" : "Rate"}
+          {revCount > 1 ? t("Reviews") : r ? t("Edit") : t("Rate")}
         </button>
       </td>
     </tr>
