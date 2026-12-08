@@ -32,7 +32,8 @@
     ],
     "compression": "maximum",
     "electronLanguages": [
-      "en-US"
+      "en-US",
+      "fr"
     ],
     "afterPack": "scripts/after-pack.cjs",
     "electronFuses": {

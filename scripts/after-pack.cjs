@@ -22,7 +22,8 @@ module.exports = async function afterPack(context) {
   const localesDir = path.join(appOutDir, "locales");
   if (fs.existsSync(localesDir)) {
     for (const file of fs.readdirSync(localesDir)) {
-      if (file.endsWith(".pak") && file.toLowerCase() !== "en-us.pak") {
+      // Keep the languages the app itself speaks, so date pickers and right-click menus match.
+      if (file.endsWith(".pak") && !["en-us.pak", "fr.pak"].includes(file.toLowerCase())) {
         fs.rmSync(path.join(localesDir, file), { force: true });
       }
     }

@@ -12,11 +12,18 @@
     />
     <meta name="theme-color" content="#0A0F0D" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#F2F5F3" media="(prefers-color-scheme: light)" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="TerpJar" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <!--
+      use-credentials: a paired phone proves itself with a cookie, and browsers
+      fetch the manifest without cookies unless told otherwise. Without this the
+      server answers 401 and Chrome on Android never offers "Install app".
+    -->
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
     <title>TerpJar</title>
   </head>
   <body>
