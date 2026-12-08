@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "./Icons";
+import { ChevronLeft, ChevronRight, Trash2, X } from "./Icons";
 import { getPhotoUrl } from "../api/client";
 import { PhotoThumb } from "./PhotoThumb";
 import { t } from "../i18n";
@@ -8,15 +8,19 @@ export interface PhotoSlide {
   filename: string;
   title: string;
   subtitle?: string;
+  /** Jar this photo belongs to. Needed for the viewer's Delete action. */
+  batchId?: string;
 }
 
 interface PhotoViewerProps {
   slides: PhotoSlide[];
   initialIndex?: number;
   onClose: () => void;
+  /** When set, slides carrying a batchId get a Delete action. Resolves true once the photo is gone. */
+  onDelete?: (slide: PhotoSlide) => Promise<boolean>;
 }
 
-export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerProps) {
+export function PhotoViewer({ slides, initialIndex = 0, onClose, onDelete }: PhotoViewerProps) {
   const safeInitial = Math.max(0, Math.min(slides.length - 1, initialIndex));
   const [index, setIndex] = useState(safeInitial);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -24,10 +28,28 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
   const downOnBackdrop = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Filename awaiting a second "Delete" press; tied to the slide so swiping away disarms it.
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const confirmForRef = useRef(confirmFor);
+  confirmForRef.current = confirmFor;
 
   const count = slides.length;
   const activeIndex = count > 0 ? Math.min(index, count - 1) : 0;
   const current = slides[activeIndex];
+  const canDelete = Boolean(onDelete && current?.batchId);
+  const confirming = canDelete && confirmFor === current?.filename;
+
+  async function handleDelete() {
+    if (!onDelete || !current || deleting) return;
+    setDeleting(true);
+    try {
+      await onDelete(current);
+    } finally {
+      setDeleting(false);
+      setConfirmFor(null);
+    }
+  }
 
   function prev() {
     if (count <= 1) return;
@@ -65,7 +87,8 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        onCloseRef.current();
+        if (confirmForRef.current) setConfirmFor(null);
+        else onCloseRef.current();
       } else if (e.key === "ArrowLeft" && count > 1) {
         e.preventDefault();
         setIndex((i) => (i - 1 + count) % count);
@@ -127,6 +150,34 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
                 {t("{n} of {count}", { n: activeIndex + 1, count })}
               </span>
             )}
+            {canDelete &&
+              (confirming ? (
+                <span className="lightbox-confirm">
+                  <span className="lightbox-confirm-q">{t("Delete this photo?")}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={deleting}
+                    onClick={() => void handleDelete()}
+                  >
+                    {deleting ? t("Deleting…") : t("Delete")}
+                  </button>
+                  {/* Keep goes last so it lands under the pointer: a stray double-click cancels, never deletes. */}
+                  <button type="button" className="btn btn-sm" disabled={deleting} onClick={() => setConfirmFor(null)}>
+                    {t("Keep")}
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => setConfirmFor(current.filename)}
+                  aria-label={t("Delete this photo")}
+                >
+                  <Trash2 size={14} />
+                  {t("Delete")}
+                </button>
+              ))}
             <button type="button" className="dlg-close" onClick={onClose} aria-label={t("Close photo viewer")}>
               <X size={16} />
             </button>

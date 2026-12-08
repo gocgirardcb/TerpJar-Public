@@ -47,6 +47,7 @@ interface StashViewProps {
   onOpenNotes: (batch: Batch) => void;
   onMarkEmpty: (batchId: string) => Promise<void>;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
+  onRemovePhoto: (batchId: string, filename: string) => Promise<boolean>;
   /** Each strain's Library score, shown beside the batch's own review. */
   strainScores: Map<string, StrainScore>;
   onOpenStrain: (strainId: string) => void;
@@ -86,6 +87,7 @@ export function StashView({
   onOpenNotes,
   onMarkEmpty,
   onAddPhotos,
+  onRemovePhoto,
   strainScores,
   onOpenStrain,
   onLoadSample,
@@ -117,9 +119,23 @@ export function StashView({
         filename,
         title: batchTitle(b),
         subtitle,
+        batchId: b.id,
       })),
       index: startIndex,
     });
+  }
+
+  async function handleDeleteSlide(slide: PhotoSlide): Promise<boolean> {
+    if (!slide.batchId) return false;
+    const ok = await onRemovePhoto(slide.batchId, slide.filename);
+    if (ok) {
+      setViewer((v) => {
+        if (!v) return v;
+        const slides = v.slides.filter((x) => !(x.batchId === slide.batchId && x.filename === slide.filename));
+        return slides.length > 0 ? { ...v, slides } : null;
+      });
+    }
+    return ok;
   }
 
   function promptAddPhotos(b: Batch) {
@@ -416,6 +432,7 @@ export function StashView({
           slides={viewer.slides}
           initialIndex={viewer.index}
           onClose={() => setViewer(null)}
+          onDelete={handleDeleteSlide}
         />
       )}
     </>
