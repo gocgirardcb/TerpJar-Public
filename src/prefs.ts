@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { ThemeFamily } from "./theme";
+import { getLang, getLocale, t } from "./i18n";
 
 /**
  * Per-device display preferences. They live in localStorage beside the theme
@@ -89,28 +90,28 @@ export const DEFAULT_PREFS: Prefs = {
 /** Accent swatches per theme; "default" is the theme's own ink. */
 export const ACCENTS: Record<ThemeFamily, { id: Accent; label: string; light: string; dark: string }[]> = {
   fieldguide: [
-    { id: "default", label: "Cobalt", light: "#2340c8", dark: "#7088ff" },
-    { id: "alt1", label: "Forest", light: "#17663f", dark: "#4fbf86" },
-    { id: "alt2", label: "Oxblood", light: "#a02b2b", dark: "#f07a6a" },
-    { id: "ink", label: "Ink", light: "#111111", dark: "#f2f2ee" },
+    { id: "default", label: t("Cobalt"), light: "#2340c8", dark: "#7088ff" },
+    { id: "alt1", label: t("Forest"), light: "#17663f", dark: "#4fbf86" },
+    { id: "alt2", label: t("Oxblood"), light: "#a02b2b", dark: "#f07a6a" },
+    { id: "ink", label: t("Ink"), light: "#111111", dark: "#f2f2ee" },
   ],
   ledger: [
-    { id: "default", label: "Amber", light: "#b86b00", dark: "#f2a33a" },
-    { id: "alt1", label: "Teal", light: "#2f7f6f", dark: "#5fc4ad" },
-    { id: "alt2", label: "Plum", light: "#7a3f8f", dark: "#c08ad6" },
-    { id: "ink", label: "Ink", light: "#1c1b19", dark: "#e8e3d6" },
+    { id: "default", label: t("Amber"), light: "#b86b00", dark: "#f2a33a" },
+    { id: "alt1", label: t("Teal"), light: "#2f7f6f", dark: "#5fc4ad" },
+    { id: "alt2", label: t("Plum"), light: "#7a3f8f", dark: "#c08ad6" },
+    { id: "ink", label: t("Ink"), light: "#1c1b19", dark: "#e8e3d6" },
   ],
   gage: [
-    { id: "default", label: "Signal", light: "#e85002", dark: "#ff5e0e" },
-    { id: "alt1", label: "Braun Amber", light: "#c78d00", dark: "#f5b81d" },
-    { id: "alt2", label: "Leica Red", light: "#c92a2a", dark: "#ff4d4d" },
-    { id: "ink", label: "Graphite", light: "#18191c", dark: "#eceef2" },
+    { id: "default", label: t("Signal"), light: "#e85002", dark: "#ff5e0e" },
+    { id: "alt1", label: t("Braun Amber"), light: "#c78d00", dark: "#f5b81d" },
+    { id: "alt2", label: t("Leica Red"), light: "#c92a2a", dark: "#ff4d4d" },
+    { id: "ink", label: t("Graphite"), light: "#18191c", dark: "#eceef2" },
   ],
   draftsman: [
-    { id: "default", label: "Cyanotype", light: "#0057b8", dark: "#f5c400" },
-    { id: "alt1", label: "Redline", light: "#d12c1f", dark: "#ff6b57" },
-    { id: "alt2", label: "Surveyor", light: "#0d7a5f", dark: "#38d9a9" },
-    { id: "ink", label: "Technical", light: "#0c1720", dark: "#e6f0fa" },
+    { id: "default", label: t("Cyanotype"), light: "#0057b8", dark: "#f5c400" },
+    { id: "alt1", label: t("Redline"), light: "#d12c1f", dark: "#ff6b57" },
+    { id: "alt2", label: t("Surveyor"), light: "#0d7a5f", dark: "#38d9a9" },
+    { id: "ink", label: t("Technical"), light: "#0c1720", dark: "#e6f0fa" },
   ],
 };
 
@@ -242,10 +243,13 @@ export function clearLegacyCustomSubNotes(): void {
 // them without a hook; App calls applyFormatPrefs whenever prefs change.
 let dateStyle: DateStyle = DEFAULT_PREFS.dateStyle;
 let clock: Clock = DEFAULT_PREFS.clock;
-const DATE_SHORT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
-const DATE_DAYFIRST = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const TIME_24 = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-const TIME_12 = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+// English keeps its two fixed orders (month first, day first). Other languages have one natural
+// order, so both styles use the page's own locale.
+const english = getLang() === "en";
+const DATE_SHORT = new Intl.DateTimeFormat(english ? "en-US" : getLocale(), { month: "short", day: "numeric", year: "numeric" });
+const DATE_DAYFIRST = new Intl.DateTimeFormat(english ? "en-GB" : getLocale(), { day: "numeric", month: "short", year: "numeric" });
+const TIME_24 = new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit", hour12: false });
+const TIME_12 = new Intl.DateTimeFormat(english ? "en-US" : getLocale(), { hour: "numeric", minute: "2-digit", hour12: true });
 
 export function applyFormatPrefs(p: Prefs) {
   dateStyle = p.dateStyle;
@@ -277,10 +281,10 @@ export function hourMark(h: number) {
 
 /** An hour in a sentence: "18:00" / "6 pm". */
 export function spokenHour(h: number) {
-  if (clock === "24h") return `${String(h).padStart(2, "0")}:00`;
-  if (h === 0) return "midnight";
-  if (h === 12) return "noon";
-  return h < 12 ? `${h} am` : `${h - 12} pm`;
+  if (clock === "24h") return t("{h}:00", { h: String(h).padStart(2, "0") });
+  if (h === 0) return t("midnight");
+  if (h === 12) return t("noon");
+  return h < 12 ? t("{h} am", { h }) : t("{h} pm", { h: h - 12 });
 }
 
 export const PrefsContext = createContext<Prefs>(DEFAULT_PREFS);

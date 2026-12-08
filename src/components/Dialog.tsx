@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { t } from "../i18n";
 
 interface DialogProps {
   title: ReactNode;
@@ -36,7 +37,7 @@ export function Dialog({
   footer,
   onSubmit,
   isDirty,
-  dirtyMessage = "Discard your changes?",
+  dirtyMessage = t("Discard your changes?"),
   onClose,
   children,
 }: DialogProps) {
@@ -118,7 +119,7 @@ export function Dialog({
         <h2 id={titleId}>{title}</h2>
         {subtitle && <p className="dlg-sub">{subtitle}</p>}
       </div>
-      <button type="button" className="dlg-close" onClick={() => closeRef.current()} aria-label="Close">
+      <button type="button" className="dlg-close" onClick={() => closeRef.current()} aria-label={t("Close")}>
         <span aria-hidden="true">×</span>
       </button>
     </header>

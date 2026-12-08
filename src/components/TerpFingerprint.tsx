@@ -4,6 +4,7 @@ import { BUILTIN_CLOCK_TERPENES, CLOCK_FAMILIES, CORE_TERPENES, TERPENE_INFO, ca
 import { NAMED_LEN, jarClock, type ClockModel, type Spoke } from "../clock";
 import type { NoseMark } from "../nose";
 import { usePrefs } from "../prefs";
+import { t } from "../i18n";
 
 // Every terpene with a --terp-<name> colour in the stylesheet
 const COLOURED = new Set<string>([...CORE_TERPENES, ...BUILTIN_CLOCK_TERPENES, "Valencene", "Guaiol", "Eucalyptol"]);
@@ -158,25 +159,26 @@ interface TerpFingerprintProps {
 
 function oxfordList(items: string[]): string {
   if (items.length <= 1) return items[0] ?? "";
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  return t("{list} and {last}", { list: items.slice(0, -1).join(", "), last: items[items.length - 1] });
 }
 
 function dialAriaLabel(model: ClockModel, nose?: NoseMark[]): string {
   const lit = [...model.spokes, ...model.off].filter((s) => s.kind !== "none");
   let base: string;
   if (lit.length === 0) {
-    base = "No terpene data";
+    base = t("No terpene data");
   } else if (!model.total && lit.every((s) => s.kind === "named")) {
-    base = `Terpene clock: ${oxfordList(lit.map((s) => s.name))} named as dominant, no percentages`;
+    base = t("Terpene clock: {list} named as dominant, no percentages", { list: oxfordList(lit.map((s) => t(s.name))) });
   } else {
     const parts = lit.map((s) =>
-      s.kind === "measured" ? `${s.name} ${(s.pct ?? 0).toFixed(2)}%` : `${s.name} (dominant, no %)`,
+      s.kind === "measured"
+        ? t("{name} {pct}%", { name: t(s.name), pct: (s.pct ?? 0).toFixed(2) })
+        : t("{name} (dominant, no %)", { name: t(s.name) }),
     );
-    base = `Terpene clock: ${parts.join(", ")}`;
+    base = t("Terpene clock: {list}", { list: parts.join(", ") });
   }
   if (nose && nose.length > 0) {
-    base += `. You noted: ${nose.map((m) => m.word).join(", ")}`;
+    base = t("{summary}. You noted: {words}", { summary: base, words: nose.map((m) => t(m.word)).join(", ") });
   }
   return base;
 }
@@ -184,9 +186,10 @@ function dialAriaLabel(model: ClockModel, nose?: NoseMark[]): string {
 function spokeSubline(sp: Spoke, total?: number): string {
   if (sp.kind === "none") return "—";
   if (total) {
-    return `${sp.kind === "measured" ? `avg ${(sp.pct ?? 0).toFixed(2)}%` : "no %"} · ${sp.over ?? 0} of ${total}`;
+    const share = t("{count} of {total}", { count: sp.over ?? 0, total });
+    return `${sp.kind === "measured" ? t("avg {pct}%", { pct: (sp.pct ?? 0).toFixed(2) }) : t("no %")} · ${share}`;
   }
-  return sp.kind === "measured" ? `${(sp.pct ?? 0).toFixed(2)}%` : "dominant, no %";
+  return sp.kind === "measured" ? `${(sp.pct ?? 0).toFixed(2)}%` : t("dominant, no %");
 }
 
 export function TerpFingerprint({
@@ -247,7 +250,7 @@ export function TerpFingerprint({
             stroke={f.color}
             strokeWidth={3}
           >
-            <title>{f.label}</title>
+            <title>{t(f.label)}</title>
           </path>
         ))}
 
@@ -300,7 +303,7 @@ export function TerpFingerprint({
                 dominantBaseline="middle"
               >
                 <tspan x={lx} dy="-0.45em">
-                  {sp.name}
+                  {t(sp.name)}
                 </tspan>
                 <tspan className="fp-label-pct" x={lx} dy="1.15em">
                   {spokeSubline(sp, m.total)}
@@ -319,12 +322,12 @@ export function TerpFingerprint({
           stroke="var(--ink)"
           strokeWidth={4}
         >
-          <title>{words.join(", ")}</title>
+          <title>{words.map((w) => t(w)).join(", ")}</title>
         </path>
       ))}
       {hasInnerRing && (
         <circle cx={cx} cy={cy} r={innerRingR} fill="none" stroke="var(--ink)" strokeWidth={2.5}>
-          <title>{offClockNose.map((n) => n.word).join(", ")}</title>
+          <title>{offClockNose.map((n) => t(n.word)).join(", ")}</title>
         </circle>
       )}
 
@@ -345,8 +348,8 @@ export function TerpFingerprint({
     <button
       type="button"
       className="fp-btn"
-      aria-label={`Terpene fingerprint for ${detail.title}: open the breakdown`}
-      title="Open the terpene breakdown"
+      aria-label={t("Terpene fingerprint for {name}: open the breakdown", { name: detail.title })}
+      title={t("Open the terpene breakdown")}
       onClick={(e) => {
         // Cards underneath have their own click (tagging a jar on Today)
         e.stopPropagation();

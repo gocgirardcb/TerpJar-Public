@@ -20,6 +20,7 @@ import {
   methodsForCategory,
   unitForMethod,
 } from "../types/domain";
+import { t, tx } from "../i18n";
 import { usePrefs } from "../prefs";
 import { entriesOf } from "../tasting";
 import { FlavorDrawer } from "./FlavorDrawer";
@@ -28,15 +29,15 @@ import { shortDate } from "./JarParts";
 export const SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 const TRENDS: [CheckInTrend, string][] = [
-  ["better", "Better"],
-  ["same", "Same"],
-  ["faded", "Faded"],
+  ["better", t("Better")],
+  ["same", t("Same")],
+  ["faded", t("Faded")],
 ];
 
 export const TREND_LABELS: Record<string, string> = {
-  better: "Better than last time",
-  same: "Same as last time",
-  faded: "Faded since last time",
+  better: t("Better than last time"),
+  same: t("Same as last time"),
+  faded: t("Faded since last time"),
 };
 
 export interface SeshMixDraft {
@@ -361,7 +362,7 @@ export function CheckInForm({
       }
       onCancel();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save live sesh review.");
+      setError(err instanceof Error ? err.message : t("Could not save live sesh review."));
       setBusy(false);
     }
   }
@@ -373,9 +374,9 @@ export function CheckInForm({
   const days = daysSince(primaryBatch.purchase_date);
   const context = [
     primaryBatch.grower,
-    `bought ${shortDate(primaryBatch.purchase_date)}`,
-    days != null ? `day ${days}` : "",
-    last ? `last entry ${shortDate(last.date)}` : "first sesh",
+    t("bought {date}", { date: shortDate(primaryBatch.purchase_date) }),
+    days != null ? t("day {n}", { n: days }) : "",
+    last ? t("last entry {date}", { date: shortDate(last.date) }) : t("first sesh"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -407,22 +408,22 @@ export function CheckInForm({
     >
       <div className="sesh-top-bar">
         <p className="ci-context">
-          <b>{isEditing ? "Edit live sesh" : "Live sesh"}</b> · {context}
+          <b>{isEditing ? t("Edit live sesh") : t("Live sesh")}</b> · {context}
         </p>
       </div>
 
       {linkedHitLabel && effectiveLinkedHitId && (
         <div className="sesh-linked-pill">
-          Linked to logged hit: <b>{linkedHitLabel}</b> (won&apos;t double-deduct stash)
+          {tx("Linked to logged hit: {hit} (won't double-deduct stash)", { hit: <b>{linkedHitLabel}</b> })}
         </div>
       )}
 
       {(poolBatches.length > 1 || canMix) && (
         <div className="ci-row sesh-jar-row">
-          <span className="ci-label">What&apos;s in the sesh</span>
+          <span className="ci-label">{t("What's in the sesh")}</span>
           <div className="sesh-jar-controls">
             {canMix && (
-              <div className="segmented" role="radiogroup" aria-label="Session jar count">
+              <div className="segmented" role="radiogroup" aria-label={t("Session jar count")}>
                 <button
                   type="button"
                   role="radio"
@@ -430,7 +431,7 @@ export function CheckInForm({
                   className={`segmented-btn ${seshScope === "single" ? "active" : ""}`}
                   onClick={() => setSeshScope("single")}
                 >
-                  Single jar
+                  {t("Single jar")}
                 </button>
                 <button
                   type="button"
@@ -447,14 +448,14 @@ export function CheckInForm({
                     }
                   }}
                 >
-                  Herb + Concentrate Mix
+                  {t("Herb + Concentrate Mix")}
                 </button>
               </div>
             )}
             <div className="sesh-pickers">
               <select
                 className="input"
-                aria-label={seshScope === "mix" ? "Flower jar" : "Jar"}
+                aria-label={seshScope === "mix" ? t("Flower jar") : t("Jar")}
                 value={primaryBatch.id}
                 onChange={(e) => handleSelectPrimaryBatch(e.target.value)}
               >
@@ -462,14 +463,14 @@ export function CheckInForm({
                   <option key={b.id} value={b.id}>
                     {batchTitle(b)}
                     {b.grower ? ` · ${b.grower}` : ""}
-                    {b.status !== "active" ? ` (${b.status})` : ""}
+                    {b.status !== "active" ? ` (${t(b.status)})` : ""}
                   </option>
                 ))}
               </select>
               {seshScope === "mix" && concBatches.length > 0 && (
                 <select
                   className="input"
-                  aria-label="Concentrate jar"
+                  aria-label={t("Concentrate jar")}
                   value={partnerBatch?.id ?? ""}
                   onChange={(e) => setPartnerId(e.target.value)}
                 >
@@ -489,7 +490,7 @@ export function CheckInForm({
       )}
 
       <div className="ci-row">
-        <span className="ci-label">Method &amp; setup</span>
+        <span className="ci-label">{t("Method & setup")}</span>
         <div className="sesh-method-col">
           <div className="chips">
             {methodOptions.map((m) => (
@@ -506,7 +507,7 @@ export function CheckInForm({
                   }
                 }}
               >
-                {formatMethodLabel(m)}
+                {t(formatMethodLabel(m))}
               </button>
             ))}
           </div>
@@ -514,7 +515,7 @@ export function CheckInForm({
             type="text"
             className="input"
             maxLength={120}
-            placeholder="Temp / setup note (optional, e.g. 505°F quartz, 190°C Venty)…"
+            placeholder={t("Temp / setup note (optional, e.g. 505°F quartz, 190°C Venty)…")}
             value={setupNote}
             onChange={(e) => setSetupNote(e.target.value)}
           />
@@ -523,7 +524,7 @@ export function CheckInForm({
 
       {!isEditing && !effectiveLinkedHitId && onLogHitAndSave && (
         <div className="ci-row">
-          <span className="ci-label">Stash deduction</span>
+          <span className="ci-label">{t("Stash deduction")}</span>
           <div className="sesh-deduct">
             <label className="sesh-deduct-toggle">
               <input
@@ -531,12 +532,12 @@ export function CheckInForm({
                 checked={deductHit}
                 onChange={(e) => setDeductHit(e.target.checked)}
               />
-              <span>Also log a hit &amp; deduct from stash when saving</span>
+              <span>{t("Also log a hit & deduct from stash when saving")}</span>
             </label>
             {deductHit && (
               <div className="sesh-deduct-fields">
                 <label>
-                  <span>{seshScope === "mix" ? "Flower (g) per hit" : `Amount (${methodUnit}) per hit`}</span>
+                  <span>{seshScope === "mix" ? t("Flower (g) per hit") : t("Amount ({unit}) per hit", { unit: methodUnit })}</span>
                   <input
                     type="number"
                     className="input num"
@@ -551,7 +552,7 @@ export function CheckInForm({
                 </label>
                 {seshScope === "mix" && partnerBatch && (
                   <label>
-                    <span>Concentrate (g)</span>
+                    <span>{t("Concentrate (g)")}</span>
                     <input
                       type="number"
                       className="input num"
@@ -563,7 +564,7 @@ export function CheckInForm({
                   </label>
                 )}
                 <label>
-                  <span>Count</span>
+                  <span>{t("Count")}</span>
                   <input
                     type="number"
                     className="input num"
@@ -581,8 +582,8 @@ export function CheckInForm({
       )}
 
       <div className="ci-row">
-        <span className="ci-label">Sesh rating</span>
-        <div className="steps steps-sesh" role="radiogroup" aria-label="Sesh rating">
+        <span className="ci-label">{t("Sesh rating")}</span>
+        <div className="steps steps-sesh" role="radiogroup" aria-label={t("Sesh rating")}>
           <button
             type="button"
             role="radio"
@@ -590,7 +591,7 @@ export function CheckInForm({
             className={`step step-unrated ${overall === 0 ? "on" : ""}`}
             onClick={() => setOverall(0)}
           >
-            Unrated
+            {t("Unrated")}
           </button>
           {SCORE_STEPS.map((s) => {
             const on = overall > 0 && Math.abs(overall - s) < 0.01;
@@ -612,8 +613,8 @@ export function CheckInForm({
 
       {lastScore != null && (
         <div className="ci-row">
-          <span className="ci-label">Since last time</span>
-          <div className="segmented" role="radiogroup" aria-label="Since last time">
+          <span className="ci-label">{t("Since last time")}</span>
+          <div className="segmented" role="radiogroup" aria-label={t("Since last time")}>
             {TRENDS.map(([value, label]) => (
               <button
                 key={value}
@@ -631,7 +632,7 @@ export function CheckInForm({
       )}
 
       <div className="ci-row">
-        <span className="ci-label">Aroma</span>
+        <span className="ci-label">{t("Aroma")}</span>
         <FlavorDrawer
           selected={aromas}
           onChange={setAromas}
@@ -642,14 +643,14 @@ export function CheckInForm({
       </div>
       <div className="ci-row">
         <span className="ci-label">
-          Taste
+          {t("Taste")}
           {aromas.length > 0 && (
             <button
               type="button"
               className="linkish ci-copy"
               onClick={() => setTastes([...aromas])}
             >
-              same as aroma
+              {t("same as aroma")}
             </button>
           )}
         </span>
@@ -663,7 +664,7 @@ export function CheckInForm({
       </div>
 
       <div className="ci-row">
-        <span className="ci-label">Effects</span>
+        <span className="ci-label">{t("Effects")}</span>
         <div className="chips">
           {EFFECT_TAGS.map((tag) => {
             const on = effects.includes(tag);
@@ -675,7 +676,7 @@ export function CheckInForm({
                 className={`chip ${on ? "selected" : ""}`}
                 onClick={() => toggleTag(effects, setEffects, tag)}
               >
-                {tag}
+                {t(tag)}
               </button>
             );
           })}
@@ -683,7 +684,7 @@ export function CheckInForm({
       </div>
 
       <div className="ci-row">
-        <span className="ci-label">Downsides</span>
+        <span className="ci-label">{t("Downsides")}</span>
         <div className="chips">
           {NEGATIVE_TAGS.map((tag) => {
             const on = negatives.includes(tag);
@@ -695,7 +696,7 @@ export function CheckInForm({
                 className={`chip ${on ? "selected-danger" : ""}`}
                 onClick={() => toggleTag(negatives, setNegatives, tag)}
               >
-                {tag}
+                {t(tag)}
               </button>
             );
           })}
@@ -704,14 +705,14 @@ export function CheckInForm({
 
       <div className="ci-row">
         <label className="ci-label" htmlFor={`ci-note-${primaryBatch.id}`}>
-          Sesh note
+          {t("Sesh note")}
         </label>
         <textarea
           id={`ci-note-${primaryBatch.id}`}
           className="textarea"
           rows={2}
           maxLength={1000}
-          placeholder="Orange peel still louder than last week, smooth low-temp finish…"
+          placeholder={t("Orange peel still louder than last week, smooth low-temp finish…")}
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -725,19 +726,23 @@ export function CheckInForm({
             </span>
           ) : (
             <span className="lib-fine">
-              {isEditing ? "Updating existing sesh entry." : last ? "Started from recent nose/taste tags." : "Ctrl+Enter saves."}
+              {isEditing
+                ? t("Updating existing sesh entry.")
+                : last
+                  ? t("Started from recent nose/taste tags.")
+                  : t("Ctrl+Enter saves.")}
             </span>
           )}
           {onFullReview && (
             <button type="button" className="btn btn-sm" onClick={onFullReview}>
-              Batch review…
+              {t("Batch review…")}
             </button>
           )}
           <button type="button" className="btn btn-sm" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>
-            {busy ? "Saving…" : isEditing ? "Save sesh" : "Save live sesh"}
+            {busy ? t("Saving…") : isEditing ? t("Save sesh") : t("Save live sesh")}
           </button>
         </div>
       )}

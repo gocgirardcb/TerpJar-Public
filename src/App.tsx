@@ -67,6 +67,7 @@ import { TerpenesView } from "./views/TerpenesView";
 import { AnalyticsView } from "./views/AnalyticsView";
 import { SettingsView } from "./views/SettingsView";
 import { FingerprintContext, type FingerprintDetail } from "./components/TerpFingerprint";
+import { t, tn } from "./i18n";
 
 let earlyDesktopBootstrap: Promise<BootstrapPayload> | null =
   api.isDesktop() ? api.bootstrap() : null;
@@ -175,7 +176,7 @@ export function App() {
       // A toast that offers something stays long enough to be read and clicked
       window.setTimeout(
         () => {
-          setToasts((prev) => prev.filter((t) => t.id !== id));
+          setToasts((prev) => prev.filter((toast) => toast.id !== id));
         },
         action ? 9000 : 3800,
       );
@@ -217,7 +218,7 @@ export function App() {
               setPaired(false);
               return null;
             }
-            pushToast("error", err instanceof Error ? err.message : "Could not load TerpJar data.");
+            pushToast("error", err instanceof Error ? err.message : t("Could not load TerpJar data."));
             return null;
           }
         } while (loadDirtyRef.current);
@@ -272,7 +273,7 @@ export function App() {
       (hit) => {
         pushToast(
           "success",
-          `Logged 1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+          t("Logged 1 {method} · {strain}", { method: formatMethodLabel(hit.method), strain: hit.strain_name }),
         );
       },
     );
@@ -349,7 +350,7 @@ export function App() {
     clearPrefs();
     handlePrefs(DEFAULT_PREFS);
     handleThemeFamily("fieldguide");
-    pushToast("info", "Display preferences on this device are back to their defaults.");
+    pushToast("info", t("Display preferences on this device are back to their defaults."));
   }, [handlePrefs, handleThemeFamily, pushToast]);
 
   async function handleToggleTheme() {
@@ -377,7 +378,7 @@ export function App() {
       const { hit, batch, pools } = await runWithSyncSuppressed(() => api.logHit(payload));
       setData((prev) => applyLoggedHitToData(prev, hit, batch, pools));
       pushToast("success", `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`, {
-        label: "Review sesh",
+        label: t("Review sesh"),
         run: () =>
           setReviewDialog({
             mode: "sesh",
@@ -389,7 +390,7 @@ export function App() {
       });
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not log hit.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not log hit."));
     } finally {
       quickHitBusyRef.current = false;
       setQuickHitBusy(false);
@@ -414,9 +415,13 @@ export function App() {
       setData((prev) => applyLoggedHitToData(prev, hit, batch, pools));
       pushToast(
         "success",
-        `Logged ${hit.count}× ${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
+        t("Logged {count}× {method} · {strain}", {
+          count: hit.count,
+          method: formatMethodLabel(hit.method),
+          strain: hit.strain_name,
+        }),
         {
-          label: "Review sesh",
+          label: t("Review sesh"),
           run: () =>
             setReviewDialog({
               mode: "sesh",
@@ -429,7 +434,7 @@ export function App() {
       );
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not log session.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not log session."));
       throw err;
     }
   }
@@ -438,11 +443,16 @@ export function App() {
     try {
       const pools = await runWithSyncSuppressed(() => api.setPoolTotal(category, remainingAmount));
       setData((prev) => (prev ? { ...prev, pools } : prev));
-      const label = category === "flower" ? "Flower" : "Concentrate";
-      pushToast("success", `${label} stash total updated to ${remainingAmount.toFixed(2)} g.`);
+      const amount = remainingAmount.toFixed(2);
+      pushToast(
+        "success",
+        category === "flower"
+          ? t("Flower stash total updated to {amount} g.", { amount })
+          : t("Concentrate stash total updated to {amount} g.", { amount }),
+      );
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not update stash total.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not update stash total."));
       throw err;
     }
   }
@@ -461,10 +471,10 @@ export function App() {
           ),
         };
       });
-      pushToast("info", "Hit undone and stash amount restored.");
+      pushToast("info", t("Hit undone and stash amount restored."));
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not undo hit.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not undo hit."));
     }
   }
 
@@ -482,13 +492,21 @@ export function App() {
       : created;
     const prevBatches = dataRef.current?.batches ?? [];
     const combinedBatches = [seededBatch, ...prevBatches];
-    let clockSuffix = "";
-    if (firstNose && firstNose.aromas.length > 0 && seededBatch.terpenes.length > 0) {
-      const top = strongestSmell(combinedBatches, seededBatch.terpenes);
-      if (top) clockSuffix = ` · your nose: ${top.terpene} → ${top.word}`;
-    }
+    const top =
+      firstNose && firstNose.aromas.length > 0 && seededBatch.terpenes.length > 0
+        ? strongestSmell(combinedBatches, seededBatch.terpenes)
+        : null;
     setData((prev) => (prev ? { ...prev, batches: [seededBatch, ...prev.batches] } : prev));
-    pushToast("success", `Added ${batchTitle(seededBatch)} to your stash${clockSuffix}.`);
+    pushToast(
+      "success",
+      top
+        ? t("Added {name} to your stash · your nose: {terpene} → {word}.", {
+            name: batchTitle(seededBatch),
+            terpene: t(top.terpene),
+            word: t(top.word),
+          })
+        : t("Added {name} to your stash.", { name: batchTitle(seededBatch) }),
+    );
     void loadData();
   }
 
@@ -511,7 +529,7 @@ export function App() {
       return updated;
     });
     setData((prev) => replaceBatchInData(prev, b));
-    pushToast("success", `Updated ${batchTitle(b)}.`);
+    pushToast("success", t("Updated {name}.", { name: batchTitle(b) }));
     void loadData();
   }
 
@@ -525,11 +543,11 @@ export function App() {
       setData((prev) => replaceBatchInData(prev, updated));
       pushToast(
         "success",
-        `Added ${saved.length} ${saved.length === 1 ? "photo" : "photos"} to ${batchTitle(latest)}.`,
+        tn(saved.length, "Added {n} photo to {name}.", "Added {n} photos to {name}.", { name: batchTitle(latest) }),
       );
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not add photo.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not add photo."));
     }
   }
 
@@ -548,10 +566,10 @@ export function App() {
           ),
         };
       });
-      pushToast("info", "Batch deleted.");
+      pushToast("info", t("Batch deleted."));
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Delete failed.");
+      pushToast("error", err instanceof Error ? err.message : t("Delete failed."));
     }
   }
 
@@ -575,10 +593,10 @@ export function App() {
           ),
         };
       });
-      pushToast("info", `Active item set to ${batchTitle(b)}.`);
+      pushToast("info", t("Active item set to {name}.", { name: batchTitle(b) }));
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not pin jar.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not pin jar."));
     }
   }
 
@@ -609,21 +627,26 @@ export function App() {
         const rem = res.remaining_active_in_pool ?? 0;
         pushToast(
           "info",
-          `${res.strain_name} marked finished · ${rem} active ${rem === 1 ? "jar" : "jars"} left in stash.`,
+          tn(
+            rem,
+            "{strain} marked finished · {n} active jar left in stash.",
+            "{strain} marked finished · {n} active jars left in stash.",
+            { strain: res.strain_name },
+          ),
         );
       } else {
         setCalibrationResult(res);
       }
       void loadData();
     } catch (err) {
-      pushToast("error", err instanceof Error ? err.message : "Could not mark batch empty.");
+      pushToast("error", err instanceof Error ? err.message : t("Could not mark batch empty."));
     }
   }
 
   async function handleApplyCalibration(method: string, newDose: number, unit: string) {
     const saved = await runWithSyncSuppressed(() => api.applyCalibration(method, newDose, unit));
     setData((prev) => (prev ? { ...prev, settings: saved } : prev));
-    pushToast("success", `Updated default dose to ${newDose}.`);
+    pushToast("success", t("Updated default dose to {dose}.", { dose: newDose }));
     void loadData();
   }
 
@@ -647,16 +670,19 @@ export function App() {
       const patched = updatedBatches.find((x) => x.id === input.batch_id)!;
       setData((prev) => replaceBatchInData(prev, patched));
     }
-    let clockSuffix = "";
-    if (cur && input.aromas.length > 0 && targetBatch && targetBatch.terpenes.length > 0) {
-      const top = strongestSmell(updatedBatches, targetBatch.terpenes);
-      if (top) clockSuffix = ` · your nose: ${top.terpene} → ${top.word}`;
-    }
+    const top =
+      cur && input.aromas.length > 0 && targetBatch && targetBatch.terpenes.length > 0
+        ? strongestSmell(updatedBatches, targetBatch.terpenes)
+        : null;
+    const savedText = top
+      ? t("Batch review saved · your nose: {terpene} → {word}.", { terpene: t(top.terpene), word: t(top.word) })
+      : t("Batch review saved.");
     // The batch review never changes the strain's own review; offer one when it has none
     const strain = cur?.strains.find((s) => s.batches.some((b) => b.id === input.batch_id));
     if (strain && !strain.strain.review) {
-      pushToast("success", `Batch review saved${clockSuffix}. ${strain.strain.name} has no strain review yet.`, {
-        label: "Rate the strain",
+      const nudge = t("{strain} has no strain review yet.", { strain: strain.strain.name });
+      pushToast("success", `${savedText} ${nudge}`, {
+        label: t("Rate the strain"),
         run: () =>
           setReviewDialog({
             mode: "strain",
@@ -668,8 +694,10 @@ export function App() {
       pushToast(
         "success",
         strain?.strain.review
-          ? `Batch review saved${clockSuffix}. Your strain review stays at ${strain.strain.review.overall_rating.toFixed(1)}.`
-          : `Batch review saved${clockSuffix}.`,
+          ? `${savedText} ${t("Your strain review stays at {rating}.", {
+              rating: strain.strain.review.overall_rating.toFixed(1),
+            })}`
+          : savedText,
       );
     }
     void loadData();
@@ -697,7 +725,7 @@ export function App() {
       const patched: Batch = { ...target, checkins: [checkin, ...target.checkins] };
       return replaceBatchInData(next, patched);
     });
-    pushToast("success", `Logged hit + saved live sesh · ${hit.strain_name}.`);
+    pushToast("success", t("Logged hit + saved live sesh · {strain}.", { strain: hit.strain_name }));
     void loadData();
   }
 
@@ -725,7 +753,7 @@ export function App() {
 
   const handleDeleteReview = useCallback(
     (reviewId: string) =>
-      mutate(() => api.deleteReview(reviewId), "Batch review deleted.", "Couldn't delete batch review."),
+      mutate(() => api.deleteReview(reviewId), t("Batch review deleted."), t("Couldn't delete batch review.")),
     [mutate],
   );
 
@@ -735,66 +763,68 @@ export function App() {
         const st = summary.strain;
         return mutate(
           () => api.updateStrain(st.id, name, st.strain_type, st.lineage, st.notes, st.sativa_pct),
-          `Renamed ${st.name} to ${name}.`,
-          "Couldn't rename the strain.",
+          t("Renamed {from} to {to}.", { from: st.name, to: name }),
+          t("Couldn't rename the strain."),
         );
       },
       merge: (source: StrainSummary, targetId: string) => {
         const target = dataRef.current?.strains.find((x) => x.strain.id === targetId);
         return mutate(
           () => api.mergeStrains(source.strain.id, targetId),
-          `Merged ${source.strain.name} into ${target?.strain.name ?? "the other strain"}.`,
-          "Couldn't merge the strains.",
+          target
+            ? t("Merged {source} into {target}.", { source: source.strain.name, target: target.strain.name })
+            : t("Merged {source} into the other strain.", { source: source.strain.name }),
+          t("Couldn't merge the strains."),
         );
       },
       saveReview: (summary: StrainSummary, review) =>
         mutate(
           () => api.saveStrainReview(summary.strain.id, review),
           review
-            ? `Strain review saved for ${summary.strain.name}.`
-            : `Strain review removed from ${summary.strain.name}.`,
-          "Couldn't save the strain review.",
+            ? t("Strain review saved for {name}.", { name: summary.strain.name })
+            : t("Strain review removed from {name}.", { name: summary.strain.name }),
+          t("Couldn't save the strain review."),
         ),
       remove: (summary: StrainSummary) =>
         mutate(
           () => api.deleteStrain(summary.strain.id),
-          `Removed ${summary.strain.name} from the library.`,
-          "Couldn't delete the strain.",
+          t("Removed {name} from the library.", { name: summary.strain.name }),
+          t("Couldn't delete the strain."),
         ),
       addNote: (strainId: string, body: string) =>
-        mutate(() => api.addNote({ strain_id: strainId }, body), "Note added.", "Couldn't add the note."),
+        mutate(() => api.addNote({ strain_id: strainId }, body), t("Note added."), t("Couldn't add the note.")),
       addJarNote: (batchId: string, body: string) =>
-        mutate(() => api.addNote({ batch_id: batchId }, body), "Jar note added.", "Couldn't add the note."),
+        mutate(() => api.addNote({ batch_id: batchId }, body), t("Jar note added."), t("Couldn't add the note.")),
       updateNote: (
         noteId: string,
         body: string,
         target?: { strain_id: string } | { batch_id: string },
       ) =>
-        mutate(() => api.updateNote(noteId, body, target), "Note updated.", "Couldn't save the note."),
+        mutate(() => api.updateNote(noteId, body, target), t("Note updated."), t("Couldn't save the note.")),
       deleteNote: (noteId: string) =>
-        mutate(() => api.deleteNote(noteId), "Note deleted.", "Couldn't delete the note."),
+        mutate(() => api.deleteNote(noteId), t("Note deleted."), t("Couldn't delete the note.")),
       addCheckin: (input: AddCheckInInput, opts?: { refresh?: boolean }) =>
         mutate(
           () => api.addCheckin(input),
-          input.entry_kind === "nose" ? "First impression saved." : "Live sesh saved.",
-          "Couldn't save the entry.",
+          input.entry_kind === "nose" ? t("First impression saved.") : t("Live sesh saved."),
+          t("Couldn't save the entry."),
           opts,
         ),
       updateCheckin: (checkinId: string, input: UpdateCheckInInput, opts?: { refresh?: boolean }) =>
         mutate(
           () => api.updateCheckin(checkinId, input),
-          input.entry_kind === "nose" ? "First impression updated." : "Live sesh updated.",
-          "Couldn't update the entry.",
+          input.entry_kind === "nose" ? t("First impression updated.") : t("Live sesh updated."),
+          t("Couldn't update the entry."),
           opts,
         ),
       deleteCheckin: (checkinId: string, opts?: { refresh?: boolean }) =>
-        mutate(() => api.deleteCheckin(checkinId), "Entry deleted.", "Couldn't delete the entry.", opts),
+        mutate(() => api.deleteCheckin(checkinId), t("Entry deleted."), t("Couldn't delete the entry."), opts),
       deleteReview: handleDeleteReview,
       updateBatchCondition: (b: Batch, budFlaws: string[], opts?: { refresh?: boolean }) =>
         mutate(
           () => api.updateBatch({ ...batchWithPhotosInput(b, b.photos), bud_flaws: budFlaws }),
-          "Condition updated.",
-          "Couldn't update condition.",
+          t("Condition updated."),
+          t("Couldn't update condition."),
           opts,
         ),
     }),
@@ -806,19 +836,23 @@ export function App() {
       save: (input: SaveTerpeneInput) =>
         mutate(
           () => api.saveTerpene(input),
-          input.original_name ? `${input.name} saved.` : `${input.name} added.`,
-          "Couldn't save the terpene.",
+          input.original_name
+            ? t("{name} saved.", { name: t(input.name) })
+            : t("{name} added.", { name: t(input.name) }),
+          t("Couldn't save the terpene."),
         ),
       /** Resets a built-in to its original notes, or deletes one of your own. */
       remove: (name: string, custom: boolean) =>
         mutate(
           () => api.deleteTerpene(name),
-          custom ? `${name} deleted.` : `${name} is back to its original notes.`,
-          custom ? "Couldn't delete the terpene." : "Couldn't reset the terpene.",
+          custom
+            ? t("{name} deleted.", { name: t(name) })
+            : t("{name} is back to its original notes.", { name: t(name) }),
+          custom ? t("Couldn't delete the terpene.") : t("Couldn't reset the terpene."),
         ),
       /** Saves the smell families and clock spokes; null puts the defaults back. */
       saveLayout: (layout: TerpeneLayout | null) =>
-        mutate(() => api.saveTerpeneLayout(layout), "Clock updated.", "Couldn't save the clock."),
+        mutate(() => api.saveTerpeneLayout(layout), t("Clock updated."), t("Couldn't save the clock.")),
     }),
     [mutate],
   );
@@ -828,13 +862,13 @@ export function App() {
       save: (input: SaveSmellWordInput) =>
         mutate(
           () => api.saveSmellWord(input),
-          input.original_name ? null : `${input.name} added.`,
-          "Couldn't save the smell map.",
+          input.original_name ? null : t("{name} added.", { name: t(input.name) }),
+          t("Couldn't save the smell map."),
         ),
       remove: (name: string) =>
-        mutate(() => api.deleteSmellWord(name), null, "Couldn't update the smell map."),
+        mutate(() => api.deleteSmellWord(name), null, t("Couldn't update the smell map.")),
       resetAll: () =>
-        mutate(() => api.resetSmellWords(), "Smell map reset to defaults.", "Couldn't reset the smell map."),
+        mutate(() => api.resetSmellWords(), t("Smell map reset to defaults."), t("Couldn't reset the smell map.")),
     }),
     [mutate],
   );
@@ -931,7 +965,7 @@ export function App() {
               {!authChecked ? (
                 <div style={{ position: "relative", zIndex: 2, height: "100%", display: "grid", placeItems: "center" }}>
                   <div className="muted" style={{ fontSize: 14 }}>
-                    Connecting to TerpJar...
+                    {t("Connecting to TerpJar...")}
                   </div>
                 </div>
               ) : !paired ? (
@@ -945,7 +979,7 @@ export function App() {
               ) : !data ? (
                 <div style={{ position: "relative", zIndex: 2, height: "100%", display: "grid", placeItems: "center" }}>
                   <div className="muted" style={{ fontSize: 14 }}>
-                    Loading your stash...
+                    {t("Loading your stash...")}
                   </div>
                 </div>
               ) : (
@@ -1032,7 +1066,9 @@ export function App() {
                           ? async () => {
                               if (
                                 !window.confirm(
-                                  "Load the TerpJar sample data pack? You can clear it later in Settings → Data & backup.",
+                                  t(
+                                    "Load the TerpJar sample data pack? You can clear it later in Settings → Data & backup.",
+                                  ),
                                 )
                               ) {
                                 return;
@@ -1040,9 +1076,12 @@ export function App() {
                               try {
                                 const msg = await runWithSyncSuppressed(() => api.loadSampleData());
                                 await loadData();
-                                pushToast("success", `Sample data loaded (${msg.replace(/^Imported\s+/i, "")})`);
+                                pushToast(
+                                  "success",
+                                  t("Sample data loaded ({summary})", { summary: msg.replace(/^Imported\s+/i, "") }),
+                                );
                               } catch (err) {
-                                pushToast("error", err instanceof Error ? err.message : "Could not load sample data.");
+                                pushToast("error", err instanceof Error ? err.message : t("Could not load sample data."));
                               }
                             }
                           : undefined
@@ -1183,7 +1222,7 @@ export function App() {
                   batch={notesBatch}
                   onClose={() => setNotesBatchId(null)}
                   onAdd={(batchId, body) =>
-                    mutate(() => api.addNote({ batch_id: batchId }, body), "Note added.", "Couldn't add the note.")
+                    mutate(() => api.addNote({ batch_id: batchId }, body), t("Note added."), t("Couldn't add the note."))
                   }
                   onUpdate={strainActions.updateNote}
                   onDelete={strainActions.deleteNote}
@@ -1208,7 +1247,7 @@ export function App() {
 
               <ToastStack
                 toasts={toasts}
-                onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+                onDismiss={(id) => setToasts((prev) => prev.filter((toast) => toast.id !== id))}
               />
             </FingerprintContext.Provider>
           </SaveSubNoteContext.Provider>

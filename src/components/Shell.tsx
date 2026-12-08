@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 import type { Batch, StashPools } from "../types/domain";
 import { batchTitle, formatAmount } from "../types/domain";
+import { t, tn } from "../i18n";
 
 export type NavTab = "dashboard" | "stash" | "strains" | "terpenes" | "analytics" | "settings";
 
 const NAV_ITEMS: { id: NavTab; label: string; short: string }[] = [
-  { id: "dashboard", label: "Today", short: "Today" },
-  { id: "stash", label: "Jars", short: "Jars" },
-  { id: "strains", label: "Library", short: "Library" },
-  { id: "terpenes", label: "Terpenes", short: "Terps" },
-  { id: "analytics", label: "Insights", short: "Insights" },
-  { id: "settings", label: "Settings", short: "Settings" },
+  { id: "dashboard", label: t("Today"), short: t("Today##dock") },
+  { id: "stash", label: t("Jars"), short: t("Jars##dock") },
+  { id: "strains", label: t("Library"), short: t("Library##dock") },
+  { id: "terpenes", label: t("Terpenes"), short: t("Terps") },
+  { id: "analytics", label: t("Insights"), short: t("Insights##dock") },
+  { id: "settings", label: t("Settings"), short: t("Settings##dock") },
 ];
 
 interface ShellProps {
@@ -72,10 +73,10 @@ export function Shell({
 
   return (
     <div className="app-shell">
-      <aside className="rail" aria-label="Primary navigation">
+      <aside className="rail" aria-label={t("Primary navigation")}>
         <div className="rail-brand">
           <b>TerpJar</b>
-          <small>{isDesktop ? "Connoisseur journal" : "Remote · Tailscale"}</small>
+          <small>{isDesktop ? t("Connoisseur journal") : t("Remote · Tailscale")}</small>
         </div>
 
         <button
@@ -83,7 +84,7 @@ export function Shell({
           className="btn btn-primary"
           onClick={onOpenNewBatch}
         >
-          Log a new buy
+          {t("Log a new buy")}
         </button>
 
         <nav className="rail-nav">
@@ -104,10 +105,10 @@ export function Shell({
         <div className="rail-foot">
           {hasFlower && (
             <>
-              <div className="lbl">Flower stash</div>
+              <div className="lbl">{t("Flower stash")}</div>
               <div className="row">
                 <span>
-                  {flower.active_batch_count} {flower.active_batch_count === 1 ? "jar" : "jars"}
+                  {tn(flower.active_batch_count, "{n} jar", "{n} jars")}
                 </span>
                 <span className="num">{flower.remaining_amount.toFixed(2)} g</span>
               </div>
@@ -115,7 +116,7 @@ export function Shell({
           )}
           {hasConc && (
             <div className="row">
-              <span>Concentrate</span>
+              <span>{t("Concentrate")}</span>
               <span className="num">{conc.remaining_amount.toFixed(2)} g</span>
             </div>
           )}
@@ -129,26 +130,26 @@ export function Shell({
           )}
           {isDesktop && hotkey && (
             <div className="row">
-              <span>Hotkey</span>
+              <span>{t("Hotkey")}</span>
               <span className="num">{hotkey}</span>
             </div>
           )}
           {isDesktop && tailscaleEnabled && (
             <div className="row">
-              <span>Phone</span>
+              <span>{t("Phone")}</span>
               <button
                 type="button"
                 className="btn btn-sm"
                 style={{ padding: "0 6px", border: 0 }}
                 onClick={() => onSelectTab("settings")}
               >
-                Tailscale on
+                {t("Tailscale on")}
               </button>
             </div>
           )}
           <div className="rail-mode">
             <button type="button" className="btn btn-sm" onClick={onToggleMode}>
-              {resolvedMode === "dark" ? "Light mode" : "Dark mode"}
+              {resolvedMode === "dark" ? t("Light mode") : t("Dark mode")}
             </button>
           </div>
         </div>
@@ -160,7 +161,7 @@ export function Shell({
 
       <nav
         className="mobile-dock"
-        aria-label="Sections"
+        aria-label={t("Sections")}
         style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length + 1}, minmax(0, 1fr))` }}
       >
         {NAV_ITEMS.map((item) => (
@@ -179,8 +180,8 @@ export function Shell({
           type="button"
           className="mobile-dock-mode"
           onClick={onToggleMode}
-          aria-label={resolvedMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={resolvedMode === "dark" ? "Light mode" : "Dark mode"}
+          aria-label={resolvedMode === "dark" ? t("Switch to light mode") : t("Switch to dark mode")}
+          title={resolvedMode === "dark" ? t("Light mode") : t("Dark mode")}
           style={{
             minHeight: 44,
             minWidth: 44,
@@ -204,7 +205,7 @@ export function Shell({
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
             </svg>
           )}
-          <span>{resolvedMode === "dark" ? "Light" : "Dark"}</span>
+          <span>{resolvedMode === "dark" ? t("Light") : t("Dark")}</span>
         </button>
       </nav>
     </div>

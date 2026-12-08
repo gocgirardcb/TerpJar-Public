@@ -204,6 +204,8 @@ npm run dist:win
 2. In TerpJar on your PC, open **Settings → Phone access**, turn on **Direct address**, and click **Show pairing code**.
 3. Scan the QR code from your phone *(and optionally choose **Add to Home Screen** / **Install app** for full-screen PWA mode)*.
 
+> **Language:** TerpJar speaks English and French. It follows each device's language; change it in **Settings → Appearance → Language**.
+
 > Full step-by-step walkthrough, `tailscale-app.json` App Hub setup, device revocation, and troubleshooting: **[docs/TAILSCALE_SETUP.md](docs/TAILSCALE_SETUP.md)**
 
 ---
@@ -274,6 +276,8 @@ npm run test:backend
 # Regenerate sample-data/terpjar-sample.json (see sample-data/README.md)
 npm run sample
 ```
+
+**Translations.** The English text in the source is the key: wrap anything a user reads in `t("…")` (or `tn` for plurals, `tx` for sentences with markup) from `src/i18n.ts`, and add its French to a file in `src/i18n/fr/`. `npm run check:i18n` lists strings that have no French yet; the unit tests fail on them too.
 
 </details>
 

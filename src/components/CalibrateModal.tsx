@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AppSettings, CalibrationResult } from "../types/domain";
 import { formatMethodLabel, unitForMethod } from "../types/domain";
 import { Dialog } from "./Dialog";
+import { t, tn, tx } from "../i18n";
 
 interface CalibrateModalProps {
   result: CalibrationResult;
@@ -32,7 +33,7 @@ export function CalibrateModal({ result, onClose, onApply, settings }: Calibrate
       await onApply(result.primary_method, measured, result.unit);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update the default.");
+      setError(err instanceof Error ? err.message : t("Could not update the default."));
     } finally {
       setBusy(false);
     }
@@ -41,9 +42,9 @@ export function CalibrateModal({ result, onClose, onApply, settings }: Calibrate
   return (
     <Dialog
       size="sm"
-      kicker="Jar finished"
+      kicker={t("Jar finished")}
       title={result.strain_name}
-      subtitle="Marked empty. Here is what it says about your real dose."
+      subtitle={t("Marked empty. Here is what it says about your real dose.")}
       onClose={onClose}
       footer={
         <>
@@ -57,11 +58,11 @@ export function CalibrateModal({ result, onClose, onApply, settings }: Calibrate
             className={`btn ${measured == null || !sameUnit ? "btn-primary" : ""}`}
             onClick={onClose}
           >
-            {measured == null || !sameUnit ? "Done" : "Keep current default"}
+            {measured == null || !sameUnit ? t("Done") : t("Keep current default")}
           </button>
           {measured != null && sameUnit && (
             <button type="button" className="btn btn-primary" onClick={handleApply} disabled={busy}>
-              {busy ? "Updating…" : `Use ${measured} ${result.unit}`}
+              {busy ? t("Updating…") : t("Use {amount} {unit}", { amount: measured, unit: result.unit })}
             </button>
           )}
         </>
@@ -69,53 +70,64 @@ export function CalibrateModal({ result, onClose, onApply, settings }: Calibrate
     >
       <dl className="calib">
         <div>
-          <dt>Logged</dt>
+          <dt>{t("Logged")}</dt>
           <dd className="num">{result.total_hits}</dd>
           <span>
-            {result.total_hits === 1 ? "hit" : "hits"} from {result.initial_amount} {result.unit}
+            {tn(result.total_hits, "hit from {amount} {unit}", "hits from {amount} {unit}", {
+              amount: result.initial_amount,
+              unit: result.unit,
+            })}
           </span>
         </div>
         <div>
-          <dt>Default</dt>
+          <dt>{t("Default")}</dt>
           <dd className="num">
             {previous}
             <small>{methodUnit}</small>
           </dd>
-          <span>what you assumed a hit</span>
+          <span>{t("what you assumed a hit")}</span>
         </div>
         <div className="calib-new">
-          <dt>Measured</dt>
+          <dt>{t("Measured")}</dt>
           <dd className="num">
             {measured ?? "—"}
             {measured != null && <small>{result.unit}</small>}
           </dd>
           <span className="num">
             {measured == null
-              ? "no hits logged"
+              ? t("no hits logged")
               : !sameUnit
-                ? "different unit"
+                ? t("different unit")
                 : change == null
-                  ? "first baseline"
+                  ? t("first baseline")
                 : change === 0
-                  ? "spot on"
-                  : `${change > 0 ? "+" : "−"}${Math.abs(change)}% vs default`}
+                  ? t("spot on")
+                  : t("{change}% vs default", { change: `${change > 0 ? "+" : "−"}${Math.abs(change)}` })}
           </span>
         </div>
       </dl>
 
       {measured != null ? (
         <p className="dlg-prose">
-          Your average <b>{methodName.toLowerCase()}</b> from this jar was{" "}
-          <b className="num">
-            {measured} {result.unit}
-          </b>
-          .{" "}
+          {tx("Your average {method} from this jar was {amount}.", {
+            method: <b>{methodName.toLowerCase()}</b>,
+            amount: (
+              <b className="num">
+                {measured} {result.unit}
+              </b>
+            ),
+          })}{" "}
           {sameUnit
-            ? "Using it as the default makes stash estimates and the runway forecast closer to how you actually smoke."
-            : `The ${methodName.toLowerCase()} default is set in ${methodUnit}, so this figure can't replace it. Change it by hand in Settings if you want to.`}
+            ? t(
+                "Using it as the default makes stash estimates and the runway forecast closer to how you actually smoke.",
+              )
+            : t(
+                "The {method} default is set in {unit}, so this figure can't replace it. Change it by hand in Settings if you want to.",
+                { method: methodName.toLowerCase(), unit: methodUnit },
+              )}
         </p>
       ) : (
-        <p className="dlg-prose">No hits were logged against this jar, so your default doses stay as they are.</p>
+        <p className="dlg-prose">{t("No hits were logged against this jar, so your default doses stay as they are.")}</p>
       )}
     </Dialog>
   );

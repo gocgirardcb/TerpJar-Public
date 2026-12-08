@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 /**
  * Theme family (Field Guide / Ledger / Gage / Draftsman) is a per-device
  * preference kept in localStorage, because the v1 backend only accepts
@@ -7,10 +9,10 @@
 export type ThemeFamily = "fieldguide" | "ledger" | "gage" | "draftsman";
 
 export const THEME_FAMILIES: { id: ThemeFamily; label: string; note: string }[] = [
-  { id: "fieldguide", label: "Field Guide", note: "Swiss grid, black rules, big numerals" },
-  { id: "ledger", label: "Ledger", note: "Warm terminal, mono data, amber" },
-  { id: "gage", label: "Gage", note: "Machined aluminum, recessed readouts, signal orange" },
-  { id: "draftsman", label: "Draftsman", note: "Architectural vellum & blueprint CAD, hatched meters" },
+  { id: "fieldguide", label: t("Field Guide"), note: t("Swiss grid, black rules, big numerals") },
+  { id: "ledger", label: t("Ledger"), note: t("Warm terminal, mono data, amber") },
+  { id: "gage", label: t("Gage"), note: t("Machined aluminum, recessed readouts, signal orange") },
+  { id: "draftsman", label: t("Draftsman"), note: t("Architectural vellum & blueprint CAD, hatched meters") },
 ];
 
 const KEY = "terpjar.themeFamily";

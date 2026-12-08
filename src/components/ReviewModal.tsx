@@ -21,6 +21,7 @@ import {
   hasConcentrateKind,
   isConditionTag,
 } from "../types/domain";
+import { t } from "../i18n";
 import { entriesOf } from "../tasting";
 import {
   CheckInForm,
@@ -41,16 +42,17 @@ import {
 export type ReviewDialogMode = "sesh" | "batch" | "strain";
 type BatchInnerTab = "scorecard" | "palate" | "effects";
 
-const CHECKPOINT_PRESETS = ["Fresh crack", "Mid jar", "2 weeks cured", "Bottom of jar", "Revisit"];
+// Presets fill the free-text label, so they are written in the language of the page.
+const CHECKPOINT_PRESETS = [t("Fresh crack"), t("Mid jar"), t("2 weeks cured"), t("Bottom of jar"), t("Revisit")];
 
 const VERDICTS: [number, string][] = [
-  [9.5, "Exceptional"],
-  [8.5, "Excellent"],
-  [7.5, "Very good"],
-  [6.5, "Good"],
-  [5.5, "Fine"],
-  [4.0, "Disappointing"],
-  [0, "Poor"],
+  [9.5, t("Exceptional")],
+  [8.5, t("Excellent")],
+  [7.5, t("Very good")],
+  [6.5, t("Good")],
+  [5.5, t("Fine")],
+  [4.0, t("Disappointing")],
+  [0, t("Poor")],
 ];
 
 function verdict(score: number) {
@@ -130,8 +132,8 @@ function AxisScoreRow({
           <button
             type="button"
             className="linkish score-clear"
-            title={`Clear ${label}`}
-            aria-label={`Clear ${label}`}
+            title={t("Clear {label}", { label })}
+            aria-label={t("Clear {label}", { label })}
             onClick={() => onChange(0)}
           >
             ×
@@ -166,7 +168,7 @@ export function TagGroup({
             className={`chip ${on ? onClass : ""}`}
             onClick={() => onToggle(tag)}
           >
-            {tag}
+            {t(tag)}
           </button>
         );
       })}
@@ -393,7 +395,7 @@ export function ReviewModal({
     ) {
       return true;
     }
-    if (!skipConfirm && batchDirty && !window.confirm("Discard your unsaved review changes?")) {
+    if (!skipConfirm && batchDirty && !window.confirm(t("Discard your unsaved review changes?"))) {
       return false;
     }
     setCreatingNew(asNew);
@@ -501,7 +503,7 @@ export function ReviewModal({
 
   function handleSelectBatch(nextBatchId: string): boolean {
     if (nextBatchId === selectedBatch?.id) return true;
-    if (batchDirty && !window.confirm("Discard your unsaved review changes?")) return false;
+    if (batchDirty && !window.confirm(t("Discard your unsaved review changes?"))) return false;
     setSelectedBatchId(nextBatchId);
     const nextB = orderedBatches.find((b) => b.id === nextBatchId) ?? null;
     if (nextB?.strain_id && strains.some((s) => s.strain.id === nextB.strain_id)) {
@@ -513,7 +515,7 @@ export function ReviewModal({
   }
 
   function toggle(list: string[], setList: (next: string[]) => void, tag: string) {
-    setList(list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]);
+    setList(list.includes(tag) ? list.filter((x) => x !== tag) : [...list, tag]);
   }
 
   async function submitBatchReview() {
@@ -542,7 +544,7 @@ export function ReviewModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the batch review.");
+      setError(err instanceof Error ? err.message : t("Could not save the batch review."));
       setBusy(false);
     }
   }
@@ -555,7 +557,7 @@ export function ReviewModal({
       await onDeleteReview(activeRev.id);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the batch review.");
+      setError(err instanceof Error ? err.message : t("Could not delete the batch review."));
       setBusy(false);
     }
   }
@@ -570,10 +572,10 @@ export function ReviewModal({
     ? [
         selectedBatch.product_name && selectedBatch.strain_name ? selectedBatch.strain_name : "",
         hasConcentrateKind(selectedBatch.category) && selectedBatch.concentrate_kind
-          ? formatConcentrateKind(selectedBatch.concentrate_kind)
+          ? t(formatConcentrateKind(selectedBatch.concentrate_kind))
           : "",
         selectedBatch.grower,
-        selectedBatch.purchase_date ? `bought ${shortDate(selectedBatch.purchase_date)}` : "",
+        selectedBatch.purchase_date ? t("bought {date}", { date: shortDate(selectedBatch.purchase_date) }) : "",
         selectedBatch.thc_pct != null
           ? `${selectedBatch.thc_pct}% THC`
           : isEdible && selectedBatch.initial_amount > 0
@@ -599,9 +601,9 @@ export function ReviewModal({
   const conditionSet = useMemo(() => new Set(conditionTags), [conditionTags]);
   const downsideTags = useMemo(
     () =>
-      NEGATIVE_TAGS.filter((t) => {
-        if (conditionSet.has(t)) return false;
-        if (isEdible && (t === "Harsh Smoke" || t === "Muted Terps") && !negatives.includes(t)) {
+      NEGATIVE_TAGS.filter((tag) => {
+        if (conditionSet.has(tag)) return false;
+        if (isEdible && (tag === "Harsh Smoke" || tag === "Muted Terps") && !negatives.includes(tag)) {
           return false;
         }
         return true;
@@ -614,7 +616,7 @@ export function ReviewModal({
     mode === "sesh" || (mode === "batch" && Boolean(selectedBatch)) || (mode === "strain" && canStrainReview);
 
   const modeTabs = (
-    <div className="rv-mode-tabs" role="tablist" aria-label="Review type" onKeyDown={handleTabListKeyDown}>
+    <div className="rv-mode-tabs" role="tablist" aria-label={t("Review type")} onKeyDown={handleTabListKeyDown}>
       <button
         type="button"
         role="tab"
@@ -623,7 +625,7 @@ export function ReviewModal({
         className={`rv-mode-tab ${mode === "sesh" ? "active" : ""}`}
         onClick={() => switchMode("sesh")}
       >
-        Live sesh
+        {t("Live sesh")}
       </button>
       <button
         type="button"
@@ -634,7 +636,7 @@ export function ReviewModal({
         className={`rv-mode-tab ${mode === "batch" ? "active" : ""}`}
         onClick={() => switchMode("batch")}
       >
-        Batch review
+        {t("Batch review")}
       </button>
       <button
         type="button"
@@ -642,34 +644,34 @@ export function ReviewModal({
         aria-selected={mode === "strain"}
         tabIndex={mode === "strain" ? 0 : -1}
         disabled={!canStrainReview}
-        title={canStrainReview ? undefined : "Link a jar to a strain to review it across buys."}
+        title={canStrainReview ? undefined : t("Link a jar to a strain to review it across buys.")}
         className={`rv-mode-tab ${mode === "strain" ? "active" : ""}`}
         onClick={() => switchMode("strain")}
       >
-        Strain review
+        {t("Strain review")}
       </button>
     </div>
   );
 
   const dialogTitle =
     mode === "strain"
-      ? selectedStrain?.strain.name ?? "Strain review"
+      ? selectedStrain?.strain.name ?? t("Strain review")
       : mode === "sesh"
         ? editingCheckin
-          ? "Edit live sesh"
+          ? t("Edit live sesh")
           : selectedBatch
-            ? `Live sesh · ${batchTitle(selectedBatch)}`
-            : "Live sesh"
+            ? t("Live sesh · {jar}", { jar: batchTitle(selectedBatch) })
+            : t("Live sesh")
         : selectedBatch
           ? batchTitle(selectedBatch)
-          : "Batch review";
+          : t("Batch review");
 
   const dialogSubtitle =
     mode === "strain"
-      ? "Your verdict across every buy of this cultivar. Batch reviews never overwrite this."
+      ? t("Your verdict across every buy of this cultivar. Batch reviews never overwrite this.")
       : mode === "sesh"
-        ? "In-session impression. Log aroma, taste, effects, method, or notes right as you puff."
-        : sub || "Detailed dated evaluation of this specific jar.";
+        ? t("In-session impression. Log aroma, taste, effects, method, or notes right as you puff.")
+        : sub || t("Detailed dated evaluation of this specific jar.");
 
   // Closing must warn about unsaved work on any tab, including the hidden ones
   const activeDirty =
@@ -684,13 +686,13 @@ export function ReviewModal({
               {seshState.error}
             </span>
           ) : (
-            <span className="dlg-foot-note">Ctrl+Enter saves</span>
+            <span className="dlg-foot-note">{t("Ctrl+Enter saves")}</span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={seshState.busy || !selectedBatch}>
-            {seshState.busy ? "Saving…" : seshState.isEditing ? "Save sesh" : "Save live sesh"}
+            {seshState.busy ? t("Saving…") : seshState.isEditing ? t("Save sesh") : t("Save live sesh")}
           </button>
         </>
       );
@@ -700,14 +702,14 @@ export function ReviewModal({
       if (strainState.confirmRemove) {
         return (
           <>
-            <span className="dlg-error">Remove your strain review? Batches will speak for it again.</span>
+            <span className="dlg-error">{t("Remove your strain review? Batches will speak for it again.")}</span>
             <button
               type="button"
               className="btn"
               disabled={strainState.busy}
               onClick={() => strainPanelRef.current?.cancelRemove()}
             >
-              Keep review
+              {t("Keep review")}
             </button>
             <button
               type="button"
@@ -715,7 +717,7 @@ export function ReviewModal({
               disabled={strainState.busy}
               onClick={() => strainPanelRef.current?.confirmDelete()}
             >
-              {strainState.busy ? "Removing…" : "Yes, remove"}
+              {strainState.busy ? t("Removing…") : t("Yes, remove")}
             </button>
           </>
         );
@@ -727,7 +729,7 @@ export function ReviewModal({
               {strainState.error}
             </span>
           ) : (
-            <span className="dlg-foot-note">Ctrl+Enter saves</span>
+            <span className="dlg-foot-note">{t("Ctrl+Enter saves")}</span>
           )}
           {strainState.hasReview && (
             <button
@@ -736,14 +738,14 @@ export function ReviewModal({
               disabled={strainState.busy}
               onClick={() => strainPanelRef.current?.startRemove()}
             >
-              Remove
+              {t("Remove")}
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={strainState.busy || !selectedStrain}>
-            {strainState.busy ? "Saving…" : strainState.hasReview ? "Save strain review" : "Add strain review"}
+            {strainState.busy ? t("Saving…") : strainState.hasReview ? t("Save strain review") : t("Add strain review")}
           </button>
         </>
       );
@@ -753,7 +755,9 @@ export function ReviewModal({
       return (
         <>
           <span className="dlg-error">
-            Delete {activeRev.label ? `“${activeRev.label}”` : shortDate(activeRev.created_at)}? This can&apos;t be undone.
+            {activeRev.label
+              ? t("Delete “{label}”? This can't be undone.", { label: activeRev.label })
+              : t("Delete the review from {date}? This can't be undone.", { date: shortDate(activeRev.created_at) })}
           </span>
           <button
             type="button"
@@ -761,7 +765,7 @@ export function ReviewModal({
             disabled={busy}
             onClick={() => setConfirmDeleteBatchReview(false)}
           >
-            Keep review
+            {t("Keep review")}
           </button>
           <button
             type="button"
@@ -769,7 +773,7 @@ export function ReviewModal({
             disabled={busy}
             onClick={() => void handleConfirmDeleteBatchReview()}
           >
-            {busy ? "Deleting…" : "Yes, delete review"}
+            {busy ? t("Deleting…") : t("Yes, delete review")}
           </button>
         </>
       );
@@ -782,7 +786,7 @@ export function ReviewModal({
             {error}
           </span>
         ) : (
-          <span className="dlg-foot-note">Ctrl+Enter saves</span>
+          <span className="dlg-foot-note">{t("Ctrl+Enter saves")}</span>
         )}
         {activeRev && !creatingNew && onDeleteReview && (
           <button
@@ -791,14 +795,14 @@ export function ReviewModal({
             disabled={busy}
             onClick={() => setConfirmDeleteBatchReview(true)}
           >
-            Delete
+            {t("Delete")}
           </button>
         )}
         <button type="button" className="btn" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button type="submit" className="btn btn-primary" disabled={busy || !selectedBatch}>
-          {busy ? "Saving…" : creatingNew || !activeRev ? "Add batch review" : "Save changes"}
+          {busy ? t("Saving…") : creatingNew || !activeRev ? t("Add batch review") : t("Save changes")}
         </button>
       </>
     );
@@ -821,7 +825,7 @@ export function ReviewModal({
         }
       }}
       isDirty={() => activeDirty}
-      dirtyMessage="Discard unsaved review changes?"
+      dirtyMessage={t("Discard unsaved review changes?")}
       onClose={onClose}
       footer={renderFooter()}
     >
@@ -853,7 +857,7 @@ export function ReviewModal({
           {strains.length > 1 && (
             <div className="rv-picker-bar">
               <label htmlFor="rv-strain-pick" className="lbl">
-                Strain
+                {t("Strain")}
               </label>
               <select
                 id="rv-strain-pick"
@@ -889,7 +893,7 @@ export function ReviewModal({
           {orderedBatches.length > 1 && (
             <div className="rv-picker-bar">
               <label htmlFor="rv-jar-pick" className="lbl">
-                Jar
+                {t("Jar")}
               </label>
               <select
                 id="rv-jar-pick"
@@ -902,7 +906,7 @@ export function ReviewModal({
                     {batchTitle(b)}
                     {b.grower ? ` · ${b.grower}` : ""}
                     {b.purchase_date ? ` · ${shortDate(b.purchase_date)}` : ""}
-                    {b.status !== "active" ? ` (${b.status})` : ""}
+                    {b.status !== "active" ? ` (${t(b.status)})` : ""}
                   </option>
                 ))}
               </select>
@@ -910,7 +914,7 @@ export function ReviewModal({
           )}
 
           {batchReviews.length > 0 && (
-            <div className="rv-history-bar" role="navigation" aria-label="Dated batch reviews">
+            <div className="rv-history-bar" role="navigation" aria-label={t("Dated batch reviews")}>
               {batchReviews.map((r) => {
                 const active = !creatingNew && activeRev?.id === r.id;
                 return (
@@ -930,12 +934,12 @@ export function ReviewModal({
                 className={`rv-hist-pill rv-hist-add ${creatingNew ? "active" : ""}`}
                 onClick={() => loadBatchReviewIntoForm(selectedBatch, null, true)}
               >
-                + New dated review
+                + {t("New dated review")}
               </button>
             </div>
           )}
 
-          <div className="rv-inner-tabs" role="tablist" aria-label="Batch review sections" onKeyDown={handleTabListKeyDown}>
+          <div className="rv-inner-tabs" role="tablist" aria-label={t("Batch review sections")} onKeyDown={handleTabListKeyDown}>
             <button
               type="button"
               role="tab"
@@ -944,7 +948,7 @@ export function ReviewModal({
               className={`rv-inner-tab ${innerTab === "scorecard" ? "active" : ""}`}
               onClick={() => setInnerTab("scorecard")}
             >
-              01 Scorecard &amp; verdict
+              01 {t("Scorecard & verdict")}
             </button>
             <button
               type="button"
@@ -954,7 +958,7 @@ export function ReviewModal({
               className={`rv-inner-tab ${innerTab === "palate" ? "active" : ""}`}
               onClick={() => setInnerTab("palate")}
             >
-              02 Aroma &amp; taste
+              02 {t("Aroma & taste")}
               {(aromas.length > 0 || flavors.length > 0) && (
                 <span className="rv-tab-badge num">{aromas.length + flavors.length}</span>
               )}
@@ -967,7 +971,7 @@ export function ReviewModal({
               className={`rv-inner-tab ${innerTab === "effects" ? "active" : ""}`}
               onClick={() => setInnerTab("effects")}
             >
-              03 Condition &amp; effects
+              03 {t("Condition & effects")}
               {(effects.length > 0 || negatives.length > 0) && (
                 <span className="rv-tab-badge num">{effects.length + negatives.length}</span>
               )}
@@ -989,15 +993,15 @@ export function ReviewModal({
                       className="linkish"
                       onClick={() => setOverallManual(false)}
                     >
-                      Manual score · use rated axes average ({average.toFixed(1)})
+                      {t("Manual score · use rated axes average ({avg})", { avg: average.toFixed(1) })}
                     </button>
                   ) : average != null ? (
-                    <span>Averaged from the rated axes below. Tap any overall step to override.</span>
+                    <span>{t("Averaged from the rated axes below. Tap any overall step to override.")}</span>
                   ) : (
-                    <span>Overall verdict for this review. Sub-scores below are optional.</span>
+                    <span>{t("Overall verdict for this review. Sub-scores below are optional.")}</span>
                   )}
                 </div>
-                <div className="steps" role="radiogroup" aria-label="Overall rating">
+                <div className="steps" role="radiogroup" aria-label={t("Overall rating")}>
                   {SCORE_STEPS.map((s) => (
                     <button
                       key={s}
@@ -1018,7 +1022,7 @@ export function ReviewModal({
 
               <div className="rv-checkpoint">
                 <label className="fld-label" htmlFor="rv-label">
-                  Checkpoint label <small className="muted">(optional)</small>
+                  {t("Checkpoint label")} <small className="muted">({t("optional")})</small>
                 </label>
                 <div className="rv-checkpoint-row">
                   <input
@@ -1026,7 +1030,7 @@ export function ReviewModal({
                     type="text"
                     className="input"
                     maxLength={80}
-                    placeholder="e.g. Fresh crack, 2 weeks cured, Bottom of jar…"
+                    placeholder={t("e.g. Fresh crack, 2 weeks cured, Bottom of jar…")}
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
                   />
@@ -1047,47 +1051,47 @@ export function ReviewModal({
 
               <div className="rv-axes-box">
                 <div className="fld-head-row">
-                  <span className="fld-label">Optional scorecard axes</span>
+                  <span className="fld-label">{t("Optional scorecard axes")}</span>
                   <span className="fld-hint" style={{ margin: 0 }}>
-                    Slide to score from 1 to 10. Unrated axes don&apos;t affect averages.
+                    {t("Slide to score from 1 to 10. Unrated axes don't affect averages.")}
                   </span>
                 </div>
                 <div className="scorecard">
                   <AxisScoreRow
-                    label={isEdible ? "Taste & flavour" : "Flavour & terps"}
-                    hint={isEdible ? "taste and texture" : "aroma and taste together"}
+                    label={isEdible ? t("Taste & flavour") : t("Flavour & terps")}
+                    hint={isEdible ? t("taste and texture") : t("aroma and taste together")}
                     value={flavor}
                     onChange={setFlavor}
                   />
                   <AxisScoreRow
-                    label="Potency"
-                    hint="strength for the dose"
+                    label={t("Potency")}
+                    hint={t("strength for the dose")}
                     value={potency}
                     onChange={setPotency}
                   />
                   <AxisScoreRow
-                    label={isEdible ? "Onset & feel" : isCart ? "Draw & smoothness" : "Smoothness"}
+                    label={isEdible ? t("Onset & feel") : isCart ? t("Draw & smoothness") : t("Smoothness")}
                     hint={
                       isEdible
-                        ? "how cleanly it comes on"
+                        ? t("how cleanly it comes on")
                         : isCart
-                          ? "airflow, throat hit"
+                          ? t("airflow, throat hit")
                           : isConcentrate
-                            ? "melt, vapor harshness"
-                            : "throat hit, harshness"
+                            ? t("melt, vapor harshness")
+                            : t("throat hit, harshness")
                     }
                     value={smoothness}
                     onChange={setSmoothness}
                   />
                   {(!isEdible || burn > 0) && (
                     <AxisScoreRow
-                      label={isConcentrate ? "Burn & melt" : isCart ? "Burn & coil" : "Burn"}
+                      label={isConcentrate ? t("Burn & melt") : isCart ? t("Burn & coil") : t("Burn")}
                       hint={
                         isConcentrate
-                          ? "clean melt, residue"
+                          ? t("clean melt, residue")
                           : isCart
-                            ? "wicking, no burnt taste"
-                            : "ash, oil ring, even burn"
+                            ? t("wicking, no burnt taste")
+                            : t("ash, oil ring, even burn")
                       }
                       value={burn}
                       onChange={setBurn}
@@ -1096,28 +1100,28 @@ export function ReviewModal({
                   <AxisScoreRow
                     label={
                       isEdible
-                        ? "Consistency"
+                        ? t("Consistency")
                         : isCart
-                          ? "Hardware & oil"
+                          ? t("Hardware & oil")
                           : isConcentrate
-                            ? "Jar appeal"
-                            : "Bag appeal"
+                            ? t("Jar appeal")
+                            : t("Bag appeal")
                     }
                     hint={
                       isEdible
-                        ? "even dosing, finish"
+                        ? t("even dosing, finish")
                         : isCart
-                          ? "build, oil clarity, fill"
+                          ? t("build, oil clarity, fill")
                           : isConcentrate
-                            ? "colour, texture, melt"
-                            : "look, trim, cure"
+                            ? t("colour, texture, melt")
+                            : t("look, trim, cure")
                     }
                     value={bagAppeal}
                     onChange={setBagAppeal}
                   />
                   <AxisScoreRow
-                    label="Value"
-                    hint="for what you paid"
+                    label={t("Value")}
+                    hint={t("for what you paid")}
                     value={valueScore}
                     onChange={setValueScore}
                   />
@@ -1125,16 +1129,16 @@ export function ReviewModal({
               </div>
 
               <div className="verdict-row">
-                <span className="fld-label">Would you buy this batch again?</span>
-                <div className="segmented" role="radiogroup" aria-label="Would buy again">
+                <span className="fld-label">{t("Would you buy this batch again?")}</span>
+                <div className="segmented" role="radiogroup" aria-label={t("Would buy again")}>
                   {(
                     [
-                      [true, "Yes"],
-                      [false, "No"],
+                      [true, t("Yes")],
+                      [false, t("No")],
                     ] as [boolean, string][]
                   ).map(([v, l]) => (
                     <button
-                      key={l}
+                      key={String(v)}
                       type="button"
                       role="radio"
                       aria-checked={wouldBuyAgain === v}
@@ -1148,7 +1152,7 @@ export function ReviewModal({
               </div>
 
               <label className="fld-label" htmlFor="rv-notes">
-                Tasting &amp; cure notes
+                {t("Tasting & cure notes")}
               </label>
               <textarea
                 id="rv-notes"
@@ -1156,12 +1160,12 @@ export function ReviewModal({
                 rows={3}
                 placeholder={
                   isEdible
-                    ? "Clean tart cherry taste, kicked in around 45 minutes, steady body high…"
+                    ? t("Clean tart cherry taste, kicked in around 45 minutes, steady body high…")
                     : isCart
-                      ? "Smooth ceramic draw, clean live-rosin citrus taste all the way through…"
+                      ? t("Smooth ceramic draw, clean live-rosin citrus taste all the way through…")
                       : isConcentrate
-                        ? "Clean puddle on the quartz at low temp, loud tropical terps on the exhale…"
-                        : "White ash, loud gassy nose out of the jar, heavy behind the eyes after two rips…"
+                        ? t("Clean puddle on the quartz at low temp, loud tropical terps on the exhale…")
+                        : t("White ash, loud gassy nose out of the jar, heavy behind the eyes after two rips…")
                 }
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -1174,16 +1178,18 @@ export function ReviewModal({
               {(!isEdible || selectedBatch.terpenes.length > 0 || aromas.length > 0) && (
                 <>
                   <div className="fld-head-row">
-                    <span className="fld-label">{isEdible ? "Aroma" : "Aroma · the nose out of the jar"}</span>
+                    <span className="fld-label">{isEdible ? t("Aroma") : t("Aroma · the nose out of the jar")}</span>
                     {aromas.length > 0 && (
                       <button type="button" className="linkish fld-act" onClick={() => setAromas([])}>
-                        Clear
+                        {t("Clear")}
                       </button>
                     )}
                   </div>
                   {firstNose && (
                     <p className="fld-hint">
-                      Started from your first impression on {shortDate(firstNose.date)}. Update it if the jar evolved.
+                      {t("Started from your first impression on {date}. Update it if the jar evolved.", {
+                        date: shortDate(firstNose.date),
+                      })}
                     </p>
                   )}
                   <FlavorDrawer selected={aromas} onChange={setAromas} terpenes={selectedBatch.terpenes} />
@@ -1191,16 +1197,16 @@ export function ReviewModal({
               )}
 
               <div className="fld-head-row" style={{ marginTop: 14 }}>
-                <span className="fld-label">{isEdible ? "Taste" : "Taste · inhale and exhale"}</span>
+                <span className="fld-label">{isEdible ? t("Taste") : t("Taste · inhale and exhale")}</span>
                 <span className="fld-head-actions">
                   {aromas.length > 0 && (
                     <button type="button" className="btn btn-sm" onClick={() => setFlavors([...aromas])}>
-                      Same as aroma
+                      {t("Same as aroma")}
                     </button>
                   )}
                   {flavors.length > 0 && (
                     <button type="button" className="linkish fld-act" onClick={() => setFlavors([])}>
-                      Clear
+                      {t("Clear")}
                     </button>
                   )}
                 </span>
@@ -1212,34 +1218,34 @@ export function ReviewModal({
           {innerTab === "effects" && (
             <div className="rv-tab-pane">
               <div className="rv-effect-group">
-                <span className="fld-label">Effects felt</span>
-                <TagGroup tags={EFFECT_TAGS} selected={effects} onToggle={(t) => toggle(effects, setEffects, t)} />
+                <span className="fld-label">{t("Effects felt")}</span>
+                <TagGroup tags={EFFECT_TAGS} selected={effects} onToggle={(tag) => toggle(effects, setEffects, tag)} />
               </div>
 
               {conditionTags.length > 0 && (
                 <div className="rv-condition-box">
                   <div className="fld-head-row">
-                    <span className="fld-label">{CONDITION_SECTION_COPY[selectedBatch.category].reviewLabel}</span>
+                    <span className="fld-label">{t(CONDITION_SECTION_COPY[selectedBatch.category].reviewLabel)}</span>
                     <span className="fld-hint" style={{ margin: 0 }}>
-                      Jar-only cure / trim issues — never blamed on the strain
+                      {t("Jar-only cure / trim issues — never blamed on the strain")}
                     </span>
                   </div>
                   <TagGroup
                     tags={conditionTags}
                     selected={negatives}
                     tone="warn"
-                    onToggle={(t) => toggle(negatives, setNegatives, t)}
+                    onToggle={(tag) => toggle(negatives, setNegatives, tag)}
                   />
                 </div>
               )}
 
               <div className="rv-effect-group">
-                <span className="fld-label">How it hit · downsides</span>
+                <span className="fld-label">{t("How it hit · downsides")}</span>
                 <TagGroup
                   tags={downsideTags}
                   selected={negatives}
                   tone="danger"
-                  onToggle={(t) => toggle(negatives, setNegatives, t)}
+                  onToggle={(tag) => toggle(negatives, setNegatives, tag)}
                 />
               </div>
             </div>

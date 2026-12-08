@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { api } from "./api/client";
 import type { Batch, UpdateBatchInput } from "./types/domain";
 
@@ -17,7 +18,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read image."));
+    reader.onerror = () => reject(new Error(t("Could not read image.")));
     reader.readAsDataURL(file);
   });
 }
@@ -27,7 +28,7 @@ function loadImageFromSrc(src: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.decoding = "async";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Unsupported or unreadable image."));
+    img.onerror = () => reject(new Error(t("Unsupported or unreadable image.")));
     img.src = src;
   });
 }
@@ -49,7 +50,7 @@ function renderCanvasThumb(source: CanvasImageSource, srcW: number, srcH: number
   canvas.height = thumbH;
   try {
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas unavailable.");
+    if (!ctx) throw new Error(t("Canvas unavailable."));
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, 0, 0, thumbW, thumbH);
@@ -78,17 +79,17 @@ export async function preparePhotoAssets(
   file: File,
 ): Promise<{ dataUrl: string; thumbDataUrl?: string }> {
   if (!file || file.size === 0) {
-    throw new Error("Empty image file.");
+    throw new Error(t("Empty image file."));
   }
   if (file.size > MAX_RAW_FILE_BYTES) {
-    throw new Error("Photo is too large (over 50 MB).");
+    throw new Error(t("Photo is too large (over 50 MB)."));
   }
 
   try {
     const img = await loadImageElement(file);
     const srcW = img.naturalWidth || img.width;
     const srcH = img.naturalHeight || img.height;
-    if (!srcW || !srcH) throw new Error("Could not read image dimensions.");
+    if (!srcW || !srcH) throw new Error(t("Could not read image dimensions."));
 
     // Already-compact WebP/PNG screenshots that need no shrinking can still pass through canvas
     // quickly, ensuring clean orientation and format compatibility (including iOS HEIC).
@@ -101,7 +102,7 @@ export async function preparePhotoAssets(
     canvas.height = targetH;
     try {
       const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas unavailable.");
+      if (!ctx) throw new Error(t("Canvas unavailable."));
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(img, 0, 0, targetW, targetH);
@@ -135,7 +136,7 @@ export async function preparePhotoAssets(
     ) {
       return { dataUrl: await readFileAsDataUrl(file) };
     }
-    throw new Error("Couldn't process that picture. Please try a standard photo from your camera or library.");
+    throw new Error(t("Couldn't process that picture. Please try a standard photo from your camera or library."));
   }
 }
 
@@ -148,7 +149,7 @@ export async function uploadPhotoFiles(
   if (list.length === 0) return [];
   const room = MAX_BATCH_PHOTOS - existingCount;
   if (room <= 0) {
-    throw new Error(`Each jar can hold up to ${MAX_BATCH_PHOTOS} photos.`);
+    throw new Error(t("Each jar can hold up to {n} photos.", { n: MAX_BATCH_PHOTOS }));
   }
   const toUpload = list.slice(0, room);
   const saved: string[] = [];

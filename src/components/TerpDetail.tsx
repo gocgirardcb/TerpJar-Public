@@ -4,6 +4,7 @@ import { CLOCK_TERPENES, TERPENE_INFO, formatStrainTypeLabel } from "../types/do
 import { clockSimilarity, jarClock, strainClock, type ClockModel } from "../clock";
 import { aromaSubsOf, aromaWordsOf, lineUp, noseMarks, terpeneSmells, type NoseMark } from "../nose";
 import { entriesOf, strainNoteTags, tallyTags } from "../tasting";
+import { t, tn } from "../i18n";
 import { Dialog } from "./Dialog";
 import { CheckInForm } from "./CheckInForm";
 import { shortDate } from "./JarParts";
@@ -32,10 +33,10 @@ function swatch(name: string): CSSProperties {
 }
 
 const NOSE_LEGEND_GROUPS: { key: ReturnType<typeof lineUp>; label: string }[] = [
-  { key: "match", label: "Lines up with the label" },
-  { key: "not-on-label", label: "You smell it, the label doesn't name it" },
-  { key: "off-clock", label: "No terpene home" },
-  { key: "unknown", label: "Removed from your smell map" },
+  { key: "match", label: t("Lines up with the label") },
+  { key: "not-on-label", label: t("You smell it, the label doesn't name it") },
+  { key: "off-clock", label: t("No terpene home") },
+  { key: "unknown", label: t("Removed from your smell map") },
 ];
 
 interface TerpDetailModalProps {
@@ -102,7 +103,12 @@ export function TerpDetailModal({
   const noseSubs = aromaSubsOf(buys);
   const withSubs = (family: string) => {
     const subs = noseSubs.get(family) ?? [];
-    return subs.length > 0 ? `${family} · ${subs.slice(0, 3).join(", ")}` : family;
+    return subs.length > 0
+      ? `${t(family)} · ${subs
+          .slice(0, 3)
+          .map((s) => t(s))
+          .join(", ")}`
+      : t(family);
   };
   const noseBuckets = new Map<ReturnType<typeof lineUp>, NoseMark[]>();
   for (const m of marks) {
@@ -111,14 +117,14 @@ export function TerpDetailModal({
     list.push(m);
     noseBuckets.set(kind, list);
   }
-  const notedTags = new Set([...aromaTally, ...tasteTally].map((t) => t.tag));
+  const notedTags = new Set([...aromaTally, ...tasteTally].map((x) => x.tag));
   const lastNote = entries.find((e) => e.note)?.note ?? "";
   const target = jar ?? buys[0] ?? null;
 
   const labelBits = [
-    total != null ? `${total.toFixed(2)}% total terpenes` : null,
-    `${rows.length} listed`,
-    detail.averagedOver != null && detail.averagedOver > 1 ? `averaged across ${detail.averagedOver} buys` : null,
+    total != null ? t("{pct}% total terpenes", { pct: total.toFixed(2) }) : null,
+    tn(rows.length, "{n} listed", "{n} listed##plural"),
+    detail.averagedOver != null && detail.averagedOver > 1 ? t("averaged across {n} buys", { n: detail.averagedOver }) : null,
   ].filter(Boolean);
 
   const tagRow = (label: string, tally: { tag: string; count: number; subs: string[] }[], denom: number) =>
@@ -126,14 +132,10 @@ export function TerpDetailModal({
       <div className="fpd-notes-row">
         <span className="tn-label">{label}</span>
         <span className="tn-tags">
-          {tally.map((t) => (
-            <span className="tn-tag" key={t.tag}>
-              {t.subs.length > 0 ? `${t.tag} · ${t.subs.join(", ")}` : t.tag}
-              {!jar && denom > 1 && (
-                <i>
-                  {t.count} of {denom}
-                </i>
-              )}
+          {tally.map((x) => (
+            <span className="tn-tag" key={x.tag}>
+              {x.subs.length > 0 ? `${t(x.tag)} · ${x.subs.map((s) => t(s)).join(", ")}` : t(x.tag)}
+              {!jar && denom > 1 && <i>{t("{count} of {total}", { count: x.count, total: denom })}</i>}
             </span>
           ))}
         </span>
@@ -143,13 +145,15 @@ export function TerpDetailModal({
   return (
     <Dialog
       size="md"
-      kicker="Terpene fingerprint"
+      kicker={t("Terpene fingerprint")}
       title={detail.title}
       subtitle={detail.subtitle}
       onClose={onClose}
       footer={
         <>
-          <span className="dlg-foot-note">"Typical" is what people commonly report. Your notes are yours.</span>
+          <span className="dlg-foot-note">
+            {t('"Typical" is what people commonly report. Your notes are yours.')}
+          </span>
           {detail.strainId && (
             <button
               type="button"
@@ -159,17 +163,19 @@ export function TerpDetailModal({
                 onClose();
               }}
             >
-              Open in Library
+              {t("Open in Library")}
             </button>
           )}
           <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
+            {t("Done")}
           </button>
         </>
       }
     >
       {rows.length === 0 ? (
-        <p className="lib-fine">No terpenes logged for this one yet. Add them from the jar's lab label with Edit details.</p>
+        <p className="lib-fine">
+          {t("No terpenes logged for this one yet. Add them from the jar's lab label with Edit details.")}
+        </p>
       ) : (
         <div className="fpd">
           <div className="fpd-clock">
@@ -190,29 +196,32 @@ export function TerpDetailModal({
                   if (!group || group.length === 0) return null;
                   const formatted = group
                     .map((m) =>
-                      !jar && m.of > 1 ? `${withSubs(m.word)} (${m.count} of ${m.of} buys)` : withSubs(m.word),
+                      !jar && m.of > 1
+                        ? t("{word} ({count} of {total} buys)", { word: withSubs(m.word), count: m.count, total: m.of })
+                        : withSubs(m.word),
                     )
                     .join("; ");
                   return (
                     <div key={key}>
-                      <b>{label}:</b> {formatted}
+                      <b>{t("{label}:", { label })}</b> {formatted}
                     </div>
                   );
                 })}
               </div>
             ) : (
               <p className="lib-fine fpd-nose-empty">
-                No aroma notes yet. Add a check-in to see your nose against the label.
+                {t("No aroma notes yet. Add a check-in to see your nose against the label.")}
               </p>
             ))}
 
           <p className="lib-fine num">
-            {isRollup && !detail.strainId ? "Average across jars: " : "From the label: "}
-            {labelBits.join(" · ")}
+            {isRollup && !detail.strainId
+              ? t("Average across jars: {details}", { details: labelBits.join(" · ") })
+              : t("From the label: {details}", { details: labelBits.join(" · ") })}
           </p>
           {presenceOnly && (
             <p className="lib-fine">
-              No percentages were logged, so the spokes show which terpenes are present, not how much.
+              {t("No percentages were logged, so the spokes show which terpenes are present, not how much.")}
             </p>
           )}
 
@@ -221,19 +230,23 @@ export function TerpDetailModal({
               {entries.length > 0 ? (
                 <>
                   <div className="fpd-notes-head">
-                    <b>{jar ? "Your notes on this jar" : "Your notes on this strain"}</b>
+                    <b>{jar ? t("Your notes on this jar") : t("Your notes on this strain")}</b>
                     <span className="lib-fine">
-                      {entries.length} {entries.length === 1 ? "entry" : "entries"} · last {shortDate(entries[0].date)}
+                      {tn(entries.length, "{n} entry · last {date}", "{n} entries · last {date}", {
+                        date: shortDate(entries[0].date),
+                      })}
                     </span>
                   </div>
-                  {tagRow("Aroma", aromaTally, aromaBuys)}
-                  {tagRow("Taste", tasteTally, tasteBuys)}
+                  {tagRow(t("Aroma"), aromaTally, aromaBuys)}
+                  {tagRow(t("Taste"), tasteTally, tasteBuys)}
                   {lastNote && <q>{lastNote}</q>}
                 </>
               ) : (
                 <div className="fpd-notes-empty">
-                  <b>What does it smell and taste like?</b>
-                  <span className="lib-fine">Nothing noted on this {jar ? "jar" : "strain"} yet.</span>
+                  <b>{t("What does it smell and taste like?")}</b>
+                  <span className="lib-fine">
+                    {jar ? t("Nothing noted on this jar yet.") : t("Nothing noted on this strain yet.")}
+                  </span>
                 </div>
               )}
               {adding ? (
@@ -248,8 +261,9 @@ export function TerpDetailModal({
                 />
               ) : (
                 <button type="button" className="btn btn-sm fpd-notes-add" onClick={() => setAdding(true)}>
-                  + Add a tasting or aroma note
-                  {!jar && buys.length > 1 ? ` (${shortDate(target.purchase_date)} buy)` : ""}
+                  {!jar && buys.length > 1
+                    ? t("+ Add a tasting or aroma note ({date} buy)", { date: shortDate(target.purchase_date) })
+                    : t("+ Add a tasting or aroma note")}
                 </button>
               )}
             </section>
@@ -266,35 +280,42 @@ export function TerpDetailModal({
                 <li key={r.name} className="fpd-row" style={swatch(r.name)}>
                   <div className="fpd-row-head">
                     <i className="terp-dot" aria-hidden="true" />
-                    <b>{r.name}</b>
-                    {!onClock && <span className="fpd-off">not on the clock</span>}
+                    <b>{t(r.name)}</b>
+                    {!onClock && <span className="fpd-off">{t("not on the clock")}</span>}
                     <span className="lead" />
                     <span className="num">
-                      {r.kind === "measured" ? `${pctVal.toFixed(2)}%` : "dominant, no %"}
+                      {r.kind === "measured" ? `${pctVal.toFixed(2)}%` : t("dominant, no %")}
                       {!isRollup && r.kind === "measured" && sumPct > 0 && (
-                        <span className="muted"> · {Math.round((pctVal / sumPct) * 100)}% of terps</span>
+                        <span className="muted">
+                          {" · "}
+                          {t("{pct}% of terps", { pct: Math.round((pctVal / sumPct) * 100) })}
+                        </span>
                       )}
                       {isRollup && clockModel.total && (
-                        <span className="muted"> · {r.over ?? 0} of {clockModel.total}</span>
+                        <span className="muted">
+                          {" · "}
+                          {t("{count} of {total}", { count: r.over ?? 0, total: clockModel.total })}
+                        </span>
                       )}
                     </span>
                   </div>
                   {info ? (
                     <dl className="fpd-row-body fpd-pairs">
-                      <dt>Typical</dt>
+                      <dt>{t("Typical")}</dt>
                       <dd>
-                        {info.aroma} <span className="muted">· also in {info.alsoIn.toLowerCase()}</span>
+                        {t(info.aroma)}{" "}
+                        <span className="muted">· {t("also in {plants}", { plants: t(info.alsoIn).toLowerCase() })}</span>
                       </dd>
                       {notedTags.size > 0 && typical.length > 0 ? (
                         <>
-                          <dt>You noted</dt>
+                          <dt>{t("You noted")}</dt>
                           <dd>
-                            {typical.map((t, i) => (
-                              <span key={t}>
+                            {typical.map((tag, i) => (
+                              <span key={tag}>
                                 {i > 0 && " · "}
-                                <span className={notedTags.has(t) ? "fpd-hit" : "fpd-miss"}>
-                                  {t}
-                                  {notedTags.has(t) ? " ✓" : ""}
+                                <span className={notedTags.has(tag) ? "fpd-hit" : "fpd-miss"}>
+                                  {t(tag)}
+                                  {notedTags.has(tag) ? " ✓" : ""}
                                 </span>
                               </span>
                             ))}
@@ -304,14 +325,26 @@ export function TerpDetailModal({
                         notedTags.size === 0 &&
                         smells.length > 0 && (
                           <>
-                            <dt>You smell</dt>
+                            <dt>{t("You smell")}</dt>
                             <dd className="num">
                               {smells
                                 .slice(0, 3)
                                 .map((s, i) =>
                                   i === 0
-                                    ? `${s.word} (${s.a} of ${s.n} jars, ${s.b} of ${s.m} without)`
-                                    : `${s.word} (${s.a} of ${s.n}, ${s.b} of ${s.m})`,
+                                    ? t("{word} ({a} of {n} jars, {b} of {m} without)", {
+                                        word: t(s.word),
+                                        a: s.a,
+                                        n: s.n,
+                                        b: s.b,
+                                        m: s.m,
+                                      })
+                                    : t("{word} ({a} of {n}, {b} of {m})", {
+                                        word: t(s.word),
+                                        a: s.a,
+                                        n: s.n,
+                                        b: s.b,
+                                        m: s.m,
+                                      }),
                                 )
                                 .join(" · ")}
                             </dd>
@@ -320,7 +353,7 @@ export function TerpDetailModal({
                       )}
                     </dl>
                   ) : (
-                    <div className="fpd-row-body muted">A less common terpene: no notes for it yet.</div>
+                    <div className="fpd-row-body muted">{t("A less common terpene: no notes for it yet.")}</div>
                   )}
                 </li>
               );
@@ -334,13 +367,13 @@ export function TerpDetailModal({
               onClose();
             }}
           >
-            All about these terpenes →
+            {t("All about these terpenes →")}
           </button>
 
           <section className="fpd-similar">
-            <h3 className="lib-h">Similar profiles in your library</h3>
+            <h3 className="lib-h">{t("Similar profiles in your library")}</h3>
             {similar.length === 0 ? (
-              <p className="lib-fine">Nothing close yet. Log terpenes on more buys to see matches here.</p>
+              <p className="lib-fine">{t("Nothing close yet. Log terpenes on more buys to see matches here.")}</p>
             ) : (
               <ul>
                 {similar.map(({ summary: s, model: m, score }) => {
@@ -361,11 +394,18 @@ export function TerpDetailModal({
                           <b>{s.strain.name}</b>
                           <span className="muted">
                             {formatStrainTypeLabel(s.strain.strain_type, s.strain.sativa_pct)}
-                            {s.avg_rating != null ? ` · rated ${s.avg_rating.toFixed(1)}` : ""}
-                            {noted.length ? ` · you noted ${noted.join(", ").toLowerCase()}` : ""}
+                            {s.avg_rating != null ? ` · ${t("rated {rating}", { rating: s.avg_rating.toFixed(1) })}` : ""}
+                            {noted.length
+                              ? ` · ${t("you noted {tags}", {
+                                  tags: noted
+                                    .map((x) => t(x))
+                                    .join(", ")
+                                    .toLowerCase(),
+                                })}`
+                              : ""}
                           </span>
                         </span>
-                        <span className="fpd-sim-score num">{Math.round(score * 100)}% match</span>
+                        <span className="fpd-sim-score num">{t("{pct}% match", { pct: Math.round(score * 100) })}</span>
                       </button>
                     </li>
                   );

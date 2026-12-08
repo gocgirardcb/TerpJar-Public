@@ -28,6 +28,7 @@ import { usePrefs } from "../prefs";
 import { TerpeneEditor } from "../components/TerpeneEditor";
 import { FamilyEditor } from "../components/FamilyEditor";
 import { SmellMapEditor } from "../components/SmellMapEditor";
+import { t, tn, tx } from "../i18n";
 
 const HEAVY_PCT = 0.15;
 const EMPTY_SMELLS: TerpeneSmell[] = [];
@@ -48,9 +49,9 @@ interface TerpenesViewProps {
 
 type SortKey = "mine" | "az" | "family";
 const SORTS: [SortKey, string][] = [
-  ["mine", "In my strains first"],
-  ["az", "A–Z"],
-  ["family", "By smell family"],
+  ["mine", t("In my strains first")],
+  ["az", t("A–Z")],
+  ["family", t("By smell family")],
 ];
 /** A terpene's place among the smell families; TERPENE_FAMILIES.length for one the app knows nothing about. */
 const groupOf = (name: string) => familyIndex(TERPENE_INFO[name]?.family);
@@ -69,7 +70,6 @@ const CLOCK_SIZE = 380;
 
 const swatch = (name: string) => ({ "--terp": terpColorVar(name) }) as CSSProperties;
 const famSwatch = (color: string) => ({ "--terp": color }) as CSSProperties;
-const strainWord = (n: number) => (n === 1 ? "strain" : "strains");
 
 export function TerpenesView({
   strains,
@@ -205,29 +205,32 @@ export function TerpenesView({
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Terpene O'clock</h1>
+          <h1 className="page-title">{t("Terpene O'clock")}</h1>
           <p className="page-subtitle num">
-            {names.length} terpenes · {inLibrary.length} show up in your strains
-            {mostCommon ? ` · most common for you: ${mostCommon.name}` : ""}
-            {added ? ` · ${added} added by you` : ""}
-            {edited ? ` · ${edited} edited` : ""}
+            {tn(names.length, "{n} terpene", "{n} terpenes")} ·{" "}
+            {tn(inLibrary.length, "{n} shows up in your strains", "{n} show up in your strains")}
+            {mostCommon ? ` · ${t("most common for you: {name}", { name: t(mostCommon.name) })}` : ""}
+            {added ? ` · ${tn(added, "{n} added by you##one", "{n} added by you##many")}` : ""}
+            {edited ? ` · ${tn(edited, "{n} edited##one", "{n} edited##many")}` : ""}
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setEditing(null)}>
-          + Add terpene
+          {t("+ Add terpene")}
         </button>
       </header>
 
       <section className="tclock-section">
         <div className="tsec-head">
-          <h2 className="tsec-h">Your library on one clock</h2>
+          <h2 className="tsec-h">{t("Your library on one clock")}</h2>
           <button type="button" className="btn btn-sm" onClick={() => setFamilyEditorOpen(true)}>
-            Edit families
+            {t("Edit families")}
           </button>
         </div>
         {inLibrary.length === 0 ? (
           <p className="lib-fine">
-            No terpenes logged yet. Add them from a jar's lab label and the clock fills in with the shape of your library.
+            {t(
+              "No terpenes logged yet. Add them from a jar's lab label and the clock fills in with the shape of your library.",
+            )}
           </p>
         ) : (
           <>
@@ -236,7 +239,7 @@ export function TerpenesView({
                 className={`tclock ${active && CLOCK_TERPENES.includes(active) ? "has-active" : ""}`}
                 viewBox={`0 0 ${VB_W} ${VB_H}`}
                 role="group"
-                aria-label="Terpene clock for your library"
+                aria-label={t("Terpene clock for your library")}
               >
                 <circle cx={CX} cy={CY} r={r1} fill="none" stroke="var(--line)" />
                 <circle
@@ -255,7 +258,7 @@ export function TerpenesView({
                     stroke={f.color}
                     strokeWidth={3.5}
                   >
-                    <title>{f.label}</title>
+                    <title>{t(f.label)}</title>
                   </path>
                 ))}
                 {libModel.spokes.map((sp, i) => {
@@ -279,10 +282,12 @@ export function TerpenesView({
                     .map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`)
                     .join("L");
                   const sub = !on
-                    ? "none yet"
-                    : sp.kind === "measured"
-                      ? `avg ${(sp.pct ?? 0).toFixed(2)}% · ${over} of ${libTotal} ${strainWord(libTotal)}`
-                      : `dominant, no % · ${over} of ${libTotal} ${strainWord(libTotal)}`;
+                    ? t("none yet")
+                    : `${
+                        sp.kind === "measured"
+                          ? t("avg {pct}%", { pct: (sp.pct ?? 0).toFixed(2) })
+                          : t("dominant, no %")
+                      } · ${tn(libTotal, "{over} of {n} strain", "{over} of {n} strains", { over })}`;
                   return (
                     <g
                       key={sp.name}
@@ -290,7 +295,11 @@ export function TerpenesView({
                       style={{ "--sw": `${barW.toFixed(2)}px` } as CSSProperties}
                       tabIndex={0}
                       role="button"
-                      aria-label={`${sp.name}, ${clockHour(i)}: ${over} ${strainWord(over)}`}
+                      aria-label={t("{name}, {hour}: {count}", {
+                        name: t(sp.name),
+                        hour: clockHour(i),
+                        count: tn(over, "{n} strain", "{n} strains"),
+                      })}
                       aria-pressed={pinned === sp.name}
                       onMouseEnter={() => setHovered(sp.name)}
                       onMouseLeave={() => setHovered(null)}
@@ -317,7 +326,7 @@ export function TerpenesView({
                       />
                       <text x={lx} y={ly + dy} textAnchor={anchor} dominantBaseline="middle">
                         <tspan x={lx} dy="-0.4em">
-                          {sp.name}
+                          {t(sp.name)}
                         </tspan>
                         <tspan className="s" x={lx} dy="1.25em">
                           {sub}
@@ -337,7 +346,7 @@ export function TerpenesView({
               </svg>
 
               {pinnedOnClock ? (
-                <aside className="tpin" aria-label={pinnedOnClock}>
+                <aside className="tpin" aria-label={t(pinnedOnClock)}>
                   <TerpeneCard
                     name={pinnedOnClock}
                     stat={stats.get(pinnedOnClock)}
@@ -351,9 +360,7 @@ export function TerpenesView({
                 </aside>
               ) : (
                 <aside className="tpin empty">
-                  Click a terpene on the clock
-                  <br />
-                  to see its card here.
+                  {tx("Click a terpene on the clock{br}to see its card here.", { br: <br /> })}
                 </aside>
               )}
             </div>
@@ -362,14 +369,14 @@ export function TerpenesView({
               {TERPENE_FAMILIES.map((f) => (
                 <span key={f.id} style={famSwatch(familyColor(f.id))}>
                   <i />
-                  {f.label}
+                  {t(f.label)}
                 </span>
               ))}
             </div>
             <p className="lib-fine tclock-note">
-              Length is the average for the strains that measured it. Thickness is how many of your strains list it. A
-              slim spoke means it was only listed as dominant, with no percentage. Click a terpene to see its card
-              beside the clock.
+              {t(
+                "Length is the average for the strains that measured it. Thickness is how many of your strains list it. A slim spoke means it was only listed as dominant, with no percentage. Click a terpene to see its card beside the clock.",
+              )}
             </p>
           </>
         )}
@@ -377,13 +384,13 @@ export function TerpenesView({
 
       <section className="tsmells-section">
         <div className="tsmells-head">
-          <h2 className="tsec-h">What each smell means for you</h2>
+          <h2 className="tsec-h">{t("What each smell means for you")}</h2>
           <button type="button" className="btn btn-sm" onClick={() => setSmellEditorOpen(true)}>
-            Edit smell map
+            {t("Edit smell map")}
           </button>
         </div>
         {smellRollups.length === 0 ? (
-          <p className="lib-fine">Note the aroma on three jars and this fills in.</p>
+          <p className="lib-fine">{t("Note the aroma on three jars and this fills in.")}</p>
         ) : (
           <div className="tsmells-grid">
             {smellRollups.map(({ word, jars, model, best }) => (
@@ -393,18 +400,24 @@ export function TerpenesView({
                   weight
                   size={120}
                   detail={{
-                    title: word,
-                    subtitle: `average of ${jars} jars`,
+                    title: t(word),
+                    subtitle: tn(jars, "average of {n} jar", "average of {n} jars"),
                     model,
                     weight: true,
                   }}
                 />
                 <figcaption>
-                  <b>{word}</b>
+                  <b>{t(word)}</b>
                   <span className="num">
+                    {tn(jars, "{n} jar", "{n} jars")} ·{" "}
                     {best
-                      ? `${jars} jars · ${best.terpene} on ${best.a} of ${best.n}, against ${best.b} of ${best.m} other ${best.m === 1 ? "jar" : "jars"}`
-                      : `${jars} jars · no clear pattern yet`}
+                      ? tn(
+                          best.m,
+                          "{terpene} on {a} of {total}, against {b} of {n} other jar",
+                          "{terpene} on {a} of {total}, against {b} of {n} other jars",
+                          { terpene: t(best.terpene), a: best.a, total: best.n, b: best.b },
+                        )
+                      : t("no clear pattern yet")}
                   </span>
                 </figcaption>
               </figure>
@@ -413,7 +426,10 @@ export function TerpenesView({
         )}
         {underMinSmells.length > 0 && (
           <p className="lib-fine tsmells-under num">
-            Needs {MIN_JARS} jars: {underMinSmells.map((u) => `${u.word} (${u.jars})`).join(", ")}
+            {t("Needs {n} jars: {list}", {
+              n: MIN_JARS,
+              list: underMinSmells.map((u) => `${t(u.word)} (${u.jars})`).join(", "),
+            })}
           </p>
         )}
       </section>
@@ -421,11 +437,11 @@ export function TerpenesView({
       <section>
         <div className="tsec-head">
           <h2 className="tsec-h">
-            All terpenes <small className="num">{names.length}</small>
+            {t("All terpenes")} <small className="num">{names.length}</small>
           </h2>
         </div>
         <div className="toolbar">
-          <div className="segmented" role="group" aria-label="Sort terpenes">
+          <div className="segmented" role="group" aria-label={t("Sort terpenes")}>
             {SORTS.map(([key, label]) => (
               <button
                 key={key}
@@ -448,7 +464,7 @@ export function TerpenesView({
                 {startsFamily && (
                   <h4 className="tgrid-fam" style={group ? famSwatch(familyColor(group.id)) : undefined}>
                     {group && <i />}
-                    {group ? group.label : "Other"}
+                    {group ? t(group.label) : t("Other")}
                     <small>{names.filter((n) => groupOf(n) === g).length}</small>
                   </h4>
                 )}
@@ -465,16 +481,14 @@ export function TerpenesView({
             );
           })}
           <button type="button" className="tcard-add" onClick={() => setEditing(null)}>
-            + Add a terpene
+            {t("+ Add a terpene")}
           </button>
         </div>
         <p className="lib-fine tclock-note">
-          Aroma and taste are what people commonly report, unless you have edited them. Everyone reacts differently.
-          Sorted by smell family, each family lists its clock spokes first, in clock order. The tags under each
-          terpene are compared with your notes: solid for aroma, dashed for taste. A green dot marks a strain with an
-          active jar. "You smell" only shows aroma words that show up
-          noticeably more often on jars listing a terpene (across at least {MIN_JARS} jars with aroma notes) than on
-          your other jars.
+          {t(
+            'Aroma and taste are what people commonly report, unless you have edited them. Everyone reacts differently. Sorted by smell family, each family lists its clock spokes first, in clock order. The tags under each terpene are compared with your notes: solid for aroma, dashed for taste. A green dot marks a strain with an active jar. "You smell" only shows aroma words that show up noticeably more often on jars listing a terpene (across at least {n} jars with aroma notes) than on your other jars.',
+            { n: MIN_JARS },
+          )}
         </p>
       </section>
 
@@ -538,27 +552,35 @@ const TerpeneCard = memo(function TerpeneCard({
   const shown = showAll || n <= MINI_MAX ? list : list.slice(0, MINI_MAX - 1);
   const libBits: string[] = [];
   if (stat && n > 0) {
-    libBits.push(`${n} ${strainWord(n)}`);
+    libBits.push(tn(n, "{n} strain", "{n} strains"));
     if (stat.avgPct != null) {
+      const pct = stat.avgPct.toFixed(2);
       libBits.push(
-        `avg ${stat.avgPct.toFixed(2)}%${stat.measuredIn < n ? ` over the ${stat.measuredIn} with a %` : ""}`,
+        stat.measuredIn < n
+          ? t("avg {pct}% over the {n} with a %", { pct, n: stat.measuredIn })
+          : t("avg {pct}%", { pct }),
       );
-    } else libBits.push("dominant, no %");
-    if (leads > 0) libBits.push(`top terpene in ${leads}`);
-    if (stat.avgRating != null) libBits.push(`you rate them ${stat.avgRating.toFixed(1)}`);
+    } else libBits.push(t("dominant, no %"));
+    if (leads > 0) libBits.push(t("top terpene in {n}", { n: leads }));
+    if (stat.avgRating != null) libBits.push(t("you rate them {rating}", { rating: stat.avgRating.toFixed(1) }));
   }
   return (
     <article className="tcard" style={swatch(name)}>
       <div className="tcard-top">
         <i className="terp-dot" aria-hidden="true" />
-        <b>{name}</b>
-        {state === "custom" && <span className="tcard-tag yours">yours</span>}
-        {state === "edited" && <span className="tcard-tag">edited</span>}
-        <button type="button" className="btn btn-sm tcard-edit" onClick={() => onEdit(name)} aria-label={`Edit ${name}`}>
-          {info ? "Edit" : "Add notes"}
+        <b>{t(name)}</b>
+        {state === "custom" && <span className="tcard-tag yours">{t("yours")}</span>}
+        {state === "edited" && <span className="tcard-tag">{t("edited##terpene")}</span>}
+        <button
+          type="button"
+          className="btn btn-sm tcard-edit"
+          onClick={() => onEdit(name)}
+          aria-label={t("Edit {name}", { name: t(name) })}
+        >
+          {info ? t("Edit") : t("Add notes")}
         </button>
         {onClose && (
-          <button type="button" className="btn btn-sm tcard-close" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn btn-sm tcard-close" onClick={onClose} aria-label={t("Close")}>
             ×
           </button>
         )}
@@ -566,63 +588,67 @@ const TerpeneCard = memo(function TerpeneCard({
       {info ? (
         <>
           <div className="tcard-where" style={famSwatch(familyColor(info.family))}>
-            <em>{familyLabel(info.family)}</em>
+            <em>{t(familyLabel(info.family))}</em>
           </div>
           <dl>
-            <dt>Aroma</dt>
-            <dd>{info.aroma || "—"}</dd>
-            <dt>Taste</dt>
-            <dd>{info.taste || "—"}</dd>
-            <dt>Also in</dt>
-            <dd>{info.alsoIn || "—"}</dd>
+            <dt>{t("Aroma")}</dt>
+            <dd>{info.aroma ? t(info.aroma) : "—"}</dd>
+            <dt>{t("Taste")}</dt>
+            <dd>{info.taste ? t(info.taste) : "—"}</dd>
+            <dt>{t("Also in")}</dt>
+            <dd>{info.alsoIn ? t(info.alsoIn) : "—"}</dd>
           </dl>
-          {info.notes && <p className="tcard-about">{info.notes}</p>}
+          {info.notes && <p className="tcard-about">{t(info.notes)}</p>}
           {(info.aromaTags.length > 0 || info.tasteTags.length > 0) && (
-            <div className="tcard-chips" aria-label="Typical tags">
-              {info.aromaTags.map((t) => (
-                <span key={`a-${t}`} title="Aroma tag">
-                  {t}
+            <div className="tcard-chips" aria-label={t("Typical tags")}>
+              {info.aromaTags.map((tag) => (
+                <span key={`a-${tag}`} title={t("Aroma tag")}>
+                  {t(tag)}
                 </span>
               ))}
-              {info.tasteTags.map((t) => (
-                <span key={`t-${t}`} className="taste" title="Taste tag">
-                  {t}
+              {info.tasteTags.map((tag) => (
+                <span key={`t-${tag}`} className="taste" title={t("Taste tag")}>
+                  {t(tag)}
                 </span>
               ))}
             </div>
           )}
         </>
       ) : (
-        <p className="lib-fine">A less common terpene: no reference notes for it yet.</p>
+        <p className="lib-fine">{t("A less common terpene: no reference notes for it yet.")}</p>
       )}
       {stat && n > 0 ? (
         <>
           <p className="tcard-smell num">
             {smells.length > 0 ? (
               <>
-                <b>You smell:</b>{" "}
+                <b>{t("You smell:")}</b>{" "}
                 {smells.slice(0, 3).map((s, i) => {
                   const agree = Boolean(info?.aromaTags.includes(s.word));
                   return (
                     <span key={s.word}>
                       {i > 0 && " · "}
-                      <span className={agree ? "tcard-agree" : undefined}>{s.word}</span>
-                      {i === 0 ? ` (${s.a} of ${s.n} jars, ${s.b} of ${s.m} without)` : ` (${s.a} of ${s.n}, ${s.b} of ${s.m})`}
+                      <span className={agree ? "tcard-agree" : undefined}>{t(s.word)}</span>{" "}
+                      {i === 0
+                        ? t("({a} of {n} jars, {b} of {m} without)", { a: s.a, n: s.n, b: s.b, m: s.m })
+                        : t("({a} of {n}, {b} of {m})", { a: s.a, n: s.n, b: s.b, m: s.m })}
                     </span>
                   );
                 })}
               </>
             ) : eligibleJars >= MIN_JARS ? (
-              <span className="muted">No clear smell pattern across {eligibleJars} jars with aroma notes yet.</span>
+              <span className="muted">
+                {t("No clear smell pattern across {n} jars with aroma notes yet.", { n: eligibleJars })}
+              </span>
             ) : (
-              <span className="muted">Too few jars with aroma notes to say what you smell.</span>
+              <span className="muted">{t("Too few jars with aroma notes to say what you smell.")}</span>
             )}
           </p>
           <div className="tcard-mine">
             <div className="num">
-              <b>In your library:</b> {libBits.join(" · ")}
+              <b>{t("In your library:")}</b> {libBits.join(" · ")}
             </div>
-            <div className="tmini-h">Most in</div>
+            <div className="tmini-h">{t("Most in")}</div>
             <div className="tminis">
               {shown.map(({ summary, pct, measured }) => {
                 const active = summary.batches.some((b) => b.status === "active");
@@ -631,7 +657,11 @@ const TerpeneCard = memo(function TerpeneCard({
                     key={summary.strain.id}
                     type="button"
                     className="tmini"
-                    title={`${summary.strain.name}${active ? ": active jar" : ""}. Open in Library`}
+                    title={
+                      active
+                        ? t("{name}: active jar. Open in Library", { name: summary.strain.name })
+                        : t("{name}. Open in Library", { name: summary.strain.name })
+                    }
                     onClick={() => onOpenStrain(summary.strain.id)}
                   >
                     <b>{summary.strain.name}</b>
@@ -642,31 +672,31 @@ const TerpeneCard = memo(function TerpeneCard({
                       </>
                     ) : (
                       <>
-                        <span className="v dom">dominant</span>
+                        <span className="v dom">{t("dominant")}</span>
                         <i className="dash" />
                       </>
                     )}
-                    {active && <em className="tmini-live" role="img" aria-label="Active jar" />}
+                    {active && <em className="tmini-live" role="img" aria-label={t("Active jar")} />}
                   </button>
                 );
               })}
               {shown.length < n && (
                 <button type="button" className="tmini more" aria-expanded={false} onClick={() => setShowAll(true)}>
                   <b className="num">+{n - shown.length}</b>
-                  <span className="v dom">more</span>
+                  <span className="v dom">{tn(n - shown.length, "more##one", "more##many")}</span>
                 </button>
               )}
               {showAll && n > MINI_MAX && (
                 <button type="button" className="tmini more" aria-expanded onClick={() => setShowAll(false)}>
-                  <b>Show less</b>
-                  <span className="v dom">first {MINI_MAX - 1} only</span>
+                  <b>{t("Show less")}</b>
+                  <span className="v dom">{t("first {n} only", { n: MINI_MAX - 1 })}</span>
                 </button>
               )}
             </div>
           </div>
         </>
       ) : (
-        <div className="tcard-mine muted">Not in any of your strains yet.</div>
+        <div className="tcard-mine muted">{t("Not in any of your strains yet.")}</div>
       )}
     </article>
   );

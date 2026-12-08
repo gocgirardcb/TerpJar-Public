@@ -11,6 +11,7 @@ import {
 import { hintFamilies, terpeneSmells } from "../nose";
 import { useNoseBatches, useTerpeneSmells } from "../noseContext";
 import { useSaveSubNote } from "../subNotes";
+import { t } from "../i18n";
 
 interface FlavorDrawerProps {
   selected: string[];
@@ -32,7 +33,7 @@ export function FlavorDrawer({
   onChange,
   terpenes = [],
   smartFoldInitial = false,
-  emptyHint = "Pick any family above to open its specific sub-notes (leaving sub-notes blank keeps the broad tag).",
+  emptyHint = t("Pick any family above to open its specific sub-notes (leaving sub-notes blank keeps the broad tag)."),
 }: FlavorDrawerProps) {
   const noseBatches = useNoseBatches();
   const ctxSmells = useTerpeneSmells();
@@ -140,13 +141,13 @@ export function FlavorDrawer({
           const showDot = hints.has(f.name);
 
           if (isFolded) {
-            const subPreview = subs.length > 0 ? ` · ${subs.join(", ")}` : "";
+            const subPreview = subs.length > 0 ? ` · ${subs.map((s) => t(s)).join(", ")}` : "";
             return (
               <span key={f.name} className="chip selected-amber chip-folded">
                 <button
                   type="button"
                   className="chip-folded-main"
-                  title={`Click to edit ${f.name} sub-notes`}
+                  title={t("Click to edit {family} sub-notes", { family: t(f.name) })}
                   onClick={() => unfoldFamily(f.name)}
                 >
                   {showDot && (
@@ -156,13 +157,13 @@ export function FlavorDrawer({
                       style={{ "--terp": f.colorVar } as CSSProperties}
                     />
                   )}
-                  <span>{f.name}</span>
+                  <span>{t(f.name)}</span>
                   <span className="chip-sub-preview">{subPreview} ▾</span>
                 </button>
                 <button
                   type="button"
                   className="chip-inline-x"
-                  aria-label={`Remove ${f.name}`}
+                  aria-label={t("Remove {name}", { name: t(f.name) })}
                   onClick={() => removeFamily(f.name)}
                 >
                   ×
@@ -183,11 +184,11 @@ export function FlavorDrawer({
                 <i
                   className="terp-dot"
                   aria-hidden="true"
-                  title="Your nose ties this to the terpenes on this jar"
+                  title={t("Your nose ties this to the terpenes on this jar")}
                   style={{ "--terp": f.colorVar } as CSSProperties}
                 />
               )}
-              <span>{f.name}</span>
+              <span>{t(f.name)}</span>
               {on && subs.length > 0 && <span className="chip-cnt num">{subs.length}</span>}
             </button>
           );
@@ -213,8 +214,8 @@ export function FlavorDrawer({
               >
                 <div className="flavor-row-fam">
                   <i className="terp-dot" aria-hidden="true" />
-                  <span>{f.name}</span>
-                  <small className="num">{picked.length > 0 ? picked.length : "broad"}</small>
+                  <span>{t(f.name)}</span>
+                  <small className="num">{picked.length > 0 ? picked.length : t("broad")}</small>
                 </div>
                 <div className="flavor-row-subs">
                   {allSubs.map((sub) => {
@@ -227,7 +228,7 @@ export function FlavorDrawer({
                         className={`chip chip-sub ${subOn ? "selected" : ""}`}
                         onClick={() => toggleSub(f.name, sub)}
                       >
-                        {sub}
+                        {t(sub)}
                       </button>
                     );
                   })}
@@ -235,8 +236,8 @@ export function FlavorDrawer({
                     type="text"
                     className="sub-custom-in"
                     maxLength={26}
-                    placeholder="+ custom…"
-                    aria-label={`Add custom note under ${f.name}`}
+                    placeholder={t("+ custom…")}
+                    aria-label={t("Add custom note under {family}", { family: t(f.name) })}
                     value={draftInputs[f.name] ?? ""}
                     onChange={(e) =>
                       setDraftInputs((prev) => ({ ...prev, [f.name]: e.target.value }))
@@ -256,8 +257,8 @@ export function FlavorDrawer({
                 <button
                   type="button"
                   className="flavor-rm"
-                  aria-label={`Remove ${f.name}`}
-                  title={`Remove ${f.name}`}
+                  aria-label={t("Remove {name}", { name: t(f.name) })}
+                  title={t("Remove {name}", { name: t(f.name) })}
                   onClick={() => removeFamily(f.name)}
                 >
                   ×
@@ -285,8 +286,8 @@ export function GroupedTagPills({ tags }: { tags: readonly string[] }) {
           className="tn-grp"
           style={{ "--terp": aromaFamilyColorVar(g.family) } as CSSProperties}
         >
-          <b>{g.family}</b>
-          {g.subs.length > 0 && <span>· {g.subs.join(", ")}</span>}
+          <b>{t(g.family)}</b>
+          {g.subs.length > 0 && <span>· {g.subs.map((s) => t(s)).join(", ")}</span>}
         </span>
       ))}
     </span>

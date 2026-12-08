@@ -16,6 +16,7 @@ import {
   isDefaultLayout,
   terpeneState,
 } from "../types/domain";
+import { t, tn, tx } from "../i18n";
 import { Dialog, Field } from "./Dialog";
 import { arcPath, hasOwnTerpColor, polar, terpColorVar } from "./TerpFingerprint";
 
@@ -48,13 +49,13 @@ const TAG_FIELDS = ["aromaTags", "tasteTags"] as const;
 type TagField = (typeof TAG_FIELDS)[number];
 
 const FIELD_COPY: Record<TextField, { label: string; placeholder: string; max: number }> = {
-  aroma: { label: "Aroma", placeholder: "How it smells, in a phrase", max: 160 },
-  taste: { label: "Taste", placeholder: "How it tends to taste", max: 160 },
-  alsoIn: { label: "Also in", placeholder: "Other plants that have it", max: 160 },
-  notes: { label: "About", placeholder: "Anything else worth remembering", max: 400 },
+  aroma: { label: t("Aroma"), placeholder: t("How it smells, in a phrase"), max: 160 },
+  taste: { label: t("Taste"), placeholder: t("How it tends to taste"), max: 160 },
+  alsoIn: { label: t("Also in"), placeholder: t("Other plants that have it"), max: 160 },
+  notes: { label: t("About"), placeholder: t("Anything else worth remembering"), max: 400 },
 };
 
-const sameTags = (a: string[], b: string[]) => a.length === b.length && a.every((t) => b.includes(t));
+const sameTags = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const same = (a: Draft, b: Draft) =>
   a.family === b.family &&
   TEXT_FIELDS.every((f) => a[f].trim() === b[f].trim()) &&
@@ -98,7 +99,7 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
   const dirty = !same(draft, start) || swapWith !== "" || (!builtin && !fromLabel && typed !== (name ?? ""));
 
   // The clock as it will be once this is saved
-  const shownName = finalName || "New terpene";
+  const shownName = finalName || t("New terpene");
   const familyOf = (n: string) => (n === shownName ? draft.family : TERPENE_INFO[n]?.family);
   let nextClock = CLOCK_TERPENES.map((n) => (n === name ? shownName : n));
   if (swapWith) nextClock = nextClock.map((n) => (n === (onClock ? shownName : swapWith) ? (onClock ? swapWith : shownName) : n));
@@ -116,7 +117,7 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const toggleTag = (field: TagField, tag: string) =>
-    setDraft((d) => ({ ...d, [field]: d[field].includes(tag) ? d[field].filter((t) => t !== tag) : [...d[field], tag] }));
+    setDraft((d) => ({ ...d, [field]: d[field].includes(tag) ? d[field].filter((x) => x !== tag) : [...d[field], tag] }));
 
   async function run(action: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -157,62 +158,71 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
         const layout = { families: TERPENE_FAMILIES.map((f) => ({ ...f })), clock: nextClock };
         await onSaveLayout(isDefaultLayout(layout) ? null : layout);
       }
-    }, "Couldn't save the terpene.");
+    }, t("Couldn't save the terpene."));
   }
 
   function remove() {
     if (!name) return;
     const warning =
       strainCount > 0
-        ? `Delete ${name}? ${strainCount} of your strains list it. They keep it on their labels, but its notes here are gone.`
-        : `Delete ${name}?`;
+        ? tn(
+            strainCount,
+            "Delete {name}? {n} of your strains list it. They keep it on their labels, but its notes here are gone.##one",
+            "Delete {name}? {n} of your strains list it. They keep it on their labels, but its notes here are gone.",
+            { name: t(name) },
+          )
+        : t("Delete {name}?", { name: t(name) });
     if (!window.confirm(warning)) return;
-    void run(() => onRemove(name, true), "Couldn't delete the terpene.");
+    void run(() => onRemove(name, true), t("Couldn't delete the terpene."));
   }
 
   const preview = (
     <div className="tedit-preview" style={swatch}>
-      <span className="dlg-kicker">Card preview</span>
+      <span className="dlg-kicker">{t("Card preview")}</span>
       <div className="tcard-top">
         <i className="terp-dot" aria-hidden="true" />
-        <b>{shownName}</b>
+        <b>{t(shownName)}</b>
       </div>
       <dl>
-        <dt>Aroma</dt>
-        <dd>{draft.aroma.trim() || "—"}</dd>
-        <dt>Taste</dt>
-        <dd>{draft.taste.trim() || "—"}</dd>
-        <dt>Also in</dt>
-        <dd>{draft.alsoIn.trim() || "—"}</dd>
+        <dt>{t("Aroma")}</dt>
+        <dd>{t(draft.aroma.trim()) || "—"}</dd>
+        <dt>{t("Taste")}</dt>
+        <dd>{t(draft.taste.trim()) || "—"}</dd>
+        <dt>{t("Also in")}</dt>
+        <dd>{t(draft.alsoIn.trim()) || "—"}</dd>
       </dl>
-      {draft.notes.trim() && <p className="tcard-about">{draft.notes.trim()}</p>}
+      {draft.notes.trim() && <p className="tcard-about">{t(draft.notes.trim())}</p>}
       {(draft.aromaTags.length > 0 || draft.tasteTags.length > 0) && (
         <div className="tcard-chips">
-          {draft.aromaTags.map((t) => (
-            <span key={`a-${t}`}>{t}</span>
+          {draft.aromaTags.map((tag) => (
+            <span key={`a-${tag}`}>{t(tag)}</span>
           ))}
-          {draft.tasteTags.map((t) => (
-            <span key={`t-${t}`} className="taste">
-              {t}
+          {draft.tasteTags.map((tag) => (
+            <span key={`t-${tag}`} className="taste">
+              {t(tag)}
             </span>
           ))}
         </div>
       )}
       <div className="tedit-clock">
-        <span className="dlg-kicker">On the clock</span>
+        <span className="dlg-kicker">{t("On the clock")}</span>
         <MiniClock clock={nextClock} runs={clockRuns(nextClock, familyOf)} spoke={nextSpoke} family={draft.family} colour={colour} />
         <div className="tedit-where">
-          <b>{familyLabel(draft.family)}</b> · {nextSpoke >= 0 ? clockHour(nextSpoke) : "off the clock"}
+          <b>{t(familyLabel(draft.family))}</b> · {nextSpoke >= 0 ? clockHour(nextSpoke) : t("off the clock")}
         </div>
       </div>
       <p className="tedit-colour">
         {nextSpoke >= 0
           ? ownColour
-            ? "A clock spoke with its own colour. Its smell family decides which arc it sits in."
-            : `A clock spoke drawn in ${familyLabel(draft.family)}'s colour, in that family's arc.`
+            ? t("A clock spoke with its own colour. Its smell family decides which arc it sits in.")
+            : t("A clock spoke drawn in {family}'s colour, in that family's arc.", { family: t(familyLabel(draft.family)) })
           : ownColour
-            ? `Off the clock. It keeps its own colour and is listed under ${familyLabel(draft.family)}.`
-            : `Off the clock. It is drawn in ${familyLabel(draft.family)}'s colour and listed under that family.`}
+            ? t("Off the clock. It keeps its own colour and is listed under {family}.", {
+                family: t(familyLabel(draft.family)),
+              })
+            : t("Off the clock. It is drawn in {family}'s colour and listed under that family.", {
+                family: t(familyLabel(draft.family)),
+              })}
       </p>
     </div>
   );
@@ -220,12 +230,18 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
   return (
     <Dialog
       size="lg"
-      kicker={name && !fromLabel ? (builtin ? "Built-in terpene" : "Your terpene") : "New terpene"}
-      title={name ? (fromLabel ? `Add notes for ${name}` : `Edit ${name}`) : "Add a terpene"}
+      kicker={name && !fromLabel ? (builtin ? t("Built-in terpene") : t("Your terpene")) : t("New terpene")}
+      title={
+        name
+          ? fromLabel
+            ? t("Add notes for {name}", { name: t(name) })
+            : t("Edit {name}", { name: t(name) })
+          : t("Add a terpene")
+      }
       subtitle={
         builtin
-          ? "Your wording replaces the app's everywhere this terpene is shown. You can put the original back at any time."
-          : "Its notes show on the Terpenes page and wherever a jar lists it."
+          ? t("Your wording replaces the app's everywhere this terpene is shown. You can put the original back at any time.")
+          : t("Its notes show on the Terpenes page and wherever a jar lists it.")
       }
       aside={preview}
       onSubmit={submit}
@@ -244,87 +260,93 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
                   type="button"
                   className="btn btn-sm btn-danger"
                   disabled={busy || onClock}
-                  title={onClock ? "It is a clock spoke: give its spoke to another terpene first." : undefined}
+                  title={onClock ? t("It is a clock spoke: give its spoke to another terpene first.") : undefined}
                   onClick={remove}
                 >
-                  Delete
+                  {t("Delete")}
                 </button>
               )}
               {changedFromOriginal && (
                 <button type="button" className="btn btn-sm" disabled={busy} onClick={() => set({ ...original! })}>
-                  Reset to original
+                  {t("Reset to original")}
                 </button>
               )}
             </span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || !finalName || Boolean(clash)}>
-            {busy ? "Saving…" : name && !fromLabel ? "Save" : "Add terpene"}
+            {busy ? t("Saving…") : name && !fromLabel ? t("Save") : t("Add terpene")}
           </button>
         </>
       }
     >
       <div className="fgrid tedit-grid">
         <Field
-          label="Name"
+          label={t("Name")}
           htmlFor="te-name"
-          hint={builtin ? "fixed, so lab labels keep matching" : fromLabel ? "as printed on your labels" : undefined}
+          hint={builtin ? t("fixed, so lab labels keep matching") : fromLabel ? t("as printed on your labels") : undefined}
         >
           <input
             id="te-name"
             className="input"
-            value={builtin || fromLabel ? name! : newName}
+            value={builtin || fromLabel ? t(name!) : newName}
             disabled={builtin || fromLabel}
             maxLength={40}
             autoComplete="off"
-            placeholder="e.g. Sabinene"
+            placeholder={t("e.g. Sabinene")}
             onChange={(e) => setNewName(e.target.value)}
           />
           {clash && (
             <span className="tedit-was tedit-clash" role="alert">
               {clash.toLowerCase() === finalName.toLowerCase()
-                ? `${clash} already exists: edit that one instead.`
-                : `That is a spelling of ${clash}: edit that one instead.`}
+                ? t("{name} already exists: edit that one instead.", { name: t(clash) })
+                : t("That is a spelling of {name}: edit that one instead.", { name: t(clash) })}
             </span>
           )}
         </Field>
         <Field
-          label="Smell family"
+          label={t("Smell family")}
           htmlFor="te-family"
-          hint={nextSpoke >= 0 ? "its arc on the clock" : "where it is listed"}
+          hint={nextSpoke >= 0 ? t("its arc on the clock") : t("where it is listed")}
         >
           <select id="te-family" className="input" value={draft.family} onChange={(e) => set({ family: e.target.value })}>
             {TERPENE_FAMILIES.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.label}
+                {t(f.label)}
               </option>
             ))}
-            {!TERPENE_FAMILIES.some((f) => f.id === draft.family) && <option value={draft.family}>Other</option>}
+            {!TERPENE_FAMILIES.some((f) => f.id === draft.family) && <option value={draft.family}>{t("Other")}</option>}
           </select>
           {original && draft.family !== original.family && (
             <span className="tedit-was">
-              Original: {familyLabel(original.family)} ·{" "}
-              <button type="button" className="linkish" onClick={() => set({ family: original.family })}>
-                put back
-              </button>
+              {tx("Original: {value} · {undo}", {
+                value: t(familyLabel(original.family)),
+                undo: (
+                  <button type="button" className="linkish" onClick={() => set({ family: original.family })}>
+                    {t("put back")}
+                  </button>
+                ),
+              })}
             </span>
           )}
         </Field>
-        <Field wide label="Clock spoke" htmlFor="te-spoke" hint="the clock always has twelve">
+        <Field wide label={t("Clock spoke")} htmlFor="te-spoke" hint={t("the clock always has twelve")}>
           <select id="te-spoke" className="input" value={swapWith} onChange={(e) => setSwapWith(e.target.value)}>
-            <option value="">{onClock ? "Keeps its spoke" : "Off the clock"}</option>
+            <option value="">{onClock ? t("Keeps its spoke") : t("Off the clock")}</option>
             {(onClock ? offClock : CLOCK_TERPENES).map((n) => (
               <option key={n} value={n}>
-                {onClock ? `Give its spoke to ${n}` : `Take ${n}'s spoke`}
+                {onClock ? t("Give its spoke to {name}", { name: t(n) }) : t("Take {name}'s spoke", { name: t(n) })}
               </option>
             ))}
           </select>
           {swapWith && (
             <span className="tedit-was">
-              Every fingerprint in the app is redrawn with {onClock ? swapWith : shownName} on the clock and{" "}
-              {onClock ? shownName : swapWith} off it.
+              {t("Every fingerprint in the app is redrawn with {on} on the clock and {off} off it.", {
+                on: t(onClock ? swapWith : shownName),
+                off: t(onClock ? shownName : swapWith),
+              })}
             </span>
           )}
         </Field>
@@ -339,7 +361,7 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
           };
           const tagField: TagField | null = f === "aroma" ? "aromaTags" : f === "taste" ? "tasteTags" : null;
           return (
-            <Field key={f} wide label={copy.label} htmlFor={props.id} hint={f === "notes" ? "optional" : undefined}>
+            <Field key={f} wide label={copy.label} htmlFor={props.id} hint={f === "notes" ? t("optional") : undefined}>
               {f === "notes" ? (
                 <textarea {...props} rows={3} onChange={(e) => set({ notes: e.target.value })} />
               ) : (
@@ -347,40 +369,48 @@ export function TerpeneEditor({ name, strainCount, onClose, onSave, onRemove, on
               )}
               {original && draft[f].trim() !== original[f] && (
                 <span className="tedit-was">
-                  Original: {original[f] || "empty"} ·{" "}
-                  <button type="button" className="linkish" onClick={() => set({ [f]: original[f] })}>
-                    put back
-                  </button>
+                  {tx("Original: {value} · {undo}", {
+                    value: original[f] ? t(original[f]) : t("empty"),
+                    undo: (
+                      <button type="button" className="linkish" onClick={() => set({ [f]: original[f] })}>
+                        {t("put back")}
+                      </button>
+                    ),
+                  })}
                 </span>
               )}
               {tagField && (
-                <div className="tedit-tags" role="group" aria-label={`${copy.label} tags`}>
-                  {tagWords.map((t) => (
+                <div className="tedit-tags" role="group" aria-label={f === "aroma" ? t("Aroma tags") : t("Taste tags")}>
+                  {tagWords.map((tag) => (
                     <button
-                      key={t}
+                      key={tag}
                       type="button"
-                      className={`chip ${draft[tagField].includes(t) ? "selected" : ""}`}
-                      aria-pressed={draft[tagField].includes(t)}
-                      onClick={() => toggleTag(tagField, t)}
+                      className={`chip ${draft[tagField].includes(tag) ? "selected" : ""}`}
+                      aria-pressed={draft[tagField].includes(tag)}
+                      onClick={() => toggleTag(tagField, tag)}
                     >
-                      {t}
+                      {t(tag)}
                     </button>
                   ))}
                   <span className="tedit-was">
                     {f === "aroma"
-                      ? "Tags are compared with the aroma notes on your jars."
-                      : "Tags are compared with your tasting notes."}
+                      ? t("Tags are compared with the aroma notes on your jars.")
+                      : t("Tags are compared with your tasting notes.")}
                     {original && !sameTags(draft[tagField], original[tagField]) && (
                       <>
                         {" "}
-                        Original: {original[tagField].join(", ") || "none"} ·{" "}
-                        <button
-                          type="button"
-                          className="linkish"
-                          onClick={() => set({ [tagField]: [...original[tagField]] })}
-                        >
-                          put back
-                        </button>
+                        {tx("Original: {value} · {undo}", {
+                          value: original[tagField].map((x) => t(x)).join(", ") || t("none##tags"),
+                          undo: (
+                            <button
+                              type="button"
+                              className="linkish"
+                              onClick={() => set({ [tagField]: [...original[tagField]] })}
+                            >
+                              {t("put back")}
+                            </button>
+                          ),
+                        })}
                       </>
                     )}
                   </span>

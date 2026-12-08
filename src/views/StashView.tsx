@@ -31,6 +31,7 @@ import {
 import { noteStamp } from "../components/NotesLog";
 import type { ReviewDialogMode } from "../components/ReviewModal";
 import { usePrefs, type Prefs } from "../prefs";
+import { t, tn, tx } from "../i18n";
 
 interface StashViewProps {
   batches: Batch[];
@@ -60,12 +61,16 @@ type StatusFilter = Exclude<BatchStatus, "archived"> | "all";
 
 const CATEGORY_ORDER: BatchCategory[] = ["flower", "concentrate", "cart", "edible"];
 const GROUP_TITLES: Record<BatchCategory, string> = {
-  flower: "Flower",
-  concentrate: "Concentrate",
-  cart: "Carts",
-  edible: "Ingestibles",
+  flower: t("Flower"),
+  concentrate: t("Concentrate"),
+  cart: t("Carts"),
+  edible: t("Ingestibles"),
 };
-const STATUS_LABELS: Record<StatusFilter, string> = { active: "Active", empty: "Finished", all: "All" };
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  active: t("Active##filter"),
+  empty: t("Finished##filter"),
+  all: t("All"),
+};
 
 export function StashView({
   batches,
@@ -101,8 +106,8 @@ export function StashView({
     const subtitle = [
       accession.get(b.id),
       b.grower,
-      b.purchase_date ? `Bought ${shortDate(b.purchase_date)}` : "",
-      CATEGORY_LABELS[b.category],
+      b.purchase_date ? t("Bought {date}", { date: shortDate(b.purchase_date) }) : "",
+      t(CATEGORY_LABELS[b.category]),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -139,8 +144,12 @@ export function StashView({
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>();
     for (const b of batches) {
+      // Tags and terpene names are stored in English; index what is shown too, so either finds the jar
       const entryTags = entriesOf(b)
-        .flatMap((e) => [...e.aromas, ...e.tastes, ...e.effects, ...e.negatives, e.note])
+        .flatMap((e) => {
+          const tags = [...e.aromas, ...e.tastes, ...e.effects, ...e.negatives];
+          return [...tags, ...tags.map((tag) => t(tag)), e.note];
+        })
         .join(" ");
       const kindText =
         hasConcentrateKind(b.category) && b.concentrate_kind
@@ -148,8 +157,8 @@ export function StashView({
           : b.category === "edible" && b.ingestible_kind
             ? formatIngestibleKind(b.ingestible_kind)
             : "";
-      const hay = `${b.product_name} ${b.strain_name} ${kindText} ${b.grower} ${b.dispensary} ${b.lineage} ${b.batch_code} ${b.bud_flaws.join(" ")} ${b.terpenes
-        .map((t) => t.name)
+      const hay = `${b.product_name} ${b.strain_name} ${kindText} ${b.grower} ${b.dispensary} ${b.lineage} ${b.batch_code} ${b.bud_flaws.flatMap((flaw) => [flaw, t(flaw)]).join(" ")} ${b.terpenes
+        .flatMap((terp) => [terp.name, t(terp.name)])
         .join(" ")} ${entryTags} ${b.notes_log.map((n) => n.body).join(" ")} ${accession.get(b.id) ?? ""}`.toLowerCase();
       map.set(b.id, hay);
     }
@@ -185,39 +194,46 @@ export function StashView({
     const pooled = isPooledCategory(b.category);
     const items: MenuItem[] = [];
     if (b.status === "active" && !pooled && !b.is_pinned) {
-      items.push({ label: "Pin as active item", onSelect: () => onPinBatch(b.id) });
+      items.push({ label: t("Pin as active item"), onSelect: () => onPinBatch(b.id) });
     }
     if (b.status === "active") {
       items.push({
-        label: pooled ? "Mark finished" : "Empty & calibrate dose",
+        label: pooled ? t("Mark finished") : t("Empty & calibrate dose"),
         hint: pooled
-          ? "Retires the jar without subtracting it from the total stash again"
-          : "Marks it empty and offers to recalibrate the default dose",
+          ? t("Retires the jar without subtracting it from the total stash again")
+          : t("Marks it empty and offers to recalibrate the default dose"),
         onSelect: () => onMarkEmpty(b.id),
       });
     }
     items.push({
-      label: b.photos.length ? `Add photos (${b.photos.length})…` : "Add photos…",
+      label: b.photos.length ? t("Add photos ({n})…", { n: b.photos.length }) : t("Add photos…"),
       onSelect: () => promptAddPhotos(b),
     });
     items.push({
-      label: "Live sesh review…",
+      label: t("Live sesh review…"),
       onSelect: () => onOpenReview(b, { mode: "sesh" }),
     });
     items.push({
-      label: b.review ? "Add dated batch review…" : "Batch review…",
+      label: b.review ? t("Add dated batch review…") : t("Batch review…"),
       onSelect: () => onOpenReview(b, { mode: "batch", createNew: Boolean(b.review) }),
     });
     items.push({
-      label: b.notes_log.length ? `Notes (${b.notes_log.length})…` : "Add note…",
+      label: b.notes_log.length ? t("Notes ({n})…", { n: b.notes_log.length }) : t("Add note…"),
       onSelect: () => onOpenNotes(b),
     });
-    items.push({ label: "Edit details", onSelect: () => onEditBatch(b) });
+    items.push({ label: t("Edit details"), onSelect: () => onEditBatch(b) });
     items.push({
-      label: "Delete…",
+      label: t("Delete…"),
       danger: true,
       onSelect: () => {
-        if (window.confirm(`Delete ${batchTitle(b)} from your jars? Logged sessions stay in your history as Mix / Stash. This can't be undone.`)) {
+        if (
+          window.confirm(
+            t(
+              "Delete {name} from your jars? Logged sessions stay in your history as Mix / Stash. This can't be undone.",
+              { name: batchTitle(b) },
+            ),
+          )
+        ) {
           onDeleteBatch(b.id);
         }
       },
@@ -229,24 +245,26 @@ export function StashView({
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Jars</h1>
+          <h1 className="page-title">{t("Jars")}</h1>
           <p className="page-subtitle num">
-            {active.length} active · {formatMoney(activeSpend, currency)} on the shelf · {batches.length} logged in total
+            {tn(active.length, "{n} active##one", "{n} active##many")} ·{" "}
+            {t("{amount} on the shelf", { amount: formatMoney(activeSpend, currency) })} ·{" "}
+            {tn(batches.length, "{n} logged in total##one", "{n} logged in total##many")}
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onOpenNewBatch}>
-          New buy
+          {t("New buy")}
         </button>
       </header>
 
       <div className="toolbar">
         <label className="search">
-          <span className="sr-only">Search jars</span>
+          <span className="sr-only">{t("Search jars")}</span>
           <input
             ref={searchRef}
             className="input"
             type="search"
-            placeholder="Search strain, grower, terpene, tasting note…"
+            placeholder={t("Search strain, grower, terpene, tasting note…")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -261,7 +279,7 @@ export function StashView({
           </span>
         </label>
 
-        <div className="segmented" role="group" aria-label="Format">
+        <div className="segmented" role="group" aria-label={t("Format")}>
           {(["all", ...CATEGORY_ORDER] as const).map((c) => (
             <button
               key={c}
@@ -269,12 +287,12 @@ export function StashView({
               className={`segmented-btn ${catFilter === c ? "active" : ""}`}
               onClick={() => setCatFilter(c)}
             >
-              {c === "all" ? "All" : CATEGORY_LABELS[c]}
+              {c === "all" ? t("All") : t(CATEGORY_LABELS[c])}
             </button>
           ))}
         </div>
 
-        <div className="segmented" role="group" aria-label="Status">
+        <div className="segmented" role="group" aria-label={t("Status")}>
           {(["active", "empty", "all"] as const).map((s) => (
             <button
               key={s}
@@ -287,7 +305,7 @@ export function StashView({
           ))}
         </div>
 
-        <div className="segmented toolbar-end" role="group" aria-label="Layout">
+        <div className="segmented toolbar-end" role="group" aria-label={t("Layout")}>
           {(["cards", "list"] as const).map((v) => (
             <button
               key={v}
@@ -295,7 +313,7 @@ export function StashView({
               className={`segmented-btn ${view === v ? "active" : ""}`}
               onClick={() => onPrefs({ jarsView: v })}
             >
-              {v === "cards" ? "Cards" : "List"}
+              {v === "cards" ? t("Cards") : t("List")}
             </button>
           ))}
         </div>
@@ -305,21 +323,21 @@ export function StashView({
         <div className="empty-state">
           {batches.length === 0 ? (
             <>
-              <p>No jars yet. Log your first buy to start the shelf, or load the sample pack to explore.</p>
+              <p>{t("No jars yet. Log your first buy to start the shelf, or load the sample pack to explore.")}</p>
               <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                 <button type="button" className="btn btn-primary" onClick={onOpenNewBatch}>
-                  New buy
+                  {t("New buy")}
                 </button>
                 {onLoadSample && (
                   <button type="button" className="btn" onClick={onLoadSample}>
-                    Load sample data…
+                    {t("Load sample data…")}
                   </button>
                 )}
               </div>
             </>
           ) : (
             <>
-              <p>Nothing matches {q ? `“${query.trim()}”` : "these filters"}.</p>
+              <p>{q ? t("Nothing matches “{query}”.", { query: query.trim() }) : t("Nothing matches these filters.")}</p>
               <button
                 type="button"
                 className="btn"
@@ -329,7 +347,7 @@ export function StashView({
                   setStatusFilter("all");
                 }}
               >
-                Clear filters
+                {t("Clear filters")}
               </button>
             </>
           )}
@@ -340,8 +358,8 @@ export function StashView({
             <div className="group-h">
               <h2>{GROUP_TITLES[g.cat]}</h2>
               <span className="lbl num">
-                {g.items.length} {g.items.length === 1 ? "item" : "items"}
-                {isPooledCategory(g.cat) ? " · counted in the total stash" : " · tracked per item"}
+                {tn(g.items.length, "{n} item", "{n} items")} ·{" "}
+                {isPooledCategory(g.cat) ? t("counted in the total stash") : t("tracked per item")}
               </span>
             </div>
 
@@ -455,7 +473,7 @@ function JarCard({
             type="button"
             className="jar-photo"
             onClick={() => onZoom(b, 0)}
-            aria-label={`View ${b.photos.length} ${b.photos.length === 1 ? "photo" : "photos"} of ${title}`}
+            aria-label={tn(b.photos.length, "View {n} photo of {title}", "View {n} photos of {title}", { title })}
           >
             <PhotoThumb filename={b.photos[0]} alt={title} style={{ width: "100%", height: "100%", display: "block" }} />
             {b.photos.length > 1 && <span className="num">+{b.photos.length - 1}</span>}
@@ -474,7 +492,7 @@ function JarCard({
                 acc,
                 b.product_name && b.strain_name ? b.strain_name : "",
                 b.grower,
-                CATEGORY_LABELS[b.category],
+                t(CATEGORY_LABELS[b.category]),
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -487,18 +505,21 @@ function JarCard({
       </div>
 
       <div className="jar-state">
-        {finished && <span className="stamp">{b.status === "archived" ? "Archived" : "Finished"}</span>}
-        {!finished && !pooled && b.is_pinned && <span className="stamp on">Pinned</span>}
+        {finished && <span className="stamp">{b.status === "archived" ? t("Archived") : t("Finished")}</span>}
+        {!finished && !pooled && b.is_pinned && <span className="stamp on">{t("Pinned")}</span>}
         {b.review && (
-          <span className="rating" title="Your review of this batch">
-            <span className="lbl">Batch</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/10
-            {(b.reviews?.length ?? 1) > 1 ? ` · ${b.reviews!.length} reviews` : ""}
-            {b.review.would_buy_again ? " · would buy again" : ""}
+          <span className="rating" title={t("Your review of this batch")}>
+            <span className="lbl">{t("Batch")}</span> <b className="num">{b.review.overall_rating.toFixed(1)}</b>/10
+            {(b.reviews?.length ?? 1) > 1 ? ` · ${tn(b.reviews!.length, "{n} review", "{n} reviews")}` : ""}
+            {b.review.would_buy_again ? ` · ${t("would buy again")}` : ""}
           </span>
         )}
         {b.bud_flaws.length > 0 && (
-          <span className="rating rating-flaws" title={CONDITION_SECTION_COPY[b.category].cardTitle}>
-            {b.bud_flaws.join(", ").toLowerCase()}
+          <span className="rating rating-flaws" title={t(CONDITION_SECTION_COPY[b.category].cardTitle)}>
+            {b.bud_flaws
+              .map((flaw) => t(flaw))
+              .join(", ")
+              .toLowerCase()}
           </span>
         )}
         {b.strain_id && strainScore?.score != null ? (
@@ -507,13 +528,13 @@ function JarCard({
             className="rating rating-strain"
             title={
               strainScore.own
-                ? "Your review of the strain. Open it in Library."
-                : "Average of this strain's batches. Open it in Library."
+                ? t("Your review of the strain. Open it in Library.")
+                : t("Average of this strain's batches. Open it in Library.")
             }
             onClick={() => onOpenStrain(b.strain_id!)}
           >
-            <span className="lbl">Strain</span> <b className="num">{strainScore.score.toFixed(1)}</b>
-            {strainScore.own ? "" : " avg"}
+            <span className="lbl">{t("Strain")}</span> <b className="num">{strainScore.score.toFixed(1)}</b>
+            {strainScore.own ? "" : ` ${t("avg")}`}
           </button>
         ) : (
           b.strain_id &&
@@ -522,10 +543,10 @@ function JarCard({
             <button
               type="button"
               className="rating rating-strain"
-              title="Open this strain in Library."
+              title={t("Open this strain in Library.")}
               onClick={() => onOpenStrain(b.strain_id!)}
             >
-              <span className="lbl">Strain</span> {b.strain_name}
+              <span className="lbl">{t("Strain")}</span> {b.strain_name}
             </button>
           )
         )}
@@ -540,7 +561,7 @@ function JarCard({
       )}
 
       <dl className="facts">
-        <dt>Paid</dt>
+        <dt>{t("Paid")}</dt>
         <dd className="num">
           {formatMoney(b.price, currency)}
           {unitCost > 0 && (
@@ -554,19 +575,19 @@ function JarCard({
         </dd>
         {where && (
           <>
-            <dt>From</dt>
+            <dt>{t("From##source")}</dt>
             <dd>{where}</dd>
           </>
         )}
         {(b.purchase_date || b.harvest_date) && (
           <>
-            <dt>Dates</dt>
+            <dt>{t("Dates")}</dt>
             <dd className="num">
-              {b.purchase_date && <>Bought {shortDate(b.purchase_date)}</>}
+              {b.purchase_date && t("Bought {date}", { date: shortDate(b.purchase_date) })}
               {b.purchase_date && b.harvest_date && " · "}
               {b.harvest_date && (
                 <>
-                  {DATE_KIND_LABELS[b.date_kind]} {shortDate(b.harvest_date)}
+                  {t(DATE_KIND_LABELS[b.date_kind])} {shortDate(b.harvest_date)}
                 </>
               )}
             </dd>
@@ -575,33 +596,27 @@ function JarCard({
       </dl>
 
       {latestNote && (
-        <button type="button" className="jar-note" onClick={() => onOpenNotes(b)} title="Open this jar's notes">
+        <button type="button" className="jar-note" onClick={() => onOpenNotes(b)} title={t("Open this jar's notes")}>
           <q>{latestNote.body}</q>
           <span className="jar-note-meta num">
             {noteStamp(latestNote.created_at)}
-            {b.notes_log.length > 1 ? ` · ${b.notes_log.length - 1} more` : ""}
+            {b.notes_log.length > 1 ? ` · ${tn(b.notes_log.length - 1, "{n} more##one", "{n} more##many")}` : ""}
           </span>
         </button>
       )}
 
       {pooled ? (
         <div className="amount num">
-          <span>
-            <b>{formatAmount(b.initial_amount, b.unit)}</b> buy
-          </span>
-          <span className="muted">
-            {b.hit_count} tagged {b.hit_count === 1 ? "hit" : "hits"}
-          </span>
+          <span>{tx("{amount} buy", { amount: <b>{formatAmount(b.initial_amount, b.unit)}</b> })}</span>
+          <span className="muted">{tn(b.hit_count, "{n} tagged hit", "{n} tagged hits")}</span>
         </div>
       ) : (
         <div>
           <div className="amount num">
             <span>
-              <b>{formatAmount(b.remaining_amount, b.unit, b.pieces_remaining)}</b> left
+              {tx("{amount} left", { amount: <b>{formatAmount(b.remaining_amount, b.unit, b.pieces_remaining)}</b> })}
             </span>
-            <span className="muted">
-              {b.hit_count} {b.hit_count === 1 ? "hit" : "hits"}
-            </span>
+            <span className="muted">{tn(b.hit_count, "{n} hit", "{n} hits")}</span>
           </div>
           <div className="meter-track" style={{ marginTop: 6 }}>
             <div className={`meter-fill ${pct < 20 ? "low" : ""}`} style={{ width: `${pct}%` }} />
@@ -617,30 +632,38 @@ function JarCard({
               type="button"
               className="btn btn-sm btn-primary"
               onClick={() => onQuickHit(b.id)}
-              title={pooled ? "Log 1 hit tagged with this jar (deducts from the total stash)" : "Log 1 hit"}
+              title={pooled ? t("Log 1 hit tagged with this jar (deducts from the total stash)") : t("Log 1 hit")}
             >
               +1
             </button>
           )}
           <button type="button" className="btn btn-sm" onClick={() => onOpenReview(b, { mode: "batch" })}>
-            {(b.reviews?.length ?? 0) > 1 ? `Reviews (${b.reviews!.length})` : b.review ? "Review" : "Rate"}
+            {(b.reviews?.length ?? 0) > 1
+              ? t("Reviews ({n})", { n: b.reviews!.length })
+              : b.review
+                ? t("Review")
+                : t("Rate")}
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => onOpenNotes(b)}
-            aria-label={b.notes_log.length ? `Notes on this jar (${b.notes_log.length})` : "Add a note to this jar"}
+            aria-label={
+              b.notes_log.length
+                ? t("Notes on this jar ({n})", { n: b.notes_log.length })
+                : t("Add a note to this jar")
+            }
           >
-            {b.notes_log.length ? `Notes ${b.notes_log.length}` : "+ Note"}
+            {b.notes_log.length ? t("Notes {n}", { n: b.notes_log.length }) : t("+ Note")}
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => onAddPhotos(b)}
             disabled={uploading}
-            aria-label={`Add photos to ${title}`}
+            aria-label={t("Add photos to {title}", { title })}
           >
-            {uploading ? "Saving…" : "+ Photo"}
+            {uploading ? t("Saving…") : t("+ Photo")}
           </button>
           <MoreMenu items={menu} />
         </span>
@@ -668,16 +691,16 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
       <table className="jar-table">
         <thead>
           <tr>
-            <th className="c-acc">No.</th>
-            <th>Item / Strain</th>
-            <th className="c-type">Type</th>
+            <th className="c-acc">{t("No.")}</th>
+            <th>{t("Item / Strain")}</th>
+            <th className="c-type">{t("Type")}</th>
             <th className="c-n c-thc">THC</th>
-            <th className="c-n c-terps">Terps</th>
-            <th className="c-grower">Grower</th>
-            <th className="c-n c-amt">Amount</th>
-            <th className="c-n c-price">Paid</th>
-            <th className="c-n c-rate">Rating</th>
-            <th className="c-act" aria-label="Actions" />
+            <th className="c-n c-terps">{t("Terps")}</th>
+            <th className="c-grower">{t("Grower")}</th>
+            <th className="c-n c-amt">{t("Amount")}</th>
+            <th className="c-n c-price">{t("Paid")}</th>
+            <th className="c-n c-rate">{t("Rating")}</th>
+            <th className="c-act" aria-label={t("Actions")} />
           </tr>
         </thead>
         <tbody>
@@ -699,7 +722,7 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                         type="button"
                         className="jar-photo t-photo"
                         onClick={() => onZoom(b, 0)}
-                        aria-label={`View ${b.photos.length} ${b.photos.length === 1 ? "photo" : "photos"} of ${title}`}
+                        aria-label={tn(b.photos.length, "View {n} photo of {title}", "View {n} photos of {title}", { title })}
                       >
                         <PhotoThumb filename={b.photos[0]} alt={title} style={{ width: "100%", height: "100%", display: "block" }} />
                         {b.photos.length > 1 && <span className="num">+{b.photos.length - 1}</span>}
@@ -731,7 +754,7 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                 <td className="c-grower">{b.grower || "—"}</td>
                 <td className="c-n c-amt num">
                   {pooled ? formatAmount(b.initial_amount, b.unit) : formatAmount(b.remaining_amount, b.unit, b.pieces_remaining)}
-                  {finished && <div className="t-sub">{b.status === "archived" ? "archived" : "finished"}</div>}
+                  {finished && <div className="t-sub">{b.status === "archived" ? t("archived") : t("finished")}</div>}
                 </td>
                 <td className="c-n c-price num">{formatMoney(b.price, currency)}</td>
                 <td className="c-n c-rate num">
@@ -753,7 +776,7 @@ function JarTable({ items, accession, currency, showPhotos, menuFor, onQuickHit,
                       className="btn btn-sm t-rate"
                       onClick={() => onOpenReview(b, { mode: "batch" })}
                     >
-                      {(b.reviews?.length ?? 0) > 1 ? "Reviews" : b.review ? "Review" : "Rate"}
+                      {(b.reviews?.length ?? 0) > 1 ? t("Reviews") : b.review ? t("Review") : t("Rate")}
                     </button>
                     <MoreMenu items={menuFor(b)} label="…" />
                   </span>

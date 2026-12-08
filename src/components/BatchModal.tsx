@@ -47,6 +47,7 @@ import { FlavorDrawer, GroupedTagPills } from "./FlavorDrawer";
 import { TerpFingerprint } from "./TerpFingerprint";
 import { TopTerps, fmtDoseMg, shortDate } from "./JarParts";
 import { usePrefs, type Prefs, type TerpEntryMode } from "../prefs";
+import { t, tn, tx } from "../i18n";
 
 export type FirstNoseInput = Omit<AddCheckInInput, "batch_id">;
 export interface FirstNoseEdit {
@@ -103,6 +104,13 @@ const CATEGORY_DEFAULTS: Record<
   },
 };
 
+const STRAIN_TYPE_OPTIONS: [StrainType, string][] = [
+  ["indica", t("Indica")],
+  ["hybrid", t("Hybrid")],
+  ["sativa", t("Sativa")],
+  ["cbd", "CBD"],
+];
+
 function ediblePresetsFor(kind: IngestibleKind, unit: BatchUnit, nonPiece = false): SizePreset[] {
   if (kind === "tincture" || kind === "oil" || (nonPiece && kind !== "rso")) {
     return unit === "mL"
@@ -133,25 +141,25 @@ function ediblePresetsFor(kind: IngestibleKind, unit: BatchUnit, nonPiece = fals
   }
   if (kind === "capsule" || kind === "capsules") {
     return [
-      { label: "50mg · 10 caps", amount: 50, pieces: 10 },
-      { label: "100mg · 10 caps", amount: 100, pieces: 10 },
-      { label: "300mg · 30 caps", amount: 300, pieces: 30 },
-      { label: "500mg · 50 caps", amount: 500, pieces: 50 },
+      { label: t("50mg · 10 caps"), amount: 50, pieces: 10 },
+      { label: t("100mg · 10 caps"), amount: 100, pieces: 10 },
+      { label: t("300mg · 30 caps"), amount: 300, pieces: 30 },
+      { label: t("500mg · 50 caps"), amount: 500, pieces: 50 },
     ];
   }
   if (kind === "drink") {
     return [
-      { label: "2.5mg · 1 can", amount: 2.5, pieces: 1 },
-      { label: "5mg · 1 can", amount: 5, pieces: 1 },
-      { label: "10mg · 1 can", amount: 10, pieces: 1 },
-      { label: "40mg · 4 pack", amount: 40, pieces: 4 },
+      { label: t("2.5mg · 1 can"), amount: 2.5, pieces: 1 },
+      { label: t("5mg · 1 can"), amount: 5, pieces: 1 },
+      { label: t("10mg · 1 can"), amount: 10, pieces: 1 },
+      { label: t("40mg · 4 pack"), amount: 40, pieces: 4 },
     ];
   }
   return [
-    { label: "100mg · 10 pcs", amount: 100, pieces: 10 },
-    { label: "200mg · 20 pcs", amount: 200, pieces: 20 },
-    { label: "50mg · 10 pcs", amount: 50, pieces: 10 },
-    { label: "10mg · 2 pcs", amount: 10, pieces: 2 },
+    { label: t("100mg · 10 pcs"), amount: 100, pieces: 10 },
+    { label: t("200mg · 20 pcs"), amount: 200, pieces: 20 },
+    { label: t("50mg · 10 pcs"), amount: 50, pieces: 10 },
+    { label: t("10mg · 2 pcs"), amount: 10, pieces: 2 },
   ];
 }
 
@@ -159,25 +167,31 @@ function productPlaceholderFor(kind: IngestibleKind): string {
   switch (kind) {
     case "tincture":
     case "oil":
-      return "e.g. Reign Drops 30:0 Tincture";
+      return t("e.g. Reign Drops 30:0 Tincture");
     case "capsule":
     case "capsules":
-      return "e.g. Balanced 1:1 Softgels";
+      return t("e.g. Balanced 1:1 Softgels");
     case "drink":
-      return "e.g. Blood Orange Sparkling Tonic";
+      return t("e.g. Blood Orange Sparkling Tonic");
     case "rso":
-      return "e.g. Full-Spectrum RSO Syringe";
+      return t("e.g. Full-Spectrum RSO Syringe");
     case "chocolate":
-      return "e.g. Sea Salt Milk Chocolate Bar";
+      return t("e.g. Sea Salt Milk Chocolate Bar");
     default:
-      return "e.g. Sour Cherry Gummies";
+      return t("e.g. Sour Cherry Gummies");
   }
 }
 
 function piecesLabelFor(kind: IngestibleKind): string {
-  if (kind === "capsule" || kind === "capsules") return "Capsules";
-  if (kind === "drink") return "Cans or bottles";
-  return "Pieces";
+  if (kind === "capsule" || kind === "capsules") return t("Capsules");
+  if (kind === "drink") return t("Cans or bottles");
+  return t("Pieces");
+}
+
+function piecesLeftLabelFor(kind: IngestibleKind): string {
+  if (kind === "capsule" || kind === "capsules") return t("Capsules left");
+  if (kind === "drink") return t("Cans or bottles left");
+  return t("Pieces left");
 }
 
 export function BatchModal({
@@ -327,19 +341,19 @@ export function BatchModal({
   );
   const [terpPctDrafts, setTerpPctDrafts] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
-    for (const t of existingBatch?.terpenes ?? []) {
-      if (t.pct > 0) initial[t.name] = String(t.pct);
+    for (const tp of existingBatch?.terpenes ?? []) {
+      if (tp.pct > 0) initial[tp.name] = String(tp.pct);
     }
     return initial;
   });
   const [terpMode, setTerpMode] = useState<TerpEntryMode>(() =>
-    isEdit ? ((existingBatch?.terpenes ?? []).some((t) => t.pct > 0) ? "pct" : "dominant") : prefs.terpEntryMode,
+    isEdit ? ((existingBatch?.terpenes ?? []).some((tp) => tp.pct > 0) ? "pct" : "dominant") : prefs.terpEntryMode,
   );
   const clockSet = new Set<string>(CLOCK_TERPENES);
   const commonSet = new Set<string>(COMMON_TERPENES);
   // Open "More" straight away when the jar already uses a non-clock built-in terpene
   const [showAllTerpenes, setShowAllTerpenes] = useState(() =>
-    (existingBatch?.terpenes ?? []).some((t) => !clockSet.has(t.name) && commonSet.has(t.name)),
+    (existingBatch?.terpenes ?? []).some((tp) => !clockSet.has(tp.name) && commonSet.has(tp.name)),
   );
   // Everything outside the twelve clock positions, including user-added terpenes
   const moreTerpenes = COMMON_TERPENES.filter((n) => !clockSet.has(n));
@@ -410,7 +424,7 @@ export function BatchModal({
   }, [allBatches, category]);
 
   const rawEffectiveTerpenes: TerpeneEntry[] =
-    terpMode === "dominant" ? terpenes.map((t) => ({ name: t.name, pct: 0 })) : terpenes;
+    terpMode === "dominant" ? terpenes.map((tp) => ({ name: tp.name, pct: 0 })) : terpenes;
   const effectiveTerpenes: TerpeneEntry[] = showLabAndTerps ? rawEffectiveTerpenes : [];
 
   // Only which terpenes are listed matters here, so the raw list does as well as the dominant-only one
@@ -428,14 +442,14 @@ export function BatchModal({
     onPrefs?.({ terpEntryMode: next });
     if (next === "pct") {
       setTerpenes((prev) =>
-        prev.map((t) => {
-          const raw = terpPctDrafts[t.name];
+        prev.map((tp) => {
+          const raw = terpPctDrafts[tp.name];
           const parsed = raw !== undefined ? parseFloat(raw) : NaN;
           const restored =
             raw !== undefined && raw.trim() !== "" && !Number.isNaN(parsed)
               ? Math.max(0, Math.min(100, parsed))
-              : t.pct;
-          return { ...t, pct: restored };
+              : tp.pct;
+          return { ...tp, pct: restored };
         }),
       );
     }
@@ -611,9 +625,9 @@ export function BatchModal({
   }
 
   function togglePresetTerpene(name: string) {
-    const exists = terpenes.some((t) => t.name.toLowerCase() === name.toLowerCase());
+    const exists = terpenes.some((tp) => tp.name.toLowerCase() === name.toLowerCase());
     if (exists) {
-      setTerpenes((prev) => prev.filter((t) => t.name.toLowerCase() !== name.toLowerCase()));
+      setTerpenes((prev) => prev.filter((tp) => tp.name.toLowerCase() !== name.toLowerCase()));
       setTerpPctDrafts((prev) => {
         const next = { ...prev };
         delete next[name];
@@ -634,7 +648,7 @@ export function BatchModal({
     setTerpPctDrafts((prev) => ({ ...prev, [name]: raw }));
     const parsed = parseFloat(raw);
     const pct = raw.trim() === "" || Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed));
-    setTerpenes((prev) => prev.map((t) => (t.name === name ? { ...t, pct } : t)));
+    setTerpenes((prev) => prev.map((tp) => (tp.name === name ? { ...tp, pct } : tp)));
   }
 
   function removeTerpene(name: string) {
@@ -653,7 +667,7 @@ export function BatchModal({
     const pct = terpMode === "pct" ? parseFloat(customTerpPct) : 0;
     const cleanPct = Number.isNaN(pct) ? 0 : Math.max(0, Math.min(100, pct));
     setTerpenes((prev) => [
-      ...prev.filter((t) => t.name.toLowerCase() !== name.toLowerCase()),
+      ...prev.filter((tp) => tp.name.toLowerCase() !== name.toLowerCase()),
       { name, pct: cleanPct },
     ]);
     if (cleanPct > 0) {
@@ -674,7 +688,7 @@ export function BatchModal({
         setPhotos((prev) => [...prev, ...saved].slice(0, MAX_BATCH_PHOTOS));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Photo upload failed");
+      setError(e instanceof Error ? e.message : t("Photo upload failed"));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -698,17 +712,17 @@ export function BatchModal({
     if (busy) return;
     if (isStrainOptional) {
       if (!productName.trim() && !effectiveStrainName) {
-        setError("Please enter a product name.");
+        setError(t("Please enter a product name."));
         return;
       }
     } else if (!strainName.trim()) {
-      setError("Please enter a strain name.");
+      setError(t("Please enter a strain name."));
       return;
     }
 
     const initAmt = parseFloat(initialAmount);
     if (Number.isNaN(initAmt) || initAmt <= 0) {
-      setError("Please enter a valid quantity.");
+      setError(t("Please enter a valid quantity."));
       return;
     }
 
@@ -728,7 +742,7 @@ export function BatchModal({
         const extraPctRaw = terpMode === "pct" ? parseFloat(customTerpPct) : 0;
         const extraPct = Number.isNaN(extraPctRaw) ? 0 : Math.max(0, Math.min(100, extraPctRaw));
         finalTerpenes = [
-          ...finalTerpenes.filter((t) => t.name.toLowerCase() !== extraName.toLowerCase()),
+          ...finalTerpenes.filter((tp) => tp.name.toLowerCase() !== extraName.toLowerCase()),
           { name: extraName, pct: terpMode === "dominant" ? 0 : extraPct },
         ];
       }
@@ -853,7 +867,7 @@ export function BatchModal({
       committedPhotosRef.current = new Set(photos);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save batch.");
+      setError(err instanceof Error ? err.message : t("Failed to save batch."));
     } finally {
       setBusy(false);
     }
@@ -880,8 +894,8 @@ export function BatchModal({
   const priceHint =
     unitCost != null
       ? unit === "mg"
-        ? `${currency}${(unitCost * 10).toFixed(2)} per 10 mg`
-        : `${currency}${unitCost.toFixed(2)} per ${unit}`
+        ? t("{price} per 10 mg", { price: `${currency}${(unitCost * 10).toFixed(2)}` })
+        : t("{price} per {unit}", { price: `${currency}${unitCost.toFixed(2)}`, unit })
       : undefined;
 
   // Anything typed worth asking about before the dialog closes
@@ -913,7 +927,7 @@ export function BatchModal({
     return s.trim() === "" || Number.isNaN(n) ? null : n;
   };
   const listedTerpSum = useMemo(
-    () => Math.round(terpenes.reduce((sum, t) => sum + (t.pct > 0 ? t.pct : 0), 0) * 100) / 100,
+    () => Math.round(terpenes.reduce((sum, tp) => sum + (tp.pct > 0 ? tp.pct : 0), 0) * 100) / 100,
     [terpenes],
   );
   const parsedTotalTerps = pct(totalTerpsPct);
@@ -926,8 +940,8 @@ export function BatchModal({
     : CATEGORY_DEFAULTS[category].presets;
 
   const previewTitle = isStrainOptional
-    ? productName.trim() || effectiveStrainName || "Product name"
-    : strainName.trim() || "Strain name";
+    ? productName.trim() || effectiveStrainName || t("Product name")
+    : strainName.trim() || t("Strain name");
   const previewSub = batchSubtitle({
     product_name: isStrainOptional ? productName.trim() : "",
     strain_name: effectiveStrainName,
@@ -943,9 +957,10 @@ export function BatchModal({
       (pct(thcPct) != null || (pct(cbdPct) != null && pct(cbdPct)! > 0) || pct(totalTerpsPct) != null)) ||
     Boolean(effectiveStrainType);
 
+  const previewPieces = Number.isNaN(parsedPieces) ? 0 : parsedPieces;
   const preview = (
-    <div className="label-preview" aria-label="Jar label preview">
-      <span className="lbl">Label preview</span>
+    <div className="label-preview" aria-label={t("Jar label preview")}>
+      <span className="lbl">{t("Label preview")}</span>
       <div className="jar lp-jar">
         <div className="row1">
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -959,13 +974,9 @@ export function BatchModal({
             {isEdible && unit === "mg" && !Number.isNaN(parsedAmt) && parsedAmt > 0 && (
               <>
                 {perPieceMg != null && (
-                  <span>
-                    <b>{fmtDoseMg(perPieceMg)} mg</b>/pc
-                  </span>
+                  <span>{tx("{dose}/pc", { dose: <b>{fmtDoseMg(perPieceMg)} mg</b> })}</span>
                 )}
-                <span>
-                  <b>{fmtDoseMg(parsedAmt)} mg</b> total
-                </span>
+                <span>{tx("{dose} total", { dose: <b>{fmtDoseMg(parsedAmt)} mg</b> })}</span>
               </>
             )}
             {showLabAndTerps && pct(thcPct) != null && (
@@ -979,9 +990,7 @@ export function BatchModal({
               </span>
             )}
             {showLabAndTerps && pct(totalTerpsPct) != null && (
-              <span>
-                <b>{pct(totalTerpsPct)!.toFixed(1)}%</b> terps
-              </span>
+              <span>{tx("{pct} terps", { pct: <b>{pct(totalTerpsPct)!.toFixed(1)}%</b> })}</span>
             )}
             {effectiveStrainType && (
               <span className={`badge badge-${effectiveStrainType}`}>{typeLabel}</span>
@@ -995,12 +1004,12 @@ export function BatchModal({
           </div>
         )}
         <dl className="facts">
-          <dt>Size</dt>
+          <dt>{t("Size")}</dt>
           <dd className="num">
             {Number.isNaN(parsedAmt) ? "—" : `${parsedAmt} ${unit}`}
-            {showPiecesField && piecesTotal ? ` · ${piecesTotal} pcs` : ""}
+            {showPiecesField && piecesTotal ? ` · ${tn(previewPieces, "{n} pc", "{n} pcs", { n: piecesTotal })}` : ""}
           </dd>
-          <dt>Paid</dt>
+          <dt>{t("Paid")}</dt>
           <dd className="num">
             {Number.isNaN(parsedPrice) ? "—" : `${currency}${parsedPrice.toFixed(2)}`}
             {unitCost != null && (
@@ -1014,13 +1023,13 @@ export function BatchModal({
           </dd>
           {(grower.trim() || dispensary.trim()) && (
             <>
-              <dt>From</dt>
+              <dt>{t("From")}</dt>
               <dd>{[grower.trim(), dispensary.trim()].filter(Boolean).join(" · ")}</dd>
             </>
           )}
           {harvestDate && (
             <>
-              <dt>{DATE_KIND_LABELS[dateKind]}</dt>
+              <dt>{t(DATE_KIND_LABELS[dateKind])}</dt>
               <dd className="num">{shortDate(harvestDate)}</dd>
             </>
           )}
@@ -1028,22 +1037,32 @@ export function BatchModal({
       </div>
       {forecastTags.length > 0 && (
         <div className="lp-forecast">
-          <span className="lbl">{forecast.personal ? "Your nose expects" : "Textbook nose"}</span>
+          <span className="lbl">{forecast.personal ? t("Your nose expects") : t("Textbook nose")}</span>
           <GroupedTagPills tags={forecastTags} />
         </div>
       )}
       {known && !isEdit && (
         <p className="lp-note">
-          Already in your library: {known.batch_count} {known.batch_count === 1 ? "buy" : "buys"}
-          {known.avg_rating != null ? `, rated ${known.avg_rating.toFixed(1)}` : ""}. Type and lineage were filled in from it.
+          {known.avg_rating != null
+            ? tn(
+                known.batch_count,
+                "Already in your library: {n} buy, rated {rating}. Type and lineage were filled in from it.",
+                "Already in your library: {n} buys, rated {rating}. Type and lineage were filled in from it.",
+                { rating: known.avg_rating.toFixed(1) },
+              )
+            : tn(
+                known.batch_count,
+                "Already in your library: {n} buy. Type and lineage were filled in from it.",
+                "Already in your library: {n} buys. Type and lineage were filled in from it.",
+              )}
         </p>
       )}
       {isStrainOptional && !effectiveStrainName && (
         <p className="lp-note">
-          Stays in Jars and Insights only — won't add a strain entry to your Library.
+          {t("Stays in Jars and Insights only — won't add a strain entry to your Library.")}
         </p>
       )}
-      <p className="lp-note lp-kbd">Ctrl+Enter saves from anywhere in the form.</p>
+      <p className="lp-note lp-kbd">{t("Ctrl+Enter saves from anywhere in the form.")}</p>
     </div>
   );
 
@@ -1053,15 +1072,15 @@ export function BatchModal({
   const strainInputBlock = (optional: boolean) => (
     <>
       <Field
-        label="Strain name"
-        hint={optional ? "optional · links to Library" : "required"}
+        label={t("Strain name")}
+        hint={optional ? t("optional · links to Library") : t("required")}
         htmlFor="bm-name"
       >
         <input
           id="bm-name"
           className="input"
           list="strain-suggestions"
-          placeholder="e.g. Permanent Marker"
+          placeholder={t("e.g. Permanent Marker")}
           value={strainName}
           onChange={(e) => handleStrainNameChange(e.target.value)}
           autoComplete="off"
@@ -1073,31 +1092,34 @@ export function BatchModal({
         </datalist>
         {lookalike && (
           <p className="fld-suggest" role="status">
-            Did you mean <b>{lookalike.strain.name}</b>? It's already in your library
             {lookalike.batch_count > 0
-              ? ` (${lookalike.batch_count} ${lookalike.batch_count === 1 ? "buy" : "buys"})`
-              : ""}
-            .
+              ? tx("Did you mean {name}? It's already in your library ({buys}).", {
+                  name: <b>{lookalike.strain.name}</b>,
+                  buys: tn(lookalike.batch_count, "{n} buy", "{n} buys"),
+                })
+              : tx("Did you mean {name}? It's already in your library.", {
+                  name: <b>{lookalike.strain.name}</b>,
+                })}
             <span className="fld-suggest-actions">
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
                 onClick={() => handleStrainNameChange(lookalike.strain.name)}
               >
-                Use {lookalike.strain.name}
+                {t("Use {name}", { name: lookalike.strain.name })}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setNewNameConfirmed(effectiveStrainName)}>
-                No, it's a new strain
+                {t("No, it's a new strain")}
               </button>
             </span>
           </p>
         )}
       </Field>
-      <Field label="Lineage" hint={optional ? "optional" : undefined} htmlFor="bm-lineage">
+      <Field label={t("Lineage")} hint={optional ? t("optional") : undefined} htmlFor="bm-lineage">
         <input
           id="bm-lineage"
           className="input"
-          placeholder="e.g. Biscotti × Jealousy"
+          placeholder={t("e.g. Biscotti × Jealousy")}
           value={lineage}
           onChange={(e) => setLineage(e.target.value)}
         />
@@ -1107,8 +1129,8 @@ export function BatchModal({
 
   const typePickerBlock = (allowNone: boolean) => (
     <>
-      <Field label="Type" wide>
-        <div className="segmented seg-fill" role="radiogroup" aria-label="Strain type">
+      <Field label={t("Type")} wide>
+        <div className="segmented seg-fill" role="radiogroup" aria-label={t("Strain type")}>
           {allowNone && (
             <button
               type="button"
@@ -1117,19 +1139,19 @@ export function BatchModal({
               className={`segmented-btn ${effectiveStrainType === null ? "active" : ""}`}
               onClick={() => setStrainType(null)}
             >
-              No type
+              {t("No type")}
             </button>
           )}
-          {(["indica", "hybrid", "sativa", "cbd"] as StrainType[]).map((t) => (
+          {STRAIN_TYPE_OPTIONS.map(([st, label]) => (
             <button
-              key={t}
+              key={st}
               type="button"
               role="radio"
-              aria-checked={effectiveStrainType === t}
-              className={`segmented-btn ${effectiveStrainType === t ? "active" : ""}`}
-              onClick={() => setStrainType(t)}
+              aria-checked={effectiveStrainType === st}
+              className={`segmented-btn ${effectiveStrainType === st ? "active" : ""}`}
+              onClick={() => setStrainType(st)}
             >
-              {t === "cbd" ? "CBD" : t[0].toUpperCase() + t.slice(1)}
+              {label}
             </button>
           ))}
         </div>
@@ -1137,11 +1159,11 @@ export function BatchModal({
       {effectiveStrainType === "hybrid" && (
         <div className="fld wide hybrid">
           <div className="hybrid-scale num">
-            <span style={{ color: "var(--indica)" }}>Indica {100 - sativaPct}%</span>
+            <span style={{ color: "var(--indica)" }}>{t("Indica {n}%", { n: 100 - sativaPct })}</span>
             <span className="hybrid-mid">
-              {sativaPct === 50 ? "Balanced" : sativaPct < 50 ? "Indica-leaning" : "Sativa-leaning"}
+              {sativaPct === 50 ? t("Balanced") : sativaPct < 50 ? t("Indica-leaning") : t("Sativa-leaning")}
             </span>
-            <span style={{ color: "var(--sativa)" }}>Sativa {sativaPct}%</span>
+            <span style={{ color: "var(--sativa)" }}>{t("Sativa {n}%", { n: sativaPct })}</span>
           </div>
           <input
             type="range"
@@ -1151,7 +1173,7 @@ export function BatchModal({
             value={sativaPct}
             onChange={(e) => setSativaPct(Number(e.target.value))}
             className="hybrid-slider"
-            aria-label="Indica to sativa balance"
+            aria-label={t("Indica to sativa balance")}
           />
         </div>
       )}
@@ -1161,17 +1183,17 @@ export function BatchModal({
   return (
     <Dialog
       size="lg"
-      kicker={isEdit ? "Edit buy" : "New buy"}
-      title={isEdit && existingBatch ? batchTitle(existingBatch) : "Log a buy"}
+      kicker={isEdit ? t("Edit buy") : t("New buy")}
+      title={isEdit && existingBatch ? batchTitle(existingBatch) : t("Log a buy")}
       subtitle={
         isStrainOptional
-          ? "Only the product name and amount are required. Link a strain only when it's strain-specific or full-spectrum."
-          : "Only the strain and the amount are required. Everything else makes the label and the insights better."
+          ? t("Only the product name and amount are required. Link a strain only when it's strain-specific or full-spectrum.")
+          : t("Only the strain and the amount are required. Everything else makes the label and the insights better.")
       }
       aside={preview}
       onSubmit={handleSubmit}
       isDirty={() => snapshot !== initialSnapshot.current}
-      dirtyMessage={isEdit ? "Discard your edits to this buy?" : "Discard this buy?"}
+      dirtyMessage={isEdit ? t("Discard your edits to this buy?") : t("Discard this buy?")}
       onClose={onClose}
       footer={
         <>
@@ -1183,26 +1205,26 @@ export function BatchModal({
             <span className="dlg-foot-note">
               {isEdit
                 ? effectiveStrainName
-                  ? "Type & lineage belong to the strain; item details apply to this buy."
-                  : "Applies to this item only."
+                  ? t("Type & lineage belong to the strain; item details apply to this buy.")
+                  : t("Applies to this item only.")
                 : pooled
-                  ? "Adds to your total stash."
-                  : "Tracked on its own."}
+                  ? t("Adds to your total stash.")
+                  : t("Tracked on its own.")}
             </span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy || uploading}>
-            {busy ? "Saving…" : isEdit ? "Save changes" : "Add to stash"}
+            {busy ? t("Saving…") : isEdit ? t("Save changes") : t("Add to stash")}
           </button>
         </>
       }
     >
-      <DlgSection n={nextSec()} title="Format & amount">
+      <DlgSection n={nextSec()} title={t("Format & amount")}>
         <div className="fgrid">
-          <Field label="Format" wide>
-            <div className="segmented seg-fill" role="radiogroup" aria-label="Format">
+          <Field label={t("Format")} wide>
+            <div className="segmented seg-fill" role="radiogroup" aria-label={t("Format")}>
               {(["flower", "concentrate", "cart", "edible"] as BatchCategory[]).map((c) => (
                 <button
                   key={c}
@@ -1212,7 +1234,7 @@ export function BatchModal({
                   className={`segmented-btn ${category === c ? "active" : ""}`}
                   onClick={() => handleCategoryChange(c)}
                 >
-                  {CATEGORY_LABELS[c]}
+                  {t(CATEGORY_LABELS[c])}
                 </button>
               ))}
             </div>
@@ -1220,8 +1242,8 @@ export function BatchModal({
 
           {usesConcentrateKind && concentrateKinds.length > 0 && (
             <div className="fld wide">
-              <span className="fld-label">Concentrate type</span>
-              <div className="chips" role="group" aria-label="Concentrate type">
+              <span className="fld-label">{t("Concentrate type")}</span>
+              <div className="chips" role="group" aria-label={t("Concentrate type")}>
                 {concentrateKinds.map((k) => {
                   const on = concentrateKind === k.id;
                   return (
@@ -1232,7 +1254,7 @@ export function BatchModal({
                       className={`chip ${on ? "selected" : ""}`}
                       onClick={() => setConcentrateKind(on ? "" : k.id)}
                     >
-                      {k.label}
+                      {t(k.label)}
                     </button>
                   );
                 })}
@@ -1242,8 +1264,8 @@ export function BatchModal({
 
           {isEdible && ingestibleKinds.length > 0 && (
             <div className="fld wide">
-              <span className="fld-label">Sub-category</span>
-              <div className="chips" role="group" aria-label="Ingestible sub-category">
+              <span className="fld-label">{t("Sub-category")}</span>
+              <div className="chips" role="group" aria-label={t("Ingestible sub-category")}>
                 {ingestibleKinds.map((k) => {
                   const on = ingestibleKind === k.id;
                   return (
@@ -1254,7 +1276,7 @@ export function BatchModal({
                       className={`chip ${on ? "selected" : ""}`}
                       onClick={() => handleIngestibleKindChange(k.id)}
                     >
-                      {k.label}
+                      {t(k.label)}
                     </button>
                   );
                 })}
@@ -1263,7 +1285,7 @@ export function BatchModal({
           )}
 
           <div className="fld wide">
-            <span className="fld-label">Common sizes</span>
+            <span className="fld-label">{t("Common sizes")}</span>
             <div className="chips">
               {currentPresets.map((p) => {
                 const on =
@@ -1298,8 +1320,8 @@ export function BatchModal({
           {isNonPieceIngestible ? (
             <div className="fld">
               <div className="fld-label fld-label-row">
-                <label htmlFor="bm-amount">{unit === "mg" ? "Total THC / cannabinoids" : "Bottle or syringe volume"}</label>
-                <div className="segmented seg-xs" role="radiogroup" aria-label="Ingestible unit">
+                <label htmlFor="bm-amount">{unit === "mg" ? t("Total THC / cannabinoids") : t("Bottle or syringe volume")}</label>
+                <div className="segmented seg-xs" role="radiogroup" aria-label={t("Ingestible unit")}>
                   {(["mg", "mL"] as const).map((u) => (
                     <button
                       key={u}
@@ -1329,7 +1351,7 @@ export function BatchModal({
               </span>
             </div>
           ) : (
-            <Field label={isEdible ? "Total mg" : "Amount"} hint="required" htmlFor="bm-amount">
+            <Field label={isEdible ? t("Total mg") : t("Amount")} hint={t("required")} htmlFor="bm-amount">
               <span className="affix">
                 <input
                   id="bm-amount"
@@ -1349,7 +1371,7 @@ export function BatchModal({
           {showPiecesField && (
             <Field
               label={piecesLabelFor(ingestibleKind)}
-              hint={perPieceMg != null ? `${fmtDoseMg(perPieceMg)} mg each` : "optional"}
+              hint={perPieceMg != null ? t("{dose} mg each", { dose: fmtDoseMg(perPieceMg) }) : t("optional")}
               htmlFor="bm-pieces"
             >
               <input
@@ -1366,7 +1388,7 @@ export function BatchModal({
           )}
 
           <Field
-            label="Price"
+            label={t("Price")}
             hint={priceHint}
             htmlFor="bm-price"
           >
@@ -1389,9 +1411,9 @@ export function BatchModal({
       </DlgSection>
 
       {isStrainOptional ? (
-        <DlgSection n={nextSec()} title="Product & type">
+        <DlgSection n={nextSec()} title={t("Product & type")}>
           <div className="fgrid">
-            <Field label="Product name" hint="required" htmlFor="bm-product" wide>
+            <Field label={t("Product name")} hint={t("required")} htmlFor="bm-product" wide>
               <input
                 id="bm-product"
                 className="input"
@@ -1400,10 +1422,10 @@ export function BatchModal({
                   isEdible
                     ? productPlaceholderFor(ingestibleKind)
                     : isConcentrate
-                      ? "e.g. Temple Ball Hash, CBN Isolate…"
+                      ? t("e.g. Temple Ball Hash, CBN Isolate…")
                       : category === "cart"
-                        ? "e.g. Pineapple Distillate 510…"
-                        : "e.g. House Blend Pre-Rolls…"
+                        ? t("e.g. Pineapple Distillate 510…")
+                        : t("e.g. House Blend Pre-Rolls…")
                 }
                 value={productName}
                 onChange={(e) => handleProductNameChange(e.target.value)}
@@ -1428,11 +1450,11 @@ export function BatchModal({
                 onChange={(e) => handleToggleHasStrain(e.target.checked)}
               />
               <span>
-                <b>Strain-specific or full-spectrum</b>
+                <b>{t("Strain-specific or full-spectrum")}</b>
                 <small>
                   {isEdible
-                    ? "Add a strain (links to your Library), lineage, or lab terpenes — e.g. hash rosin gummies or RSO."
-                    : "Link this buy to a strain in your Library and record its lineage."}
+                    ? t("Add a strain (links to your Library), lineage, or lab terpenes — e.g. hash rosin gummies or RSO.")
+                    : t("Link this buy to a strain in your Library and record its lineage.")}
                 </small>
               </span>
             </label>
@@ -1441,7 +1463,7 @@ export function BatchModal({
           </div>
         </DlgSection>
       ) : (
-        <DlgSection n={nextSec()} title="Strain">
+        <DlgSection n={nextSec()} title={t("Strain")}>
           <div className="fgrid">
             {strainInputBlock(false)}
             {typePickerBlock(false)}
@@ -1449,27 +1471,27 @@ export function BatchModal({
         </DlgSection>
       )}
 
-      <DlgSection n={nextSec()} title="Where it's from">
+      <DlgSection n={nextSec()} title={t("Where it's from")}>
         <div className="fgrid">
-          <Field label={isEdible ? "Brand or producer" : "Grower or brand"} htmlFor="bm-grower">
+          <Field label={isEdible ? t("Brand or producer") : t("Grower or brand")} htmlFor="bm-grower">
             <input
               id="bm-grower"
               className="input"
-              placeholder={isEdible ? "e.g. Wana" : "e.g. Northline"}
+              placeholder={isEdible ? t("e.g. Wana") : t("e.g. Northline")}
               value={grower}
               onChange={(e) => setGrower(e.target.value)}
             />
           </Field>
-          <Field label="Dispensary" htmlFor="bm-disp">
+          <Field label={t("Dispensary")} htmlFor="bm-disp">
             <input
               id="bm-disp"
               className="input"
-              placeholder="e.g. Corner Store"
+              placeholder={t("e.g. Corner Store")}
               value={dispensary}
               onChange={(e) => setDispensary(e.target.value)}
             />
           </Field>
-          <Field label="Bought" htmlFor="bm-bought">
+          <Field label={t("Bought")} htmlFor="bm-bought">
             <input
               id="bm-bought"
               type="date"
@@ -1479,7 +1501,7 @@ export function BatchModal({
             />
           </Field>
           {isEdible && dateKind === "packaged" ? (
-            <Field label="Packaged on" htmlFor="bm-harvest">
+            <Field label={t("Packaged on")} htmlFor="bm-harvest">
               <input
                 id="bm-harvest"
                 type="date"
@@ -1491,8 +1513,8 @@ export function BatchModal({
           ) : (
             <div className="fld">
               <div className="fld-label fld-label-row">
-                <label htmlFor="bm-harvest">{DATE_KIND_LABELS[dateKind]} on</label>
-                <div className="segmented seg-xs" role="radiogroup" aria-label="Which date is on the label">
+                <label htmlFor="bm-harvest">{dateKind === "harvest" ? t("Harvested on") : t("Packaged on")}</label>
+                <div className="segmented seg-xs" role="radiogroup" aria-label={t("Which date is on the label")}>
                   {(["packaged", "harvest"] as DateKind[]).map((k) => (
                     <button
                       key={k}
@@ -1502,7 +1524,7 @@ export function BatchModal({
                       className={`segmented-btn ${dateKind === k ? "active" : ""}`}
                       onClick={() => setDateKind(k)}
                     >
-                      {DATE_KIND_LABELS[k]}
+                      {t(DATE_KIND_LABELS[k])}
                     </button>
                   ))}
                 </div>
@@ -1516,11 +1538,11 @@ export function BatchModal({
               />
             </div>
           )}
-          <Field label="Batch or lot code" htmlFor="bm-code">
+          <Field label={t("Batch or lot code")} htmlFor="bm-code">
             <input
               id="bm-code"
               className="input num"
-              placeholder="e.g. B-2604-GM"
+              placeholder={t("e.g. B-2604-GM")}
               value={batchCode}
               onChange={(e) => setBatchCode(e.target.value)}
             />
@@ -1529,7 +1551,7 @@ export function BatchModal({
       </DlgSection>
 
       {showLabAndTerps && (
-        <DlgSection n={nextSec()} title="Lab results">
+        <DlgSection n={nextSec()} title={t("Lab results")}>
           <div className="fgrid fgrid-4">
             {(
               [
@@ -1539,7 +1561,7 @@ export function BatchModal({
                 ["Total terps", totalTerpsPct, setTotalTerpsPct, "3.2", 30],
               ] as [string, string, (v: string) => void, string, number][]
             ).map(([label, value, set, ph, max]) => (
-              <Field key={label} label={label} htmlFor={`bm-${label}`}>
+              <Field key={label} label={label === "Total terps" ? t("Total terps") : label} htmlFor={`bm-${label}`}>
                 <span className="affix">
                   <input
                     id={`bm-${label}`}
@@ -1564,7 +1586,7 @@ export function BatchModal({
       {showLabAndTerps && (
         <DlgSection
           n={nextSec()}
-          title="Terpenes"
+          title={t("Terpenes")}
           action={
             <button
               type="button"
@@ -1572,20 +1594,20 @@ export function BatchModal({
               aria-expanded={showAllTerpenes}
               onClick={() => setShowAllTerpenes((v) => !v)}
             >
-              {showAllTerpenes ? "Fewer" : `More (${moreTerpenes.length})`}
+              {showAllTerpenes ? t("Fewer") : t("More ({n})", { n: moreTerpenes.length })}
             </button>
           }
         >
           <div className="fld" style={{ marginBottom: 12 }}>
-            <span className="fld-label">The label gives</span>
-            <div className="segmented" role="group" aria-label="The label gives">
+            <span className="fld-label">{t("The label gives")}</span>
+            <div className="segmented" role="group" aria-label={t("The label gives")}>
               <button
                 type="button"
                 className={`segmented-btn ${terpMode === "dominant" ? "active" : ""}`}
                 aria-pressed={terpMode === "dominant"}
                 onClick={() => handleTerpModeChange("dominant")}
               >
-                Dominant terpenes only
+                {t("Dominant terpenes only")}
               </button>
               <button
                 type="button"
@@ -1593,14 +1615,14 @@ export function BatchModal({
                 aria-pressed={terpMode === "pct"}
                 onClick={() => handleTerpModeChange("pct")}
               >
-                Percentages
+                {t("Percentages")}
               </button>
             </div>
           </div>
-          <p className="fld-hint terp-hint">The twelve clock terpenes. Pick what the label lists.</p>
+          <p className="fld-hint terp-hint">{t("The twelve clock terpenes. Pick what the label lists.")}</p>
           <div className="chips">
             {CLOCK_TERPENES.map((name) => {
-              const on = terpenes.some((t) => t.name.toLowerCase() === name.toLowerCase());
+              const on = terpenes.some((tp) => tp.name.toLowerCase() === name.toLowerCase());
               return (
                 <button
                   key={name}
@@ -1611,7 +1633,7 @@ export function BatchModal({
                   onClick={() => togglePresetTerpene(name)}
                 >
                   <i className="terp-dot" aria-hidden="true" />
-                  {name}
+                  {t(name)}
                 </button>
               );
             })}
@@ -1619,7 +1641,7 @@ export function BatchModal({
           {showAllTerpenes && (
             <div className="chips chips-more">
               {moreTerpenes.map((name) => {
-                const on = terpenes.some((t) => t.name.toLowerCase() === name.toLowerCase());
+                const on = terpenes.some((tp) => tp.name.toLowerCase() === name.toLowerCase());
                 return (
                   <button
                     key={name}
@@ -1630,7 +1652,7 @@ export function BatchModal({
                     onClick={() => togglePresetTerpene(name)}
                   >
                     <i className="terp-dot" aria-hidden="true" />
-                    {name}
+                    {t(name)}
                   </button>
                 );
               })}
@@ -1638,23 +1660,23 @@ export function BatchModal({
           )}
           {(() => {
             const customSelected = terpenes.filter(
-              (t) => !COMMON_TERPENES.some((c) => c.toLowerCase() === t.name.toLowerCase()),
+              (tp) => !COMMON_TERPENES.some((c) => c.toLowerCase() === tp.name.toLowerCase()),
             );
             return (
               customSelected.length > 0 && (
                 <div className="chips chips-more">
-                  {customSelected.map((t) => (
+                  {customSelected.map((tp) => (
                     <button
-                      key={t.name}
+                      key={tp.name}
                       type="button"
                       aria-pressed="true"
                       className="chip chip-terp selected"
-                      style={{ "--terp": terpColorVar(t.name) } as React.CSSProperties}
-                      onClick={() => removeTerpene(t.name)}
-                      title={`Remove ${t.name}`}
+                      style={{ "--terp": terpColorVar(tp.name) } as React.CSSProperties}
+                      onClick={() => removeTerpene(tp.name)}
+                      title={t("Remove {name}", { name: t(tp.name) })}
                     >
                       <i className="terp-dot" aria-hidden="true" />
-                      {t.name} ×
+                      {t(tp.name)} ×
                     </button>
                   ))}
                 </div>
@@ -1664,11 +1686,11 @@ export function BatchModal({
 
           {terpMode === "pct" && terpenes.length > 0 && (
             <div className="terp-edit">
-              {terpenes.map((t) => (
-                <div className="terp-edit-row" key={t.name}>
+              {terpenes.map((tp) => (
+                <div className="terp-edit-row" key={tp.name}>
                   <span className="terp-edit-name">
-                    <i className="terp-dot" aria-hidden="true" style={{ "--terp": terpColorVar(t.name) } as React.CSSProperties} />
-                    {t.name}
+                    <i className="terp-dot" aria-hidden="true" style={{ "--terp": terpColorVar(tp.name) } as React.CSSProperties} />
+                    {t(tp.name)}
                   </span>
                   <span className="lead" />
                   <span className="affix">
@@ -1679,18 +1701,18 @@ export function BatchModal({
                       max="100"
                       inputMode="decimal"
                       placeholder="—"
-                      aria-label={`${t.name} percentage`}
+                      aria-label={t("{name} percentage", { name: t(tp.name) })}
                       className="input num"
-                      value={terpPctDrafts[t.name] ?? (t.pct > 0 ? String(t.pct) : "")}
-                      onChange={(e) => updateTerpenePct(t.name, e.target.value)}
+                      value={terpPctDrafts[tp.name] ?? (tp.pct > 0 ? String(tp.pct) : "")}
+                      onChange={(e) => updateTerpenePct(tp.name, e.target.value)}
                     />
                     <span className="affix-unit">%</span>
                   </span>
                   <button
                     type="button"
                     className="row-x"
-                    onClick={() => removeTerpene(t.name)}
-                    aria-label={`Remove ${t.name}`}
+                    onClick={() => removeTerpene(tp.name)}
+                    aria-label={t("Remove {name}", { name: t(tp.name) })}
                   >
                     ×
                   </button>
@@ -1698,11 +1720,11 @@ export function BatchModal({
               ))}
               <div className="terp-sum-bar">
                 <span className="terp-sum-val num">
-                  Sum: <b>{listedTerpSum.toFixed(2)}%</b>
+                  {tx("Sum: {pct}", { pct: <b>{listedTerpSum.toFixed(2)}%</b> })}
                 </span>
                 {terpSumExceedsTotal && parsedTotalTerps != null && (
                   <span className="terp-sum-warn" role="status">
-                    Listed terpenes exceed total terps ({parsedTotalTerps.toFixed(2)}%)
+                    {t("Listed terpenes exceed total terps ({pct}%)", { pct: parsedTotalTerps.toFixed(2) })}
                   </span>
                 )}
                 {terpSumDiffers && (
@@ -1711,7 +1733,7 @@ export function BatchModal({
                     className="linkish terp-sum-btn"
                     onClick={() => setTotalTerpsPct(listedTerpSum.toFixed(2))}
                   >
-                    Set as total
+                    {t("Set as total")}
                   </button>
                 )}
               </div>
@@ -1723,8 +1745,8 @@ export function BatchModal({
               className="input"
               value={customTerpName}
               onChange={(e) => setCustomTerpName(e.target.value)}
-              placeholder="Another terpene, e.g. Sabinene"
-              aria-label="Custom terpene name"
+              placeholder={t("Another terpene, e.g. Sabinene")}
+              aria-label={t("Custom terpene name")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
                   e.preventDefault();
@@ -1741,7 +1763,7 @@ export function BatchModal({
                   inputMode="decimal"
                   className="input num"
                   placeholder="0.45"
-                  aria-label="Custom terpene percentage"
+                  aria-label={t("Custom terpene percentage")}
                   value={customTerpPct}
                   onChange={(e) => setCustomTerpPct(e.target.value)}
                   onKeyDown={(e) => {
@@ -1755,42 +1777,42 @@ export function BatchModal({
               </span>
             )}
             <button type="button" className="btn" onClick={addCustomTerpene} disabled={!customTerpName.trim()}>
-              Add
+              {t("Add")}
             </button>
           </div>
         </DlgSection>
       )}
 
       {showFirstNose && (
-        <DlgSection n={nextSec()} title="First impression">
+        <DlgSection n={nextSec()} title={t("First impression")}>
           <p className="fld-hint">
-            Optional — log how it smells and looks right on opening. Taste and scores come later when you review it.
+            {t("Optional — log how it smells and looks right on opening. Taste and scores come later when you review it.")}
           </p>
           <div className="fld-head-row">
             <span className="fld-label">
-              {category === "cart" ? "Aroma · off the tip" : isEdible ? "Aroma" : "Aroma · out of the jar"}
+              {category === "cart" ? t("Aroma · off the tip") : isEdible ? t("Aroma") : t("Aroma · out of the jar")}
             </span>
             {firstAromas.length > 0 && (
               <button type="button" className="linkish fld-act" onClick={() => setFirstAromas([])}>
-                Clear
+                {t("Clear")}
               </button>
             )}
           </div>
           <FlavorDrawer selected={firstAromas} onChange={setFirstAromas} terpenes={terpenes} />
 
-          <Field label="First-impression note" hint="optional" htmlFor="bm-first-note">
+          <Field label={t("First-impression note")} hint={t("optional")} htmlFor="bm-first-note">
             <input
               id="bm-first-note"
               className="input"
               maxLength={300}
               placeholder={
                 isConcentrate
-                  ? "Wet badder sheen, loud papaya and gas right off the lid…"
+                  ? t("Wet badder sheen, loud papaya and gas right off the lid…")
                   : category === "cart"
-                    ? "Clean live-rosin citrus aroma right out of the tube…"
+                    ? t("Clean live-rosin citrus aroma right out of the tube…")
                     : isEdible
-                      ? "Bright sour cherry aroma on opening the pack…"
-                      : "Sticky cure, loud blood-orange and diesel right off the seal…"
+                      ? t("Bright sour cherry aroma on opening the pack…")
+                      : t("Sticky cure, loud blood-orange and diesel right off the seal…")
               }
               value={firstNote}
               onChange={(e) => setFirstNote(e.target.value)}
@@ -1800,8 +1822,8 @@ export function BatchModal({
       )}
 
       {showConditionSection && conditionTags.length > 0 && (
-        <DlgSection n={nextSec()} title={CONDITION_SECTION_COPY[category].buyTitle}>
-          <p className="fld-hint">{CONDITION_SECTION_COPY[category].buyHint}</p>
+        <DlgSection n={nextSec()} title={t(CONDITION_SECTION_COPY[category].buyTitle)}>
+          <p className="fld-hint">{t(CONDITION_SECTION_COPY[category].buyHint)}</p>
           <div className="chips">
             {conditionTags.map((tag) => {
               const on = budFlaws.includes(tag);
@@ -1813,7 +1835,7 @@ export function BatchModal({
                   className={`chip ${on ? "selected-danger" : ""}`}
                   onClick={() => setBudFlaws(on ? budFlaws.filter((x) => x !== tag) : [...budFlaws, tag])}
                 >
-                  {tag}
+                  {t(tag)}
                 </button>
               );
             })}
@@ -1823,10 +1845,10 @@ export function BatchModal({
 
       <DlgSection
         n={nextSec()}
-        title="Photos"
+        title={t("Photos")}
         action={
           <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
-            {uploading ? "Saving…" : "Add photos"}
+            {uploading ? t("Saving…") : t("Add photos")}
           </button>
         }
       >
@@ -1859,7 +1881,7 @@ export function BatchModal({
                     void api.deletePhoto(fn).catch(() => {});
                   }
                 }}
-                aria-label="Remove photo"
+                aria-label={t("Remove photo")}
               >
                 ×
               </button>
@@ -1867,25 +1889,25 @@ export function BatchModal({
           ))}
           <button type="button" className="drop-hint" onClick={() => fileRef.current?.click()}>
             {photos.length
-              ? "Add more"
+              ? t("Add more")
               : isEdible
-                ? "Drop package or label photos here, or click to browse"
-                : "Drop bud or lab-label photos here, or click to browse"}
-            <small>PNG, JPG or WebP</small>
+                ? t("Drop package or label photos here, or click to browse")
+                : t("Drop bud or lab-label photos here, or click to browse")}
+            <small>{t("PNG, JPG or WebP")}</small>
           </button>
         </div>
       </DlgSection>
 
       {isEdit ? (
-        <DlgSection n={nextSec()} title="Status">
+        <DlgSection n={nextSec()} title={t("Status")}>
           <div className="fgrid">
-            <Field label="Status" wide>
-              <div className="segmented seg-fill" role="radiogroup" aria-label="Status">
+            <Field label={t("Status")} wide>
+              <div className="segmented seg-fill" role="radiogroup" aria-label={t("Status")}>
                 {(
                   [
-                    ["active", "Active"],
-                    ["empty", "Finished"],
-                    ["archived", "Archived"],
+                    ["active", t("Active")],
+                    ["empty", t("Finished")],
+                    ["archived", t("Archived")],
                   ] as [BatchStatus, string][]
                 ).map(([v, l]) => (
                   <button
@@ -1902,7 +1924,7 @@ export function BatchModal({
               </div>
             </Field>
             {!pooled && (
-              <Field label="Remaining" htmlFor="bm-rem">
+              <Field label={t("Remaining")} htmlFor="bm-rem">
                 <span className="affix">
                   <input
                     id="bm-rem"
@@ -1919,7 +1941,7 @@ export function BatchModal({
               </Field>
             )}
             {showPiecesField && (
-              <Field label={`${piecesLabelFor(ingestibleKind)} left`} htmlFor="bm-pcs-left">
+              <Field label={piecesLeftLabelFor(ingestibleKind)} htmlFor="bm-pcs-left">
                 <input
                   id="bm-pcs-left"
                   type="number"
@@ -1938,8 +1960,8 @@ export function BatchModal({
           <label className="check">
             <input type="checkbox" checked={pinActive} onChange={(e) => setPinActive(e.target.checked)} />
             <span>
-              <b>Make it my active item</b>
-              <small>The rip button and the hotkey log to it until you pick another.</small>
+              <b>{t("Make it my active item")}</b>
+              <small>{t("The rip button and the hotkey log to it until you pick another.")}</small>
             </span>
           </label>
         )

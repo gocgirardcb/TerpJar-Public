@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "./Icons";
 import { getPhotoUrl } from "../api/client";
 import { PhotoThumb } from "./PhotoThumb";
+import { t } from "../i18n";
 
 export interface PhotoSlide {
   filename: string;
@@ -112,7 +113,7 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
         className="lightbox"
         role="dialog"
         aria-modal="true"
-        aria-label={`Photo viewer: ${current.title}`}
+        aria-label={t("Photo viewer: {title}", { title: current.title })}
         tabIndex={-1}
       >
         <header className="lightbox-head">
@@ -123,10 +124,10 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
           <div className="lightbox-head-end">
             {count > 1 && (
               <span className="lightbox-count num">
-                {activeIndex + 1} of {count}
+                {t("{n} of {count}", { n: activeIndex + 1, count })}
               </span>
             )}
-            <button type="button" className="dlg-close" onClick={onClose} aria-label="Close photo viewer">
+            <button type="button" className="dlg-close" onClick={onClose} aria-label={t("Close photo viewer")}>
               <X size={16} />
             </button>
           </div>
@@ -135,16 +136,16 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
         <div
           className="lightbox-stage"
           onTouchStart={(e) => {
-            const t = e.touches[0];
-            if (t) touchStart.current = { x: t.clientX, y: t.clientY };
+            const touch = e.touches[0];
+            if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY };
           }}
           onTouchEnd={(e) => {
             const start = touchStart.current;
             touchStart.current = null;
-            const t = e.changedTouches[0];
-            if (!start || !t || count <= 1) return;
-            const dx = t.clientX - start.x;
-            const dy = t.clientY - start.y;
+            const touch = e.changedTouches[0];
+            if (!start || !touch || count <= 1) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
             if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
               if (dx < 0) next();
               else prev();
@@ -156,7 +157,7 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
               type="button"
               className="lightbox-nav lightbox-prev"
               onClick={prev}
-              aria-label="Previous photo"
+              aria-label={t("Previous photo")}
             >
               <ChevronLeft size={20} />
             </button>
@@ -177,7 +178,7 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
               type="button"
               className="lightbox-nav lightbox-next"
               onClick={next}
-              aria-label="Next photo"
+              aria-label={t("Next photo")}
             >
               <ChevronRight size={20} />
             </button>
@@ -185,14 +186,14 @@ export function PhotoViewer({ slides, initialIndex = 0, onClose }: PhotoViewerPr
         </div>
 
         {count > 1 && (
-          <div className="lightbox-strip" role="tablist" aria-label="Choose photo">
+          <div className="lightbox-strip" role="tablist" aria-label={t("Choose photo")}>
             {slides.map((s, idx) => (
               <button
                 key={`${s.filename}-${idx}`}
                 type="button"
                 role="tab"
                 aria-selected={idx === activeIndex}
-                aria-label={`Photo ${idx + 1} of ${count}`}
+                aria-label={t("Photo {n} of {count}", { n: idx + 1, count })}
                 className={`lightbox-dot-thumb ${idx === activeIndex ? "on" : ""}`}
                 onClick={() => setIndex(idx)}
               >

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { NoteEntry } from "../types/domain";
 import { clockTime, formatDate } from "../prefs";
+import { t } from "../i18n";
 
 /** "Dec 2, 2026 · 21:42", in the chosen date style and clock. */
 export function noteStamp(iso: string) {
@@ -66,7 +67,7 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
     <div className="notes-log">
       <div className="notes-add">
         <label htmlFor={inputId} className="sr-only">
-          New note
+          {t("New note")}
         </label>
         <textarea
           id={inputId}
@@ -86,9 +87,9 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
           }}
         />
         <div className="notes-add-actions">
-          <span className="lib-fine">Ctrl+Enter adds it. Each note keeps its date.</span>
+          <span className="lib-fine">{t("Ctrl+Enter adds it. Each note keeps its date.")}</span>
           <button type="button" className="btn btn-sm btn-primary" onClick={add} disabled={saving || !draft.trim()}>
-            {saving && !editingId ? "Adding…" : "Add note"}
+            {saving && !editingId ? t("Adding…") : t("Add note")}
           </button>
         </div>
       </div>
@@ -106,8 +107,8 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
                     {noteStamp(n.created_at)}
                   </time>
                   {edited && (
-                    <span className="note-edited" title={`Edited ${noteStamp(n.updated_at)}`}>
-                      edited
+                    <span className="note-edited" title={t("Edited {when}", { when: noteStamp(n.updated_at) })}>
+                      {t("edited")}
                     </span>
                   )}
                   {editingId !== n.id && (
@@ -120,16 +121,16 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
                           setEditDraft(n.body);
                         }}
                       >
-                        Edit
+                        {t("Edit")}
                       </button>
                       <button
                         type="button"
                         className="link-btn danger"
                         onClick={() => {
-                          if (window.confirm("Delete this note?")) onDelete(n.id).catch(() => {});
+                          if (window.confirm(t("Delete this note?"))) onDelete(n.id).catch(() => {});
                         }}
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </span>
                   )}
@@ -140,7 +141,7 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
                       className="textarea"
                       rows={3}
                       maxLength={4000}
-                      aria-label="Edit note"
+                      aria-label={t("Edit note")}
                       value={editDraft}
                       autoFocus
                       onChange={(e) => setEditDraft(e.target.value)}
@@ -158,7 +159,7 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
                     />
                     <div className="notes-add-actions">
                       <button type="button" className="btn btn-sm" onClick={() => setEditingId(null)} disabled={saving}>
-                        Cancel
+                        {t("Cancel")}
                       </button>
                       <button
                         type="button"
@@ -166,7 +167,7 @@ export function NotesLog({ notes, onAdd, onUpdate, onDelete, placeholder, emptyT
                         onClick={() => saveEdit(n.id)}
                         disabled={saving || !editDraft.trim()}
                       >
-                        {saving ? "Saving…" : "Save"}
+                        {saving ? t("Saving…") : t("Save")}
                       </button>
                     </div>
                   </div>

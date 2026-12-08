@@ -20,8 +20,10 @@ import "@fontsource/barlow-semi-condensed/700.css";
 import "./styles/terpjar.css";
 import { ACCENT_PREF_KEY, loadPrefs } from "./prefs";
 import { loadThemeFamily } from "./theme";
+import { applyLangAttribute } from "./i18n";
 import { App } from "./App";
 
+applyLangAttribute();
 const initFamily = loadThemeFamily();
 const initPrefs = loadPrefs();
 if (typeof document !== "undefined") {
