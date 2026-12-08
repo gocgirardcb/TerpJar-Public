@@ -533,6 +533,23 @@ export function App() {
     }
   }
 
+  /** Removes one photo from a jar. The backend deletes the image file once no jar references it. */
+  async function handleRemoveBatchPhoto(batchId: string, filename: string): Promise<boolean> {
+    const latest = dataRef.current?.batches.find((x) => x.id === batchId);
+    if (!latest) return false;
+    try {
+      const nextPhotos = latest.photos.filter((p) => p !== filename);
+      const updated = await runWithSyncSuppressed(() => api.updateBatch(batchWithPhotosInput(latest, nextPhotos)));
+      setData((prev) => replaceBatchInData(prev, updated));
+      pushToast("success", `Deleted a photo from ${batchTitle(latest)}.`);
+      void loadData();
+      return true;
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not delete photo.");
+      return false;
+    }
+  }
+
   async function handleDeleteBatch(batchId: string) {
     try {
       await runWithSyncSuppressed(() => api.deleteBatch(batchId));
@@ -1027,6 +1044,7 @@ export function App() {
                       onOpenNotes={(b) => setNotesBatchId(b.id)}
                       onMarkEmpty={handleMarkEmpty}
                       onAddPhotos={handleAddBatchPhotos}
+                      onRemovePhoto={handleRemoveBatchPhoto}
                       onLoadSample={
                         isDesktop
                           ? async () => {
@@ -1067,6 +1085,7 @@ export function App() {
                         })
                       }
                       onAddPhotos={handleAddBatchPhotos}
+                      onRemovePhoto={handleRemoveBatchPhoto}
                       actions={strainActions}
                       focusStrainId={libraryFocusId}
                       onFocusHandled={clearLibraryFocus}
