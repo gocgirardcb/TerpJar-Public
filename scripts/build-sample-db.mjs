@@ -248,7 +248,7 @@ sessions(badder, "dab", [66, 61, 56, 49]);
 db.markBatchEmpty(badder.id);
 
 const cartDist = buy({ strain_name: "Super Lemon Haze", lineage: "Lemon Skunk × Super Silver Haze", strain_type: "sativa",
-  sativa_pct: 80, category: "cart", concentrate_kind: "distillate", grower: "General Admission", bought: 54, initial_amount: 1, unit: "mL",
+  sativa_pct: 80, category: "cart", cart_type: "510", concentrate_kind: "distillate", grower: "General Admission", bought: 54, initial_amount: 1, unit: "mL",
   thc_pct: 84, price: 34.99, bud_flaws: ["Air Bubbles", "Too Thick"],
   terpenes: { Limonene: 3.2, Terpinolene: 1.6, Caryophyllene: 0.8, Pinene: 0.4 } });
 review(cartDist, 50, { overall: 7, smooth: 6, burn: 6, bag: 6, aromas: ["Citrus"], tastes: ["Citrus", "Sweet"], effects: ["Uplifted", "Focused"],
@@ -257,7 +257,7 @@ review(cartDist, 50, { overall: 7, smooth: 6, burn: 6, bag: 6, aromas: ["Citrus"
 sessions(cartDist, "cart", [52, 48, 43, 39, 33, 27, 21, 15, 7]);
 
 const cartRosin = buy({ strain_name: "Cuban Linx", strain_type: "sativa", sativa_pct: 85,
-  category: "cart", concentrate_kind: "live_rosin", grower: "Tribal", bought: 16, packed: 34, initial_amount: 1, unit: "mL",
+  category: "cart", cart_type: "aio", concentrate_kind: "live_rosin", grower: "Tribal", bought: 16, packed: 34, initial_amount: 1, unit: "mL",
   thc_pct: 78.5, price: 46.99,
   terpenes: { Terpinolene: 3.8, Ocimene: 1.4, Pinene: 1.1, Limonene: 0.9 } });
 review(cartRosin, 13, { overall: 9, flavor: 10, smooth: 9, burn: 9, bag: 9, value: 8,

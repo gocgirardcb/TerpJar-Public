@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { Batch, BatchCategory, BatchStatus } from "../types/domain";
 import {
+  cartKindLabel,
   CATEGORY_LABELS,
   CONDITION_SECTION_COPY,
   DATE_KIND_LABELS,
@@ -152,8 +153,10 @@ export function StashView({
         })
         .join(" ");
       const kindText =
-        hasConcentrateKind(b.category) && b.concentrate_kind
-          ? formatConcentrateKind(b.concentrate_kind)
+        b.category === "cart"
+          ? cartKindLabel(b)
+          : hasConcentrateKind(b.category) && b.concentrate_kind
+            ? formatConcentrateKind(b.concentrate_kind)
           : b.category === "edible" && b.ingestible_kind
             ? formatIngestibleKind(b.ingestible_kind)
             : "";

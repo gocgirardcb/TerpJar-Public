@@ -14,6 +14,7 @@ import {
   DEFAULT_INGESTIBLE_KINDS,
   batchTitle,
   defaultMethodForCategory,
+  methodForCartType,
   formatAmount,
   formatConcentrateKind,
   formatIngestibleKind,
@@ -127,6 +128,9 @@ export function QuickLogModal({
     if (resolvedInitialCat === "edible") {
       return methodForIngestibleBatch(initialPicked, avail, defM);
     }
+    if (resolvedInitialCat === "cart") {
+      return methodForCartType(initialPicked?.cart_type, avail, defM);
+    }
     return defM;
   });
   const [count, setCount] = useState(1);
@@ -174,6 +178,8 @@ export function QuickLogModal({
       }
     } else if (category === "edible" && picked) {
       setMethod(methodForIngestibleBatch(picked, avail, defM));
+    } else if (category === "cart" && picked?.cart_type) {
+      setMethod(methodForCartType(picked.cart_type, avail, defM));
     }
     setCustomAmount("");
   }

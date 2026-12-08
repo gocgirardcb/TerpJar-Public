@@ -6,6 +6,13 @@ export type PooledCategory = "flower" | "concentrate";
 export type BatchUnit = "g" | "mL" | "mg";
 export type ConcentrateKind = string;
 export type IngestibleKind = string;
+/** Vape cart hardware: a 510-thread cartridge or an all-in-one. "" for carts logged before this was asked. */
+export type CartType = "" | "510" | "aio";
+
+export const CART_TYPES: readonly { id: Exclude<CartType, "">; label: string }[] = [
+  { id: "510", label: "510 cartridge" },
+  { id: "aio", label: "AIO" },
+];
 
 export interface ConcentrateKindDef {
   id: string;
@@ -344,6 +351,7 @@ export interface Batch {
   category: BatchCategory;
   ingestible_kind: IngestibleKind;
   concentrate_kind: ConcentrateKind;
+  cart_type: CartType;
   grower: string;
   dispensary: string;
   purchase_date: string;
@@ -424,6 +432,7 @@ export interface CreateBatchInput {
   category: BatchCategory;
   ingestible_kind?: IngestibleKind;
   concentrate_kind?: ConcentrateKind;
+  cart_type?: CartType;
   grower: string;
   dispensary: string;
   purchase_date: string;
@@ -454,6 +463,7 @@ export interface UpdateBatchInput {
   category: BatchCategory;
   ingestible_kind?: IngestibleKind;
   concentrate_kind?: ConcentrateKind;
+  cart_type?: CartType;
   grower: string;
   dispensary: string;
   purchase_date: string;
@@ -1275,17 +1285,37 @@ export function formatIngestibleKind(id?: string | null): string {
   return t(INGESTIBLE_KIND_LABELS[id] ?? slugToTitle(id));
 }
 
+export function formatCartType(type?: CartType | null): string {
+  const def = CART_TYPES.find((c) => c.id === type);
+  return def ? t(def.label) : "";
+}
+
+/** What a vape cart is, in a few words: "Live Resin · AIO", "510 cartridge", or "" when nothing is known. */
+export function cartKindLabel(b: Partial<Pick<Batch, "concentrate_kind" | "cart_type">>): string {
+  return [b.concentrate_kind ? formatConcentrateKind(b.concentrate_kind) : "", formatCartType(b.cart_type)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The method a cart of this type is hit with, when that method is on offer. */
+export function methodForCartType(type: CartType | undefined, available: readonly HitMethod[], fallback: HitMethod): HitMethod {
+  const want: HitMethod | null = type === "aio" ? "disposable" : type === "510" ? "cart" : null;
+  return want && available.includes(want) ? want : fallback;
+}
+
 /** Secondary label line under the title on jar cards and previews. */
 export function batchSubtitle(
   b: Pick<Batch, "product_name" | "strain_name" | "lineage" | "category"> &
-    Partial<Pick<Batch, "ingestible_kind" | "concentrate_kind">>,
+    Partial<Pick<Batch, "ingestible_kind" | "concentrate_kind" | "cart_type">>,
 ): string {
   const kindLabel =
     b.category === "edible" && b.ingestible_kind
       ? formatIngestibleKind(b.ingestible_kind)
-      : hasConcentrateKind(b.category) && b.concentrate_kind
-        ? formatConcentrateKind(b.concentrate_kind)
-        : "";
+      : b.category === "cart"
+        ? cartKindLabel(b)
+        : hasConcentrateKind(b.category) && b.concentrate_kind
+          ? formatConcentrateKind(b.concentrate_kind)
+          : "";
   if (b.product_name && b.strain_name && b.product_name.toLowerCase() !== b.strain_name.toLowerCase()) {
     return [b.strain_name, kindLabel || b.lineage].filter(Boolean).join(" · ");
   }
@@ -1772,8 +1802,8 @@ export const BUILTIN_METHOD_LABELS: Readonly<Record<BuiltinHitMethod, string>> =
   dab_pen: "Dab Pen / Straw",
   hash: "Hash Pipe / Kettle",
   conc_vape: "Concentrate Vape",
-  cart: "510 Cart / Pod Puff",
-  disposable: "Disposable Puff",
+  cart: "510 cartridge",
+  disposable: "AIO",
   cart_bubbler: "Bubbler / Bong Adapter",
   edible: "Edible / Chew",
   drink: "Beverage / Drink",

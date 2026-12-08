@@ -1,5 +1,6 @@
 /** French for the buy dialog (BatchModal). */
 const fr: Record<string, string> = {
+  "Cartridge type": "Type de cartouche",
   // Strain type
   Indica: "Indica",
   Hybrid: "Hybride",

@@ -3006,3 +3006,56 @@ test("single-row getBatch, analytics revision cache invalidation, and bootstrapW
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("vape carts carry a cartridge type (510 or AIO) through edits, other formats and a backup", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "cart-type.db"));
+  const dir2 = makeTempDir();
+  const db2 = new TerpDatabase(path.join(dir2, "cart-type-2.db"));
+  try {
+    const base = {
+      strain_name: "Super Lemon Haze",
+      strain_type: "sativa",
+      sativa_pct: 80,
+      lineage: "",
+      grower: "",
+      dispensary: "",
+      purchase_date: "2026-11-01",
+      harvest_date: "",
+      batch_code: "",
+      initial_amount: 1,
+      unit: "mL",
+      pieces_total: null,
+      price: 35,
+      thc_pct: 84,
+      cbd_pct: null,
+      cbg_pct: null,
+      total_terps_pct: null,
+      terpenes: [],
+      photos: [],
+      pin_active: false,
+    };
+    const aio = db.createBatch({ ...base, category: "cart", concentrate_kind: "live_resin", cart_type: "aio" });
+    assert.equal(aio.cart_type, "aio");
+    assert.equal(db.createBatch({ ...base, category: "cart" }).cart_type, "");
+    assert.equal(
+      db.createBatch({ ...base, category: "flower", unit: "g", cart_type: "510" }).cart_type,
+      "",
+      "only carts have a cartridge type",
+    );
+    assert.throws(() => db.createBatch({ ...base, category: "cart", cart_type: "pod" }), /cart_type/);
+
+    // An older phone that doesn't know the field leaves it alone
+    assert.equal(db.updateBatch({ id: aio.id, price: 40 }).cart_type, "aio");
+    assert.equal(db.updateBatch({ id: aio.id, cart_type: "510" }).cart_type, "510");
+    assert.equal(db.listBatches().find((b) => b.id === aio.id).cart_type, "510");
+
+    db2.importJson(db.exportJson());
+    assert.equal(db2.listBatches().find((b) => b.id === aio.id).cart_type, "510");
+
+    assert.equal(db.updateBatch({ id: aio.id, category: "concentrate", unit: "g" }).cart_type, "");
+  } finally {
+    db.close();
+    db2.close();
+  }
+});

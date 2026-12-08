@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type {
+  CartType,
   AddCheckInInput,
   AppSettings,
   Batch,
@@ -17,6 +18,7 @@ import type {
   UpdateBatchInput,
 } from "../types/domain";
 import {
+  CART_TYPES,
   CATEGORY_LABELS,
   CLOCK_TERPENES,
   COMMON_TERPENES,
@@ -253,6 +255,7 @@ export function BatchModal({
   const [concentrateKind, setConcentrateKind] = useState<ConcentrateKind>(
     existingBatch?.concentrate_kind ?? "",
   );
+  const [cartType, setCartType] = useState<CartType>(existingBatch?.cart_type ?? "");
   const [ingestibleKind, setIngestibleKind] = useState<IngestibleKind>(
     existingBatch?.ingestible_kind ?? "",
   );
@@ -586,6 +589,7 @@ export function BatchModal({
       if (!grower.trim() && match.grower) setGrower(match.grower);
       if (isEdible && !ingestibleKind && match.ingestible_kind) setIngestibleKind(match.ingestible_kind);
       if (usesConcentrateKind && !concentrateKind && match.concentrate_kind) setConcentrateKind(match.concentrate_kind);
+      if (category === "cart" && !cartType && match.cart_type) setCartType(match.cart_type);
       setStrainType(match.strain_type);
       if (match.sativa_pct != null) setSativaPct(match.sativa_pct);
       if (match.strain_id && match.strain_name) {
@@ -792,6 +796,7 @@ export function BatchModal({
             category,
             ingestible_kind: finalIngestibleKind,
             concentrate_kind: finalConcentrateKind,
+            cart_type: category === "cart" ? cartType : "",
             grower: grower.trim(),
             dispensary: dispensary.trim(),
             purchase_date: purchaseDate,
@@ -842,6 +847,7 @@ export function BatchModal({
             category,
             ingestible_kind: finalIngestibleKind,
             concentrate_kind: finalConcentrateKind,
+            cart_type: category === "cart" ? cartType : "",
             grower: grower.trim(),
             dispensary: dispensary.trim(),
             purchase_date: purchaseDate,
@@ -949,6 +955,7 @@ export function BatchModal({
     category,
     ingestible_kind: isEdible ? ingestibleKind : "",
     concentrate_kind: usesConcentrateKind ? concentrateKind : "",
+    cart_type: category === "cart" ? cartType : "",
   });
 
   const hasPotencyLine =
@@ -1239,6 +1246,28 @@ export function BatchModal({
               ))}
             </div>
           </Field>
+
+          {category === "cart" && (
+            <div className="fld wide">
+              <span className="fld-label">{t("Cartridge type")}</span>
+              <div className="chips" role="group" aria-label={t("Cartridge type")}>
+                {CART_TYPES.map((c) => {
+                  const on = cartType === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={on}
+                      className={`chip ${on ? "selected" : ""}`}
+                      onClick={() => setCartType(on ? "" : c.id)}
+                    >
+                      {t(c.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {usesConcentrateKind && concentrateKinds.length > 0 && (
             <div className="fld wide">
