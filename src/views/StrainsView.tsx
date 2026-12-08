@@ -70,6 +70,7 @@ interface StrainsViewProps {
     opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
   ) => void;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
+  onRemovePhoto: (batchId: string, filename: string) => Promise<boolean>;
   actions: StrainActions;
   /** Set when another screen (the fingerprint popup) asks to show a strain. */
   focusStrainId: string | null;
@@ -118,6 +119,7 @@ export function StrainsView({
   settings,
   onOpenReview,
   onAddPhotos,
+  onRemovePhoto,
   actions,
   focusStrainId,
   onFocusHandled,
@@ -390,6 +392,7 @@ export function StrainsView({
               }}
               onOpenReview={onOpenReview}
               onAddPhotos={onAddPhotos}
+              onRemovePhoto={onRemovePhoto}
               strains={strains}
               settings={settings}
               actions={actions}
@@ -453,6 +456,7 @@ interface StrainPageProps {
     opts?: { reviewId?: string; createNew?: boolean; mode?: ReviewDialogMode; editingCheckin?: CheckIn },
   ) => void;
   onAddPhotos: (batch: Batch, files: FileList | File[]) => Promise<void>;
+  onRemovePhoto: (batchId: string, filename: string) => Promise<boolean>;
   onRename: () => void;
   /** Opens your own review of the strain. */
   onReview: () => void;
@@ -471,6 +475,7 @@ function StrainPage({
   onBack,
   onOpenReview,
   onAddPhotos,
+  onRemovePhoto,
   onRename,
   onReview,
   onMerge,
@@ -624,6 +629,7 @@ function StrainPage({
         filename,
         title: s.strain.name,
         subtitle: slideSubtitle(b),
+        batchId: b.id,
       } satisfies PhotoSlide,
     })),
   );
@@ -636,9 +642,23 @@ function StrainPage({
         filename,
         title: s.strain.name,
         subtitle,
+        batchId: b.id,
       })),
       index: startIndex,
     });
+  }
+
+  async function handleDeleteSlide(slide: PhotoSlide): Promise<boolean> {
+    if (!slide.batchId) return false;
+    const ok = await onRemovePhoto(slide.batchId, slide.filename);
+    if (ok) {
+      setViewer((v) => {
+        if (!v) return v;
+        const slides = v.slides.filter((x) => !(x.batchId === slide.batchId && x.filename === slide.filename));
+        return slides.length > 0 ? { ...v, slides } : null;
+      });
+    }
+    return ok;
   }
 
   const photoTargetBatch = scoped ?? batches[0] ?? null;
@@ -1226,6 +1246,7 @@ function StrainPage({
           slides={viewer.slides}
           initialIndex={viewer.index}
           onClose={() => setViewer(null)}
+          onDelete={handleDeleteSlide}
         />
       )}
     </article>

@@ -3088,3 +3088,55 @@ test("a database from before the cartridge type gains the column when it is open
     db.close();
   }
 });
+
+test("restoring a backup never leaves blank pictures, and photos come back once their files are there", async () => {
+  const { importBackupJson } = await import("./backup.mjs");
+  const png = `data:image/png;base64,${fs
+    .readFileSync(new URL("../public/icon-192.png", import.meta.url))
+    .toString("base64")}`;
+  const dirA = makeTempDir();
+  const dbA = new TerpDatabase(path.join(dirA, "a.db"));
+  const photosA = new PhotoStore(dirA);
+  const dirB = makeTempDir();
+  const dbB = new TerpDatabase(path.join(dirB, "b.db"));
+  const photosB = new PhotoStore(dirB);
+  try {
+    const photo = photosA.saveDataUrl(png, png);
+    const jar = dbA.createBatch({
+      strain_name: "Pink Kush",
+      strain_type: "indica",
+      sativa_pct: null,
+      lineage: "",
+      category: "flower",
+      purchase_date: "2026-11-01",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 30,
+      terpenes: [],
+      photos: [photo],
+    });
+    const backup = dbA.exportJson();
+    assert.ok(!backup.includes("base64"), "a backup holds file names, never the images");
+    const photosOf = (db) => db.listBatches().find((b) => b.id === jar.id).photos;
+
+    // The same PC still has the file: nothing is lost
+    assert.doesNotMatch(importBackupJson(dbA, photosA, backup), /left off/);
+    assert.deepEqual(photosOf(dbA), [photo]);
+
+    // Another PC without the photos folder: the jar restores with no dead picture
+    assert.match(importBackupJson(dbB, photosB, backup), /1 photo is not on this PC/);
+    assert.deepEqual(photosOf(dbB), []);
+
+    // Copy the photos folder over, restore again: the picture is back
+    fs.cpSync(photosA.dir, photosB.dir, { recursive: true });
+    assert.doesNotMatch(importBackupJson(dbB, photosB, backup), /left off/);
+    assert.deepEqual(photosOf(dbB), [photo]);
+    assert.ok(photosB.readBytes(photo).bytes.length > 0);
+
+    assert.throws(() => importBackupJson(dbB, photosB, "{nope"), /Invalid JSON/);
+    assert.throws(() => importBackupJson(dbB, photosB, "{}"), /Invalid TerpJar backup/);
+  } finally {
+    dbA.close();
+    dbB.close();
+  }
+});

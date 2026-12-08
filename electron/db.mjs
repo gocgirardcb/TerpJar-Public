@@ -5341,6 +5341,10 @@ export class TerpDatabase {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const updBatchCartType = this._stmt("UPDATE batches SET cart_type = ? WHERE id = ?");
+      // A jar restored earlier without its photos gets them once the files are there
+      const updBatchPhotos = this._stmt(
+        "UPDATE batches SET photos_json = ? WHERE id = ? AND photos_json = '[]'",
+      );
       const updBatchBudFlaws = this._stmt(
         "UPDATE batches SET bud_flaws_json = ? WHERE id = ? AND bud_flaws_json = '[]'",
       );
@@ -5433,6 +5437,9 @@ export class TerpDatabase {
         if (!batchExists.get(bid)) continue;
         if (Number(inserted.changes) > 0 && cat === "cart" && ALLOWED_CART_TYPES.has(b.cart_type)) {
           updBatchCartType.run(b.cart_type, bid);
+        }
+        if (Number(inserted.changes) === 0 && cleanPhotos(b.photos).length > 0) {
+          updBatchPhotos.run(JSON.stringify(cleanPhotos(b.photos)), bid);
         }
         if (Number(inserted.changes) === 0 && hasBudFlaws) {
           updBatchBudFlaws.run(budFlawsJson, bid);

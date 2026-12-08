@@ -4,7 +4,7 @@
  * docs/TAILSCALE_SETUP.md for GitHub Releases and Windows installer packages.
  *
  * Usage:
- *   node scripts/build-docs-html.mjs [--out dist-docs] [--ref v0.1.7]
+ *   node scripts/build-docs-html.mjs [--out dist-docs] [--ref v0.1.8]
  */
 import fs from "node:fs";
 import path from "node:path";

@@ -7,7 +7,7 @@ import { getLang, getLocale, t } from "./i18n";
  * family, because the v1 backend's settings table only knows mode, currency,
  * doses, hotkey and Tailscale. Your phone and your PC keep their own copies.
  */
-export const APP_VERSION = "0.1.7";
+export const APP_VERSION = "0.1.8";
 
 export type Accent = "default" | "alt1" | "alt2" | "ink";
 export type TextSize = 90 | 100 | 110 | 120;

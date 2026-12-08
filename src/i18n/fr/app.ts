@@ -1,5 +1,9 @@
 /** French for the app frame: toasts, navigation, dialogs, pairing, notes, photos, calibration, family editor. */
 const fr: Record<string, string> = {
+  "Delete this photo?": "Supprimer cette photo?",
+  "Delete this photo": "Supprimer cette photo",
+  "Deleted a photo from {name}.": "Photo supprimée de {name}.",
+  "Could not delete photo.": "Impossible de supprimer la photo.",
   // App: toasts and loading
   "Could not load TerpJar data.": "Impossible de charger les données de TerpJar.",
   "Connecting to TerpJar...": "Connexion à TerpJar…",
