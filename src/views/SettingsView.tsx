@@ -1077,7 +1077,7 @@ export function SettingsView({
                 value={prefs.jarsDefaultStatus}
                 onChange={(v) => onPrefs({ jarsDefaultStatus: v })}
                 options={[
-                  { value: "active", label: t("Active") },
+                  { value: "active", label: t("Active##filter") },
                   { value: "all", label: t("All jars") },
                 ]}
               />

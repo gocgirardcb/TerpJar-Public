@@ -62,7 +62,7 @@ const fr: Record<string, string> = {
   "Dry herb vs concentrate weight ratio": "Rapport de poids entre la fleur séchée et le concentré",
   "Dry Herb": "Fleur séchée",
   "Flower mix": "Mélange de fleurs",
-  "Flower pool": "Réserve de fleur",
+  "Flower pool": "Réserve de fleurs",
   "Concentrate pool": "Réserve de concentré",
   "~{n} mix": "~{n} mélange",
   "~{n} mixes": "~{n} mélanges",

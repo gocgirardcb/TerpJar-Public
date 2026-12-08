@@ -3,6 +3,10 @@
  *   is a non-breaking space.
  */
 const fr: Record<string, string> = {
+  "Flower stash ({n} jar)": "Réserve de fleurs ({n} bocal)",
+  "Flower stash ({n} jars)": "Réserve de fleurs ({n} bocaux)",
+  "Concentrate stash ({n} jar)": "Réserve de concentré ({n} bocal)",
+  "Concentrate stash ({n} jars)": "Réserve de concentré ({n} bocaux)",
   // ---- Insights: analytics tab ----
   Mon: "lun",
   Tue: "mar",

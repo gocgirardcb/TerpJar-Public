@@ -4,13 +4,12 @@ const fr: Record<string, string> = {
   "A–Z": "A–Z",
   "Top rated": "Mieux notées",
   "Recently bought": "Achats récents",
-  "Most bought": "Les plus achetées",
   "All##strains": "Toutes",
   Indica: "Indica",
   Hybrid: "Hybride",
   Sativa: "Sativa",
   "Search the library": "Rechercher dans la bibliothèque",
-  "Search strain, terpene, aroma, sub-note…": "Variété, terpène, arôme, nuance…",
+  "Search strain, terpene, aroma, sub-note…": "Variété, terpène, arôme, sous-note…",
   "Would buy again": "À racheter",
   Sort: "Trier",
   "Clear filters": "Effacer les filtres",
@@ -18,8 +17,6 @@ const fr: Record<string, string> = {
   // Header and empty states
   "{n} strain": "{n} variété",
   "{n} strains": "{n} variétés",
-  "{n} buy": "{n} achat",
-  "{n} buys": "{n} achats",
   "{amount} spent": "{amount} dépensés",
   "{n} worth buying again": "{n} à racheter",
   "The library fills itself in as you log buys. Each strain gets a page here with its history and notes.":
@@ -169,7 +166,7 @@ const fr: Record<string, string> = {
   "Whole strain ({name})": "Toute la variété ({name})",
   "Jar: {buy}": "Bocal : {buy}",
   "Where this works best, cure change, pairing, or reminder…":
-    "Meilleur contexte, évolution du séchage, accord ou rappel…",
+    "Meilleur contexte, évolution de l'affinage, accord ou rappel…",
   "Save note": "Enregistrer la note",
   "Filter journal entries": "Filtrer les entrées du journal",
   "Batch reviews": "Évaluations de lot",
@@ -188,7 +185,6 @@ const fr: Record<string, string> = {
 
   // History table
   History: "Historique",
-  Bought: "Acheté",
   Form: "Format",
   Paid: "Payé",
   Rate: "Noter",

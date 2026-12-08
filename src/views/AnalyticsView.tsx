@@ -66,6 +66,15 @@ const INSIGHT_TABS: { id: InsightTab; label: string; subtitle: string }[] = [
   },
 ];
 
+/** The desktop names the two pooled rows in English ("Flower Stash (3 jars)"); reword them here. */
+function poolName(batchId: string, name: string) {
+  const jars = Number(/\((\d+) jars?\)/.exec(name)?.[1]);
+  if (!Number.isFinite(jars)) return name;
+  if (batchId === "pool:flower") return tn(jars, "Flower stash ({n} jar)", "Flower stash ({n} jars)");
+  if (batchId === "pool:concentrate") return tn(jars, "Concentrate stash ({n} jar)", "Concentrate stash ({n} jars)");
+  return name;
+}
+
 export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewProps) {
   const prefs = usePrefs();
   const [tab, setTab] = useState<InsightTab>("analytics");
@@ -315,7 +324,7 @@ export function AnalyticsView({ analytics, batches, currency }: AnalyticsViewPro
                 return (
                   <div className={`terp ${low ? "low" : ""}`} key={f.batch_id}>
                     <span className="report-row-name">
-                      {f.strain_name}
+                      {poolName(f.batch_id, f.strain_name)}
                       <small className="num">
                         {t(CATEGORY_LABELS[f.category])} ·{" "}
                         {t("{amount} left", { amount: formatAmount(f.remaining_amount, f.unit) })}

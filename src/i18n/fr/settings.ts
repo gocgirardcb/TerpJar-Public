@@ -104,7 +104,6 @@ const fr: Record<string, string> = {
   // Jars & Library
   "Jars open on": "Bocaux s'ouvre sur",
   "The status filter Jars starts with.": "Le filtre d'état appliqué à l'ouverture de Bocaux.",
-  Active: "Actifs",
   "All jars": "Tous les bocaux",
   "Jars layout": "Disposition des bocaux",
   "Labelled cards or a ruled list. Also changes when you switch it on Jars.":
@@ -185,7 +184,7 @@ const fr: Record<string, string> = {
   "Ingestible forms reset.": "Formes d'ingérables réinitialisées.",
   "Condition & downside tags by format": "Étiquettes d'état et de défauts par format",
   "Flaw chips offered in New buy and Rate/Review for each format — bud cure issues for Flower, purge/texture issues for Concentrate, hardware/oil issues for Vape Cart, and package/batch issues for Ingestible.":
-    "Les pastilles de défauts proposées dans Nouvel achat et Noter/Évaluer pour chaque format : problèmes de séchage des cocottes pour Fleur, de purge ou de texture pour Concentré, de matériel ou d'huile pour Cartouche, et d'emballage ou de lot pour Ingérable.",
+    "Les pastilles de défauts proposées dans Nouvel achat et Noter/Évaluer pour chaque format : problèmes d'affinage des cocottes pour Fleur, de purge ou de texture pour Concentré, de matériel ou d'huile pour Cartouche, et d'emballage ou de lot pour Ingérable.",
   "Format to edit condition tags for": "Format dont modifier les étiquettes d'état",
   "Section: {name}": "Section : {name}",
   "Remove {label} from {category}": "Retirer {label} du format {category}",

@@ -20,6 +20,7 @@
     "dist:win": "npm run build && npm run build:docs && electron-builder --win",
     "sample": "node scripts/build-sample-db.mjs",
     "test:backend": "node --test electron/backend.test.mjs",
+    "check:i18n": "node --import ./scripts/ts-loader.mjs scripts/check-i18n.mjs",
     "test:unit": "node --import ./scripts/ts-loader.mjs --test src/*.test.ts"
   },
   "build": {

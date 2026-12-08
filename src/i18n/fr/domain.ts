@@ -198,7 +198,7 @@ const fr: Record<string, string> = {
   "Hash Hole Joint": "Joint hash hole",
 
   // Amounts
-  "{n} pcs · {mg}mg": "{n} mcx · {mg} mg",
+  "{n} pcs · {mg}mg": "{n} unités · {mg} mg",
 
   // Label date kinds
   Packaged: "Emballé",
