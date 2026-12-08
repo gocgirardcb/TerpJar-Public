@@ -1,5 +1,6 @@
 import batch from "./batch";
 import common from "./common";
+import domain from "./domain";
 import server from "./server";
 import app from "./app";
 import review from "./review";
@@ -9,6 +10,7 @@ import dashboard from "./dashboard";
 
 /** Every French string, merged. Later files win, so keep shared words in common.ts only. */
 export const FR: Readonly<Record<string, string>> = {
+  ...domain,
   ...batch,
   ...dashboard,
   ...settings,

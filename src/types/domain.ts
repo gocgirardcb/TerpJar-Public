@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+
 export type StrainType = "indica" | "sativa" | "hybrid" | "cbd";
 export type BatchCategory = "flower" | "concentrate" | "cart" | "edible";
 export type PooledCategory = "flower" | "concentrate";
@@ -187,8 +189,8 @@ export interface TerpeneEntry {
 export type DateKind = "packaged" | "harvest";
 
 export const DATE_KIND_LABELS: Record<DateKind, string> = {
-  packaged: "Packaged",
-  harvest: "Harvested",
+  packaged: t("Packaged"),
+  harvest: t("Harvested"),
 };
 
 /** One dated note, on a strain or on a single jar. */
@@ -216,10 +218,10 @@ export interface Strain {
 export type RebuyTier = "" | "staple" | "rebuy" | "grower" | "pass";
 
 export const REBUY_TIER_LABELS: Record<Exclude<RebuyTier, "">, { label: string; hint: string }> = {
-  staple: { label: "Staple — keep stocked", hint: "Always want a jar around" },
-  rebuy: { label: "Would buy again", hint: "Glad to grab another batch" },
-  grower: { label: "Try a different grower", hint: "Like the cut, want better execution" },
-  pass: { label: "Pass for now", hint: "Not rushing back to it" },
+  staple: { label: t("Staple — keep stocked"), hint: t("Always want a jar around") },
+  rebuy: { label: t("Would buy again"), hint: t("Glad to grab another batch") },
+  grower: { label: t("Try a different grower"), hint: t("Like the cut, want better execution") },
+  pass: { label: t("Pass for now"), hint: t("Not rushing back to it") },
 };
 
 export const TIME_OF_DAY_TAGS = [
@@ -793,8 +795,10 @@ export function familyIndex(id: TerpeneFamily | undefined, families: TerpeneFami
   return i < 0 ? families.length : i;
 }
 
+/** A family's name for display, translated when it is a built-in one. The stored label stays as it is. */
 export function familyLabel(id: TerpeneFamily | undefined, families: TerpeneFamilyDef[] = TERPENE_FAMILIES): string {
-  return familyDef(id, families)?.label ?? "Other";
+  const def = familyDef(id, families);
+  return def ? t(def.label) : t("Other");
 }
 
 /** CSS colour of a family: the user's pick, the app's own, or a neutral. */
@@ -875,7 +879,7 @@ export function clockRuns(
 
 /** "12 o'clock" for the first spoke, "1 o'clock" for the next. */
 export function clockHour(spoke: number): string {
-  return `${spoke === 0 ? 12 : spoke} o'clock`;
+  return t("{n} o'clock", { n: spoke === 0 ? 12 : spoke });
 }
 
 export interface TerpeneInfo {
@@ -1206,7 +1210,7 @@ export function canonicalTerpeneName(raw: string): string {
   if (!name) return "";
   const lower = name.toLowerCase();
   const find = (key: string) =>
-    COMMON_TERPENES.find((t) => t.toLowerCase() === key) ?? TERPENE_ALIASES[key] ?? null;
+    COMMON_TERPENES.find((name) => name.toLowerCase() === key) ?? TERPENE_ALIASES[key] ?? null;
   const direct = find(lower);
   let result: string;
   if (direct) {
@@ -1230,14 +1234,14 @@ export function formatStrainTypeLabel(
   if (!strainType) return "";
   if (strainType === "cbd") return "CBD";
   if (strainType === "hybrid") {
-    if (sativaPct == null) return "Hybrid";
+    if (sativaPct == null) return t("Hybrid");
     const s = Math.max(0, Math.min(100, Math.round(sativaPct)));
     const i = 100 - s;
-    if (s === 50) return "Hybrid 50/50";
-    if (s > 50) return `Hybrid ${s}S/${i}I`;
-    return `Hybrid ${i}I/${s}S`;
+    if (s === 50) return t("Hybrid 50/50");
+    if (s > 50) return t("Hybrid {s}S/{i}I", { s, i });
+    return t("Hybrid {i}I/{s}S", { s, i });
   }
-  return strainType.charAt(0).toUpperCase() + strainType.slice(1);
+  return strainType === "indica" ? t("Indica") : t("Sativa");
 }
 
 /** Primary display title for a jar or ingestible: product name when set, otherwise strain name. */
@@ -1263,12 +1267,12 @@ export function slugifyTaxonomyId(label: string): string {
 
 export function formatConcentrateKind(id?: string | null): string {
   if (!id) return "";
-  return CONCENTRATE_KIND_LABELS[id] ?? slugToTitle(id);
+  return t(CONCENTRATE_KIND_LABELS[id] ?? slugToTitle(id));
 }
 
 export function formatIngestibleKind(id?: string | null): string {
   if (!id) return "";
-  return INGESTIBLE_KIND_LABELS[id] ?? slugToTitle(id);
+  return t(INGESTIBLE_KIND_LABELS[id] ?? slugToTitle(id));
 }
 
 /** Secondary label line under the title on jar cards and previews. */
@@ -1714,32 +1718,36 @@ export const CONDITION_SECTION_COPY: Record<
   { buyTitle: string; buyHint: string; reviewLabel: string; cardTitle: string }
 > = {
   flower: {
-    buyTitle: "Bud condition",
-    buyHint:
+    buyTitle: t("Bud condition"),
+    buyHint: t(
       "Optional. Anything wrong with the bud itself. It stays with this buy and never counts against the strain.",
-    reviewLabel: "The bud in this jar",
-    cardTitle: "Bud condition noted on this buy",
+    ),
+    reviewLabel: t("The bud in this jar"),
+    cardTitle: t("Bud condition noted on this buy"),
   },
   concentrate: {
-    buyTitle: "Concentrate condition",
-    buyHint:
+    buyTitle: t("Concentrate condition"),
+    buyHint: t(
       "Optional. Anything wrong with this concentrate batch. It stays with this buy and never counts against the strain.",
-    reviewLabel: "This concentrate batch",
-    cardTitle: "Concentrate condition noted on this buy",
+    ),
+    reviewLabel: t("This concentrate batch"),
+    cardTitle: t("Concentrate condition noted on this buy"),
   },
   cart: {
-    buyTitle: "Cart condition",
-    buyHint:
+    buyTitle: t("Cart condition"),
+    buyHint: t(
       "Optional. Anything wrong with the cart hardware or oil. It stays with this buy and never counts against the strain.",
-    reviewLabel: "The cart & oil",
-    cardTitle: "Cart condition noted on this buy",
+    ),
+    reviewLabel: t("The cart & oil"),
+    cardTitle: t("Cart condition noted on this buy"),
   },
   edible: {
-    buyTitle: "Product condition",
-    buyHint:
+    buyTitle: t("Product condition"),
+    buyHint: t(
       "Optional. Anything wrong with this package or batch. It stays with this buy and never counts against the strain.",
-    reviewLabel: "This batch / package",
-    cardTitle: "Product condition noted on this buy",
+    ),
+    reviewLabel: t("This batch / package"),
+    cardTitle: t("Product condition noted on this buy"),
   },
 };
 
@@ -1777,7 +1785,7 @@ export const BUILTIN_METHOD_LABELS: Readonly<Record<BuiltinHitMethod, string>> =
 export const METHOD_LABELS: Record<string, string> = { ...BUILTIN_METHOD_LABELS };
 
 export function formatMethodLabel(method: string): string {
-  return METHOD_LABELS[method] ?? slugToTitle(method);
+  return t(METHOD_LABELS[method] ?? slugToTitle(method));
 }
 
 /** Built-in methods of consumption physically valid for each format. */
@@ -1841,10 +1849,10 @@ export function applyTaxonomySettings(
 }
 
 export const CATEGORY_LABELS: Record<BatchCategory, string> = {
-  flower: "Flower",
-  concentrate: "Concentrate",
-  cart: "Vape Cart",
-  edible: "Ingestible",
+  flower: t("Flower"),
+  concentrate: t("Concentrate"),
+  cart: t("Vape Cart"),
+  edible: t("Ingestible"),
 };
 
 export function isMethodAllowedForCategory(
@@ -1934,7 +1942,7 @@ export function defaultMethodForCategory(
 
 export function formatAmount(amount: number, unit: string, pieces?: number | null): string {
   if (unit === "mg" && pieces != null) {
-    return `${pieces} pcs · ${Math.round(amount)}mg`;
+    return t("{n} pcs · {mg}mg", { n: pieces, mg: Math.round(amount) });
   }
   if (unit === "mL") return `${amount.toFixed(2)} mL`;
   if (unit === "mg") return `${Math.round(amount)} mg`;
