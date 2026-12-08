@@ -23,6 +23,7 @@ import {
   normalizeIngestibleKind,
   unitForMethod,
 } from "../types/domain";
+import { t, tn } from "../i18n";
 import { Dialog, DlgSection, Field } from "./Dialog";
 
 interface QuickLogModalProps {
@@ -260,9 +261,9 @@ export function QuickLogModal({
   const poolMeta = (cat: "flower" | "concentrate") => {
     const n = activeBatches.filter((b) => b.category === cat).length;
     const rem = pools[cat].remaining_amount;
-    if (n === 0 && rem <= 0) return "no jars open";
-    const jarPart = n > 0 ? `mixed from ${n} ${n === 1 ? "jar" : "jars"}` : "stash pool";
-    return rem > 0 ? `${jarPart} · ${rem.toFixed(2)} g left` : jarPart;
+    if (n === 0 && rem <= 0) return t("no jars open");
+    const jarPart = n > 0 ? tn(n, "mixed from {n} jar", "mixed from {n} jars") : t("stash pool");
+    return rem > 0 ? `${jarPart} · ${t("{amount} left", { amount: `${rem.toFixed(2)} g` })}` : jarPart;
   };
 
   function itemMeta(b: Batch): string {
@@ -277,9 +278,9 @@ export function QuickLogModal({
     }
     if (b.grower) parts.push(b.grower);
     if (b.category === "flower" || b.category === "concentrate") {
-      parts.push("in stash");
+      parts.push(t("in stash"));
     } else {
-      parts.push(`${formatAmount(b.remaining_amount, b.unit, b.pieces_remaining)} left`);
+      parts.push(t("{amount} left", { amount: formatAmount(b.remaining_amount, b.unit, b.pieces_remaining) }));
     }
     return parts.filter(Boolean).join(" · ");
   }
@@ -302,7 +303,7 @@ export function QuickLogModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not log the session.");
+      setError(err instanceof Error ? err.message : t("Could not log the session."));
     } finally {
       setBusy(false);
     }
@@ -323,18 +324,21 @@ export function QuickLogModal({
   );
 
   const untaggedIngLabel = effectiveIngKind
-    ? `Untagged ${formatIngestibleKind(effectiveIngKind).toLowerCase()}`
-    : "Untagged ingestible";
+    ? t("Untagged {kind}", {
+        kind: formatIngestibleKind(effectiveIngKind).toLowerCase(),
+        Kind: formatIngestibleKind(effectiveIngKind),
+      })
+    : t("Untagged ingestible");
 
   return (
     <Dialog
       size="sm"
-      kicker="Log"
-      title="Custom sesh"
-      subtitle="Pick what you're having, how you're consuming it, and how much."
+      kicker={t("Log##noun")}
+      title={t("Custom sesh")}
+      subtitle={t("Pick what you're having, how you're consuming it, and how much.")}
       onSubmit={handleSubmit}
       isDirty={() => count !== 1 || customAmount.trim() !== "" || note.trim() !== ""}
-      dirtyMessage="Discard this sesh?"
+      dirtyMessage={t("Discard this sesh?")}
       onClose={onClose}
       footer={
         <>
@@ -355,16 +359,16 @@ export function QuickLogModal({
             </span>
           )}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? "Logging…" : count > 1 ? `Log ${count}×` : "Log it"}
+            {busy ? t("Logging…") : count > 1 ? t("Log {n}×", { n: count }) : t("Log it")}
           </button>
         </>
       }
     >
-      <DlgSection n="01" title="From">
-        <div className="segmented" role="group" aria-label="Format" style={{ width: "100%", marginBottom: 10 }}>
+      <DlgSection n="01" title={t("From##source")}>
+        <div className="segmented" role="group" aria-label={t("Format")} style={{ width: "100%", marginBottom: 10 }}>
           {CATEGORIES.map((cat) => (
             <button
               key={cat}
@@ -373,60 +377,60 @@ export function QuickLogModal({
               style={{ flex: 1 }}
               onClick={() => handleSelectCategory(cat)}
             >
-              {CATEGORY_LABELS[cat]}
+              {t(CATEGORY_LABELS[cat])}
             </button>
           ))}
         </div>
 
-        <div className="src-list" role="radiogroup" aria-label="Source">
+        <div className="src-list" role="radiogroup" aria-label={t("Source")}>
           {category === "flower" && (
             <>
-              <span className="src-group">Flower stash</span>
-              {sourceOption(POOL_FLOWER, "Flower stash (mix)", poolMeta("flower"))}
-              {categoryBatches.length > 0 && <span className="src-group">Active flower jars</span>}
+              <span className="src-group">{t("Flower stash")}</span>
+              {sourceOption(POOL_FLOWER, t("Flower stash (mix)"), poolMeta("flower"))}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Active flower jars")}</span>}
               {categoryBatches.map((b) => sourceOption(b.id, batchTitle(b), itemMeta(b)))}
             </>
           )}
 
           {category === "concentrate" && (
             <>
-              <span className="src-group">Concentrate stash</span>
-              {sourceOption(POOL_CONCENTRATE, "Concentrate stash (mix)", poolMeta("concentrate"))}
-              {categoryBatches.length > 0 && <span className="src-group">Active concentrates</span>}
+              <span className="src-group">{t("Concentrate stash")}</span>
+              {sourceOption(POOL_CONCENTRATE, t("Concentrate stash (mix)"), poolMeta("concentrate"))}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Active concentrates")}</span>}
               {categoryBatches.map((b) => sourceOption(b.id, batchTitle(b), itemMeta(b)))}
             </>
           )}
 
           {category === "cart" && (
             <>
-              {categoryBatches.length > 0 && <span className="src-group">Active vape carts</span>}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Active vape carts")}</span>}
               {categoryBatches.map((b) => sourceOption(b.id, batchTitle(b), itemMeta(b)))}
-              {categoryBatches.length > 0 && <span className="src-group">Other</span>}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Other")}</span>}
               {sourceOption(
                 UNTAGGED_CART,
-                "Untagged vape cart",
-                categoryBatches.length === 0 ? "no carts in stash" : "not from a tracked cart",
+                t("Untagged vape cart"),
+                categoryBatches.length === 0 ? t("no carts in stash") : t("not from a tracked cart"),
               )}
             </>
           )}
 
           {category === "edible" && (
             <>
-              {categoryBatches.length > 0 && <span className="src-group">Active ingestibles</span>}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Active ingestibles")}</span>}
               {categoryBatches.map((b) => sourceOption(b.id, batchTitle(b), itemMeta(b)))}
-              {categoryBatches.length > 0 && <span className="src-group">Other</span>}
+              {categoryBatches.length > 0 && <span className="src-group">{t("Other")}</span>}
               {sourceOption(
                 UNTAGGED_EDIBLE,
                 untaggedIngLabel,
-                categoryBatches.length === 0 ? "no items in stash" : "not from a tracked item",
+                categoryBatches.length === 0 ? t("no items in stash") : t("not from a tracked item"),
               )}
             </>
           )}
         </div>
       </DlgSection>
 
-      <DlgSection n="02" title="How">
-        <div className="chips" role="radiogroup" aria-label="Method of consumption">
+      <DlgSection n="02" title={t("How")}>
+        <div className="chips" role="radiogroup" aria-label={t("Method of consumption")}>
           {availableMethods.map((m) => (
             <button
               key={m}
@@ -436,29 +440,29 @@ export function QuickLogModal({
               className={`chip ${effectiveMethod === m ? "selected" : ""}`}
               onClick={() => handleSelectMethod(m)}
             >
-              {formatMethodLabel(m)}
+              {t(formatMethodLabel(m))}
             </button>
           ))}
         </div>
       </DlgSection>
 
-      <DlgSection n="03" title="How much">
+      <DlgSection n="03" title={t("How much")}>
         <div className="fgrid">
           <Field
             label={
               isEdiblePieces
                 ? normalizeIngestibleKind(selectedBatch?.ingestible_kind) === "capsule"
-                  ? "Capsules"
+                  ? t("Capsules")
                   : selectedBatch?.ingestible_kind === "drink" || effectiveMethod === "drink"
-                    ? "Cans / bottles"
-                    : "Pieces"
+                    ? t("Cans / bottles")
+                    : t("Pieces")
                 : category === "edible"
                   ? effectiveIngKind === "capsule" || effectiveMethod === "capsules"
-                    ? "Capsules"
+                    ? t("Capsules")
                     : effectiveMethod === "drink"
-                      ? "Drinks / servings"
-                      : "Servings"
-                  : "Hits"
+                      ? t("Drinks / servings")
+                      : t("Servings")
+                  : t("Hits")
             }
           >
             <div className="stepper">
@@ -466,7 +470,7 @@ export function QuickLogModal({
                 type="button"
                 onClick={() => setCount((c) => Math.max(1, c - 1))}
                 disabled={count <= 1}
-                aria-label="One fewer"
+                aria-label={t("One fewer")}
               >
                 −
               </button>
@@ -477,7 +481,7 @@ export function QuickLogModal({
                 step={1}
                 inputMode="numeric"
                 className="num"
-                aria-label={isEdiblePieces ? "Pieces" : "Hits"}
+                aria-label={isEdiblePieces ? t("Pieces") : t("Hits")}
                 value={count}
                 onChange={(e) => setCount(Math.min(50, Math.max(1, parseInt(e.target.value, 10) || 1)))}
               />
@@ -485,13 +489,13 @@ export function QuickLogModal({
                 type="button"
                 onClick={() => setCount((c) => Math.min(50, c + 1))}
                 disabled={count >= 50}
-                aria-label="One more"
+                aria-label={t("One more")}
               >
                 +
               </button>
             </div>
           </Field>
-          <Field label="Exact amount" hint="optional" htmlFor="ql-amt">
+          <Field label={t("Exact amount")} hint={t("optional")} htmlFor="ql-amt">
             <span className="affix">
               <input
                 id="ql-amt"
@@ -507,18 +511,18 @@ export function QuickLogModal({
               <span className="affix-unit">{activeUnit}</span>
             </span>
           </Field>
-          <Field label="Note" hint="optional" htmlFor="ql-note" wide>
+          <Field label={t("Note")} hint={t("optional")} htmlFor="ql-note" wide>
             <input
               id="ql-note"
               className="input"
               placeholder={
                 category === "concentrate"
-                  ? "e.g. Cold-cure rosin dab, temple ball hash…"
+                  ? t("e.g. Cold-cure rosin dab, temple ball hash…")
                   : category === "edible"
-                    ? "e.g. Half gummy before dinner, 0.05 mL RSO…"
+                    ? t("e.g. Half gummy before dinner, 0.05 mL RSO…")
                     : category === "cart"
-                      ? "e.g. Two quick puffs on walk…"
-                      : "e.g. Mixed bowl, GMO and Blue Dream"
+                      ? t("e.g. Two quick puffs on walk…")
+                      : t("e.g. Mixed bowl, GMO and Blue Dream")
               }
               value={note}
               onChange={(e) => setNote(e.target.value)}

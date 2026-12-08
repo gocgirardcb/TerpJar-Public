@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Batch, TerpeneEntry } from "../types/domain";
 import { formatStrainTypeLabel } from "../types/domain";
 import { formatDate } from "../prefs";
+import { t, tx } from "../i18n";
 
 /**
  * A date in the chosen style. A plain "YYYY-MM-DD" is read at noon so time zones never
@@ -19,8 +20,8 @@ export function shortDate(iso: string) {
 export function useSlashToFocus(ref: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable);
+      const el = e.target as HTMLElement | null;
+      const typing = el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
       if (
         e.key === "/" &&
         !typing &&
@@ -54,33 +55,33 @@ export function TopTerps({ terpenes, limit = 3 }: { terpenes: TerpeneEntry[]; li
     if (terpenes.length === 0 || limit <= 0) {
       return { shown: [] as TerpeneEntry[], rest: 0, restTitle: "" };
     }
-    const measured = terpenes.filter((t) => t.pct > 0).sort((x, y) => y.pct - x.pct);
-    const named = terpenes.filter((t) => !(t.pct > 0));
+    const measured = terpenes.filter((e) => e.pct > 0).sort((x, y) => y.pct - x.pct);
+    const named = terpenes.filter((e) => !(e.pct > 0));
     const sorted = [...measured, ...named];
     const sliced = sorted.slice(0, limit);
     return {
       shown: sliced,
       rest: sorted.length - sliced.length,
-      restTitle: sorted.slice(limit).map((t) => t.name).join(", "),
+      restTitle: sorted.slice(limit).map((e) => t(e.name)).join(", "),
     };
   }, [terpenes, limit]);
   if (shown.length === 0) return null;
   return (
     <div className="terps">
-      {shown.map((t) => (
-        <div className="terp" key={t.name}>
-          <span>{t.name}</span>
-          {t.pct > 0 && (
+      {shown.map((e) => (
+        <div className="terp" key={e.name}>
+          <span>{t(e.name)}</span>
+          {e.pct > 0 && (
             <>
               <span className="lead" />
-              <span className="p">{`${t.pct.toFixed(2)}%`}</span>
+              <span className="p">{`${e.pct.toFixed(2)}%`}</span>
             </>
           )}
         </div>
       ))}
       {rest > 0 && (
         <div className="terp terp-more" title={restTitle}>
-          +{rest} more
+          {t("+{n} more", { n: rest })}
         </div>
       )}
     </div>
@@ -111,13 +112,9 @@ export function PotencyLine({ batch, showCbg = false }: { batch: Batch; showCbg?
       {edibleMg && (
         <>
           {perPiece != null && (
-            <span>
-              <b>{fmtDoseMg(perPiece)} mg</b>/pc
-            </span>
+            <span>{tx("{dose}/pc", { dose: <b>{fmtDoseMg(perPiece)} mg</b> })}</span>
           )}
-          <span>
-            <b>{fmtDoseMg(b.initial_amount)} mg</b> total
-          </span>
+          <span>{tx("{dose} total", { dose: <b>{fmtDoseMg(b.initial_amount)} mg</b> })}</span>
         </>
       )}
       {b.thc_pct != null && (
@@ -136,9 +133,7 @@ export function PotencyLine({ batch, showCbg = false }: { batch: Batch; showCbg?
         </span>
       )}
       {b.total_terps_pct != null && (
-        <span>
-          <b>{b.total_terps_pct.toFixed(1)}%</b> terps
-        </span>
+        <span>{tx("{pct} terps", { pct: <b>{b.total_terps_pct.toFixed(1)}%</b> })}</span>
       )}
       {b.strain_type && (
         <span className={`badge badge-${b.strain_type}`}>{formatStrainTypeLabel(b.strain_type, b.sativa_pct)}</span>
@@ -155,7 +150,7 @@ export interface MenuItem {
 }
 
 /** Small overflow menu: renders in a body portal so table cells never clip it; closes on outside click, Escape, scroll, or selection. */
-export function MoreMenu({ items, label = "More" }: { items: MenuItem[]; label?: string }) {
+export function MoreMenu({ items, label = t("More") }: { items: MenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<CSSProperties>({ visibility: "hidden" });
   const wrapRef = useRef<HTMLDivElement>(null);

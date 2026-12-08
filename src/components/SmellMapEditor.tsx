@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { SaveSmellWordInput, SmellWord } from "../types/domain";
 import { BUILTIN_SMELL_ANGLES, CLOCK_TERPENES } from "../types/domain";
+import { t } from "../i18n";
 import { Dialog } from "./Dialog";
 import { polar, terpColorVar } from "./TerpFingerprint";
 
@@ -25,11 +26,11 @@ const positionOptions = (): { value: string; label: string; angle: number | null
     const next = CLOCK_TERPENES[(i + 1) % 12];
     const deg = i * 30;
     return [
-      { value: String(deg), label: `At ${CLOCK_TERPENES[i]}`, angle: deg },
-      { value: String(deg + 15), label: `Between ${CLOCK_TERPENES[i]} and ${next}`, angle: deg + 15 },
+      { value: String(deg), label: t("At {terp}", { terp: t(CLOCK_TERPENES[i]) }), angle: deg },
+      { value: String(deg + 15), label: t("Between {a} and {b}", { a: t(CLOCK_TERPENES[i]), b: t(next) }), angle: deg + 15 },
     ];
   }).flat(),
-  { value: "", label: "Off the clock", angle: null },
+  { value: "", label: t("Off the clock"), angle: null },
 ];
 
 // Dial viewBox geometry: ~300px rim diameter inside a generous stage so chips outside never clip
@@ -232,19 +233,19 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
     const trimmed = newWord.trim();
     if (!trimmed || busy) return;
     if (trimmed.length > 30) {
-      setAddError("Use 30 characters or fewer.");
+      setAddError(t("Use 30 characters or fewer."));
       return;
     }
     if (trimmed.includes(":")) {
-      setAddError("A family name can't contain a colon. Add sub-notes from the aroma picker.");
+      setAddError(t("A family name can't contain a colon. Add sub-notes from the aroma picker."));
       return;
     }
     if (trimmed.toLowerCase() === "diesel") {
-      setAddError("Diesel is already a sub-note under Gassy.");
+      setAddError(t("{sub} is already a sub-note under {family}.", { sub: "Diesel", family: t("Gassy") }));
       return;
     }
     if (words.some((w) => w.name.toLowerCase() === trimmed.toLowerCase())) {
-      setAddError(`${trimmed} is already on the map.`);
+      setAddError(t("{word} is already on the map.", { word: trimmed }));
       return;
     }
     setBusy(true);
@@ -253,7 +254,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
       await onSave({ name: trimmed, angle: null });
       setNewWord("");
     } catch (err) {
-      setAddError(err instanceof Error && err.message ? err.message : "Couldn't add word.");
+      setAddError(err instanceof Error && err.message ? err.message : t("Couldn't add word."));
     } finally {
       setBusy(false);
     }
@@ -264,26 +265,26 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
     if (!renaming || renaming.from !== w.name || busy) return;
     const trimmed = renaming.value.trim();
     if (!trimmed) {
-      setRenameError("Enter a word.");
+      setRenameError(t("Enter a word."));
       return;
     }
     if (trimmed.length > 30) {
-      setRenameError("Use 30 characters or fewer.");
+      setRenameError(t("Use 30 characters or fewer."));
       return;
     }
     if (trimmed.includes(":")) {
-      setRenameError("A family name can't contain a colon.");
+      setRenameError(t("A family name can't contain a colon."));
       return;
     }
     if (trimmed.toLowerCase() === "diesel") {
-      setRenameError("Diesel is already a sub-note under Gassy.");
+      setRenameError(t("{sub} is already a sub-note under {family}.", { sub: "Diesel", family: t("Gassy") }));
       return;
     }
     if (
       trimmed.toLowerCase() !== w.name.toLowerCase() &&
       words.some((other) => other.name.toLowerCase() === trimmed.toLowerCase())
     ) {
-      setRenameError(`${trimmed} already exists.`);
+      setRenameError(t("{word} already exists.", { word: trimmed }));
       return;
     }
     if (trimmed === w.name) {
@@ -297,7 +298,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
       await onSave({ name: trimmed, original_name: w.name, angle: w.angle });
       setRenaming(null);
     } catch (err) {
-      setRenameError(err instanceof Error && err.message ? err.message : "Couldn't rename word.");
+      setRenameError(err instanceof Error && err.message ? err.message : t("Couldn't rename word."));
     } finally {
       setBusy(false);
     }
@@ -305,7 +306,11 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
 
   async function handleDelete(name: string) {
     if (busy) return;
-    if (!window.confirm(`Delete "${name}"? Existing tasting notes will keep the word, and it will leave the pickers.`)) {
+    if (
+      !window.confirm(
+        t('Delete "{word}"? Existing tasting notes will keep the word, and it will leave the pickers.', { word: name }),
+      )
+    ) {
       return;
     }
     setBusy(true);
@@ -333,7 +338,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
 
   async function handleResetAll() {
     if (busy || !hasMovedBuiltins) return;
-    if (!window.confirm("Reset all built-in aroma words to their default slots? Your custom words will stay.")) {
+    if (!window.confirm(t("Reset all built-in aroma words to their default slots? Your custom words will stay."))) {
       return;
     }
     setBusy(true);
@@ -352,9 +357,11 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
   return (
     <Dialog
       size="lg"
-      kicker="Your nose"
-      title="Smell map"
-      subtitle="Place where each aroma word sits relative to the twelve terpenes. Moving a word updates every nose ring right away."
+      kicker={t("Your nose")}
+      title={t("Smell map")}
+      subtitle={t(
+        "Place where each aroma word sits relative to the twelve terpenes. Moving a word updates every nose ring right away.",
+      )}
       onClose={onClose}
       footer={
         <>
@@ -365,11 +372,11 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
               disabled={busy || !hasMovedBuiltins}
               onClick={() => void handleResetAll()}
             >
-              Reset all to defaults
+              {t("Reset all to defaults")}
             </button>
           </span>
           <button type="button" className="btn btn-primary" onClick={onClose}>
-            Done
+            {t("Done")}
           </button>
         </>
       }
@@ -424,7 +431,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                       textAnchor={anchor}
                       dominantBaseline="middle"
                     >
-                      {name}
+                      {t(name)}
                     </text>
                   </g>
                 );
@@ -444,28 +451,33 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                   type="button"
                   className={`smap-chip ${item.custom ? "is-custom" : ""} ${item.moved ? "is-moved" : ""} ${isDragging ? "is-dragging" : ""}`}
                   style={{ left: `${(cx / DIAL_W) * 100}%`, top: `${(cy / DIAL_H) * 100}%` }}
-                  aria-label={`${item.name} at ${angle} degrees. Arrow keys move 15 degrees, Delete puts off the clock.`}
+                  aria-label={t("{word} at {angle} degrees. Arrow keys move 15 degrees, Delete puts off the clock.", {
+                    word: t(item.name),
+                    angle,
+                  })}
                   onPointerDown={(e) => onChipPointerDown(item, e)}
                   onKeyDown={(e) => onChipKeyDown(item, e)}
                 >
-                  {item.name}
+                  {t(item.name)}
                 </button>
               );
             })}
           </div>
           <p className="lib-fine smap-hint">
-            Drag a word to any of the 24 rim slots or into the tray below. Focused chips move 15° with Left/Right and leave the clock with Delete.
+            {t(
+              "Drag a word to any of the 24 rim slots or into the tray below. Focused chips move 15° with Left/Right and leave the clock with Delete.",
+            )}
           </p>
         </div>
 
         <div ref={trayRef} className={`smap-tray ${draggingOverTray ? "is-drop-target" : ""}`}>
           <div className="smap-tray-head">
-            <b>Off the clock</b>
-            <span>No terpene home. Gas, diesel and funk mostly come from sulfur compounds, not terpenes.</span>
+            <b>{t("Off the clock")}</b>
+            <span>{t("No terpene home. Gas, diesel and funk mostly come from sulfur compounds, not terpenes.")}</span>
           </div>
           <div className="smap-tray-chips">
             {trayChips.length === 0 ? (
-              <span className="lib-fine">Nothing off the clock right now.</span>
+              <span className="lib-fine">{t("Nothing off the clock right now.")}</span>
             ) : (
               trayChips.map((item) => (
                 <button
@@ -476,11 +488,11 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                   }}
                   type="button"
                   className={`smap-chip is-tray ${item.custom ? "is-custom" : ""} ${item.moved ? "is-moved" : ""}`}
-                  aria-label={`${item.name}, off the clock. Press Enter to put on the clock.`}
+                  aria-label={t("{word}, off the clock. Press Enter to put on the clock.", { word: t(item.name) })}
                   onPointerDown={(e) => onChipPointerDown(item, e)}
                   onKeyDown={(e) => onChipKeyDown(item, e)}
                 >
-                  {item.name}
+                  {t(item.name)}
                 </button>
               ))
             )}
@@ -489,7 +501,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
 
         <form className="smap-add" onSubmit={(e) => void handleAdd(e)}>
           <label htmlFor="smap-new-word" className="sr-only">
-            Add an aroma word
+            {t("Add an aroma word")}
           </label>
           <input
             id="smap-new-word"
@@ -497,14 +509,14 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
             className="input"
             maxLength={30}
             value={newWord}
-            placeholder="Add an aroma word (starts off the clock)…"
+            placeholder={t("Add an aroma word (starts off the clock)…")}
             onChange={(e) => {
               setNewWord(e.target.value);
               if (addError) setAddError(null);
             }}
           />
           <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !newWord.trim()}>
-            Add
+            {t("Add")}
           </button>
           {addError && (
             <span className="tedit-clash smap-add-err" role="alert">
@@ -527,7 +539,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                         maxLength={30}
                         autoFocus
                         value={renaming.value}
-                        aria-label={`Rename ${w.name}`}
+                        aria-label={t("Rename {word}", { word: w.name })}
                         onChange={(e) => {
                           setRenaming({ from: w.name, value: e.target.value });
                           if (renameError) setRenameError(null);
@@ -542,7 +554,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                         }}
                       />
                       <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>
-                        Save
+                        {t("Save")}
                       </button>
                       <button
                         type="button"
@@ -552,7 +564,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                           setRenameError(null);
                         }}
                       >
-                        Cancel
+                        {t("Cancel")}
                       </button>
                       {renameError && (
                         <span className="tedit-clash" role="alert">
@@ -562,9 +574,9 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                     </form>
                   ) : (
                     <>
-                      <b>{w.name}</b>
-                      {w.custom && <span className="tcard-tag yours">yours</span>}
-                      {!w.custom && w.moved && <span className="tcard-tag">moved</span>}
+                      <b>{t(w.name)}</b>
+                      {w.custom && <span className="tcard-tag yours">{t("yours")}</span>}
+                      {!w.custom && w.moved && <span className="tcard-tag">{t("moved")}</span>}
                     </>
                   )}
                 </div>
@@ -572,7 +584,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                 <div className="smap-row-ctrl">
                   <select
                     className="select smap-select"
-                    aria-label={`Position for ${w.name}`}
+                    aria-label={t("Position for {word}", { word: t(w.name) })}
                     value={w.angle === null ? "" : String(w.angle)}
                     disabled={busy}
                     onChange={(e) => {
@@ -594,7 +606,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                       disabled={busy}
                       onClick={() => void handleResetOne(w.name)}
                     >
-                      Reset
+                      {t("Reset")}
                     </button>
                   )}
 
@@ -609,7 +621,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                           setRenameError(null);
                         }}
                       >
-                        Rename
+                        {t("Rename")}
                       </button>
                       <button
                         type="button"
@@ -617,7 +629,7 @@ export function SmellMapEditor({ smellWords, onClose, onSave, onRemove, onResetA
                         disabled={busy}
                         onClick={() => void handleDelete(w.name)}
                       >
-                        Delete
+                        {t("Delete")}
                       </button>
                     </>
                   )}
