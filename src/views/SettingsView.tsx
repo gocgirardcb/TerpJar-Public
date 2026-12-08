@@ -1926,7 +1926,7 @@ export function SettingsView({
                     )}
                   </div>
                 </Row>
-                <Row title={t("Back up")} desc={t("A JSON file with every buy, hit, review and setting, or a CSV of hits for spreadsheets.")}>
+                <Row title={t("Back up")} desc={t("A JSON file with every buy, hit, review, setting and photo, or a CSV of hits for spreadsheets.")}>
                   <div className="set-actions">
                     <button type="button" className="btn btn-sm" onClick={() => handleExport("json")}>
                       {t("Export JSON")}

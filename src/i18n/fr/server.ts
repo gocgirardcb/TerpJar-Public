@@ -5,6 +5,7 @@
  * values inside them cannot match and stay English.
  */
 const fr: Record<string, string> = {
+  "Backup JSON is invalid or too large.": "Le fichier JSON de sauvegarde est invalide ou trop volumineux.",
   // electron/db.mjs: validation
   "Invalid clock layout.": "Disposition de l'horloge invalide.",
   "The clock needs between one and twelve smell families.": "L'horloge doit compter de une à douze familles d'odeurs.",

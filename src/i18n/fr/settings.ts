@@ -330,8 +330,8 @@ const fr: Record<string, string> = {
   "Copy path": "Copier le chemin",
   "Couldn't copy that. Select it and copy by hand.": "Copie impossible. Sélectionnez le texte et copiez-le à la main.",
   "Back up": "Sauvegarder",
-  "A JSON file with every buy, hit, review and setting, or a CSV of hits for spreadsheets.":
-    "Un fichier JSON contenant tous les achats, bouffées, évaluations et réglages, ou un CSV des bouffées pour les tableurs.",
+  "A JSON file with every buy, hit, review, setting and photo, or a CSV of hits for spreadsheets.":
+    "Un fichier JSON contenant tous les achats, bouffées, évaluations, réglages et photos, ou un CSV des bouffées pour les tableurs.",
   "Export JSON": "Exporter en JSON",
   "Export hits CSV": "Exporter les bouffées en CSV",
   "Exported {kind} backup.": "Sauvegarde {kind} exportée.",

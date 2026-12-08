@@ -3088,3 +3088,67 @@ test("a database from before the cartridge type gains the column when it is open
     db.close();
   }
 });
+
+test("a backup carries its photos, and restoring it never leaves blank pictures", async () => {
+  const { exportBackupJson, importBackupJson } = await import("./backup.mjs");
+  const png = `data:image/png;base64,${fs
+    .readFileSync(new URL("../public/icon-192.png", import.meta.url))
+    .toString("base64")}`;
+  const buy = {
+    strain_name: "Pink Kush",
+    strain_type: "indica",
+    sativa_pct: null,
+    lineage: "",
+    category: "flower",
+    purchase_date: "2026-11-01",
+    initial_amount: 3.5,
+    unit: "g",
+    price: 30,
+    terpenes: [],
+  };
+
+  const dirA = makeTempDir();
+  const dbA = new TerpDatabase(path.join(dirA, "a.db"));
+  const photosA = new PhotoStore(dirA);
+  const dirB = makeTempDir();
+  const dbB = new TerpDatabase(path.join(dirB, "b.db"));
+  const photosB = new PhotoStore(dirB);
+  const dirC = makeTempDir();
+  const dbC = new TerpDatabase(path.join(dirC, "c.db"));
+  const photosC = new PhotoStore(dirC);
+  try {
+    const photo = photosA.saveDataUrl(png, png);
+    const jar = dbA.createBatch({ ...buy, photos: [photo] });
+    const backup = exportBackupJson(dbA, photosA);
+    assert.ok(JSON.parse(backup).photo_files[photo].data.startsWith("data:image/png;base64,"));
+
+    // A different PC: the picture comes back, as a file that is really there
+    const msg = importBackupJson(dbB, photosB, backup);
+    assert.match(msg, /1 photo restored\./);
+    const restored = dbB.listBatches().find((b) => b.id === jar.id);
+    assert.equal(restored.photos.length, 1);
+    assert.ok(photosB.readBytes(restored.photos[0]).bytes.length > 0);
+    assert.ok(photosB.readThumbBytes(restored.photos[0]).isThumb);
+    assert.deepEqual(photosB.listAllFilenames(), restored.photos);
+
+    // Restoring over the same data adds no second copy
+    importBackupJson(dbB, photosB, backup);
+    assert.deepEqual(photosB.listAllFilenames(), restored.photos);
+    importBackupJson(dbA, photosA, backup);
+    assert.deepEqual(photosA.listAllFilenames(), [photo]);
+
+    // An older backup has file names only: the jar restores without a dead picture
+    const old = dbA.exportJson();
+    const msgOld = importBackupJson(dbC, photosC, old);
+    assert.match(msgOld, /1 photo was not in this backup/);
+    assert.deepEqual(dbC.listBatches().find((b) => b.id === jar.id).photos, []);
+    assert.deepEqual(photosC.listAllFilenames(), []);
+
+    assert.throws(() => importBackupJson(dbC, photosC, "{nope"), /Invalid JSON/);
+    assert.throws(() => importBackupJson(dbC, photosC, "{}"), /Invalid TerpJar backup/);
+  } finally {
+    dbA.close();
+    dbB.close();
+    dbC.close();
+  }
+});
