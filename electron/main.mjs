@@ -21,7 +21,7 @@ import {
   TerpDatabase,
 } from "./db.mjs";
 import { PhotoStore } from "./photos.mjs";
-import { exportBackupJson, importBackupJson } from "./backup.mjs";
+import { importBackupJson } from "./backup.mjs";
 import {
   LocalRemoteServer,
   TERPJAR_HTTPS_PORT,
@@ -756,7 +756,7 @@ function registerIpc() {
     return saved;
   });
 
-  handleIpc("cmd_export_json", () => exportBackupJson(db, photos));
+  handleIpc("cmd_export_json", () => db.exportJson());
   handleIpc("cmd_export_csv", () => db.exportCsv());
   handleIpc("cmd_import_json", (event, json) => {
     const msg = importBackupJson(db, photos, json);

@@ -1,14 +1,15 @@
-// A JSON backup that carries its pictures.
+// Restoring a backup without leaving blank pictures.
 //
-// The database only stores photo file names, so a backup made from it alone
-// restores jars whose photos point at files that are not there: blank tiles.
-// These two functions wrap the database's own export and import so the image
-// bytes travel inside the backup and are put back in the photo store.
-import { deleteOrphanPhotos, ValidationError } from "./db.mjs";
+// A JSON backup holds photo file names, not the images: a library can run to
+// hundreds of pictures, and those live in the data folder's `photos` directory.
+// Restored on a PC that doesn't have that folder, every jar would point at
+// files that are not there. So before the database imports a backup, photos
+// that are not on this PC are taken off their jars.
+//
+// To move pictures to another PC, copy the `photos` folder over first and then
+// restore: the files are found and the jars keep them.
+import { ValidationError } from "./db.mjs";
 import { isValidPhotoFilename } from "./photos.mjs";
-
-/** Room for a full photo store (512 MB) as base64 plus the data itself. */
-const MAX_BACKUP_CHARS = 800 * 1024 * 1024;
 
 function hasPhoto(photos, filename) {
   try {
@@ -19,52 +20,11 @@ function hasPhoto(photos, filename) {
   }
 }
 
-function referencedPhotos(bundle) {
-  const names = new Set();
-  for (const b of Array.isArray(bundle?.batches) ? bundle.batches : []) {
-    for (const p of Array.isArray(b?.photos) ? b.photos : []) {
-      if (typeof p === "string" && isValidPhotoFilename(p)) names.add(p);
-    }
-  }
-  return names;
-}
-
-/** The database export plus `photo_files`: every referenced picture, and its thumbnail, as data URLs. */
-export function exportBackupJson(db, photos) {
-  const bundle = JSON.parse(db.exportJson());
-  const files = {};
-  for (const name of referencedPhotos(bundle)) {
-    try {
-      const entry = { data: photos.readAsDataUrl(name) };
-      try {
-        const thumb = photos.readThumbBytes(name);
-        if (thumb.isThumb) entry.thumb = `data:${thumb.mime};base64,${thumb.bytes.toString("base64")}`;
-      } catch {
-        // no thumbnail: the app draws one again when the photo is next shown
-      }
-      files[name] = entry;
-    } catch {
-      // the file is already gone from this PC; the backup simply has no picture for it
-    }
-  }
-  bundle.photo_files = files;
-  return JSON.stringify(bundle, null, 2);
-}
-
-/**
- * Restores a backup. Pictures inside it are written to the photo store first
- * (as new files, through the same checks as an upload) and the jars are
- * pointed at them. A photo that is neither in the backup nor on this PC is
- * dropped from its jar, so an older picture-less backup restores without
- * blank tiles. Returns the database's own summary, plus a line about photos.
- */
+/** Imports a backup, keeping only the photos whose files are on this PC. Returns the import summary. */
 export function importBackupJson(db, photos, jsonStr) {
-  if (typeof jsonStr !== "string" || jsonStr.length > MAX_BACKUP_CHARS) {
-    throw new ValidationError("Backup JSON is invalid or too large.");
-  }
-  let bundle;
+  let bundle = null;
   try {
-    bundle = JSON.parse(jsonStr);
+    bundle = typeof jsonStr === "string" ? JSON.parse(jsonStr) : null;
   } catch {
     throw new ValidationError("Invalid JSON syntax.");
   }
@@ -73,72 +33,20 @@ export function importBackupJson(db, photos, jsonStr) {
     return db.importJson(jsonStr);
   }
 
-  const files =
-    bundle.photo_files && typeof bundle.photo_files === "object" && !Array.isArray(bundle.photo_files)
-      ? bundle.photo_files
-      : {};
-  delete bundle.photo_files;
-
-  const renamed = new Map();
-  const written = [];
-  let restored = 0;
-  let missing = 0;
-  let unreadable = 0;
-  try {
-    for (const name of referencedPhotos(bundle)) {
-      if (hasPhoto(photos, name)) continue;
-      const entry = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
-      if (!entry || typeof entry.data !== "string") {
-        missing += 1;
-        renamed.set(name, null);
-        continue;
-      }
-      let saved;
-      try {
-        saved = photos.saveDataUrl(entry.data, typeof entry.thumb === "string" ? entry.thumb : null);
-      } catch (err) {
-        if (/quota/i.test(err?.message || "")) throw err;
-        try {
-          // A damaged thumbnail should not cost the picture itself
-          saved = photos.saveDataUrl(entry.data, null);
-        } catch (err2) {
-          if (/quota/i.test(err2?.message || "")) throw err2;
-          unreadable += 1;
-          renamed.set(name, null);
-          continue;
-        }
-      }
-      written.push(saved);
-      renamed.set(name, saved);
-      restored += 1;
-    }
-
-    for (const b of bundle.batches) {
-      if (!Array.isArray(b?.photos)) continue;
-      b.photos = b.photos
-        .map((p) => (renamed.has(p) ? renamed.get(p) : p))
-        .filter((p) => typeof p === "string");
-    }
-
-    const summary = db.importJson(JSON.stringify(bundle));
-    // A jar that was already here keeps its own photos, so its copies from the backup are spare
-    try {
-      deleteOrphanPhotos(db, photos, written);
-    } catch {
-      // spare copies only cost disk space; never fail a finished restore over them
-    }
-
-    const notes = [];
-    if (restored > 0) notes.push(`${restored} ${restored === 1 ? "photo" : "photos"} restored.`);
-    const lost = missing + unreadable;
-    if (lost > 0) {
-      notes.push(
-        `${lost} ${lost === 1 ? "photo was" : "photos were"} not in this backup and ${lost === 1 ? "was" : "were"} left off.`,
-      );
-    }
-    return [summary, ...notes].join(" ");
-  } catch (err) {
-    for (const name of written) photos.delete(name);
-    throw err;
+  const known = new Map();
+  const missing = new Set();
+  for (const b of bundle.batches) {
+    if (!Array.isArray(b?.photos)) continue;
+    b.photos = b.photos.filter((p) => {
+      if (typeof p !== "string" || !isValidPhotoFilename(p)) return false;
+      if (!known.has(p)) known.set(p, hasPhoto(photos, p));
+      if (!known.get(p)) missing.add(p);
+      return known.get(p);
+    });
   }
+
+  const summary = db.importJson(missing.size > 0 ? JSON.stringify(bundle) : jsonStr);
+  if (missing.size === 0) return summary;
+  const n = missing.size;
+  return `${summary} ${n} ${n === 1 ? "photo is" : "photos are"} not on this PC and ${n === 1 ? "was" : "were"} left off. To bring photos along, copy the photos folder into the data folder, then restore again.`;
 }

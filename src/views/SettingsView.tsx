@@ -1926,7 +1926,7 @@ export function SettingsView({
                     )}
                   </div>
                 </Row>
-                <Row title={t("Back up")} desc={t("A JSON file with every buy, hit, review, setting and photo, or a CSV of hits for spreadsheets.")}>
+                <Row title={t("Back up")} desc={t("A JSON file with every buy, hit, review and setting, or a CSV of hits for spreadsheets. Photos are not inside it: they stay in the photos folder of your data folder.")}>
                   <div className="set-actions">
                     <button type="button" className="btn btn-sm" onClick={() => handleExport("json")}>
                       {t("Export JSON")}
@@ -1936,7 +1936,7 @@ export function SettingsView({
                     </button>
                   </div>
                 </Row>
-                <Row title={t("Restore")} desc={t("Imports a TerpJar JSON backup into this PC.")}>
+                <Row title={t("Restore")} desc={t("Imports a TerpJar JSON backup into this PC. To bring photos along, copy the photos folder into the data folder first.")}>
                   <button type="button" className="btn btn-sm" onClick={() => importRef.current?.click()}>
                     {t("Import JSON…")}
                   </button>

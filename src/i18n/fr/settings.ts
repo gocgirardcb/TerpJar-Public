@@ -330,13 +330,14 @@ const fr: Record<string, string> = {
   "Copy path": "Copier le chemin",
   "Couldn't copy that. Select it and copy by hand.": "Copie impossible. Sélectionnez le texte et copiez-le à la main.",
   "Back up": "Sauvegarder",
-  "A JSON file with every buy, hit, review, setting and photo, or a CSV of hits for spreadsheets.":
-    "Un fichier JSON contenant tous les achats, bouffées, évaluations, réglages et photos, ou un CSV des bouffées pour les tableurs.",
+  "A JSON file with every buy, hit, review and setting, or a CSV of hits for spreadsheets. Photos are not inside it: they stay in the photos folder of your data folder.":
+    "Un fichier JSON contenant tous les achats, bouffées, évaluations et réglages, ou un CSV des bouffées pour les tableurs. Les photos n'y sont pas\u00a0: elles restent dans le dossier photos de votre dossier de données.",
   "Export JSON": "Exporter en JSON",
   "Export hits CSV": "Exporter les bouffées en CSV",
   "Exported {kind} backup.": "Sauvegarde {kind} exportée.",
   "Export failed.": "Échec de l'exportation.",
-  "Imports a TerpJar JSON backup into this PC.": "Importe une sauvegarde JSON de TerpJar sur cet ordinateur.",
+  "Imports a TerpJar JSON backup into this PC. To bring photos along, copy the photos folder into the data folder first.":
+    "Importe une sauvegarde JSON de TerpJar sur cet ordinateur. Pour conserver les photos, copiez d'abord le dossier photos dans le dossier de données.",
   "Import JSON…": "Importer un JSON…",
   "Import failed.": "Échec de l'importation.",
   "Sample data pack": "Jeu de données d'exemple",
