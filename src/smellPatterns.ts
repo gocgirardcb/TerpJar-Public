@@ -64,11 +64,21 @@ export interface SecondaryStat {
   telling: boolean;
 }
 
+/** A primary terpene driver for a smell: either by top-3 presence or by leading at #1. */
+export interface DriverStat extends PatternStat {
+  /** "top3" when top-3 presence beats other jars by MIN_LIFT; "lead" when it qualifies by leading at #1. */
+  mode: "top3" | "lead";
+  /** How many of the `n` jars list this terpene in their dominant three. */
+  domCount: number;
+  /** Passing #1 stat when it also cleared MIN_LIFT in 1st place. */
+  first: PatternStat | null;
+}
+
 export interface SubNotePattern {
   sub: string;
   jars: number;
   /** Null while the sub-note is on fewer than MIN_JARS jars. */
-  main: PatternStat[] | null;
+  drivers: DriverStat[] | null;
 }
 
 /** One jar behind a smell's pattern. */
@@ -85,6 +95,8 @@ export interface SmellPattern {
   jars: number;
   /** Every dominant terpene on these jars, whether or not it passes. */
   all: PatternStat[];
+  /** Unified primary drivers (top-3 lift or #1 lead), sorted by jar coverage first. */
+  drivers: DriverStat[];
   main: PatternStat[];
   first: PatternStat[];
   without: PatternStat[];
@@ -197,6 +209,50 @@ function secondaryStats(inside: Jar[], outside: Jar[]): SecondaryStat[] {
     .sort((x, y) => Number(y.telling) - Number(x.telling) || y.count - x.count || x.terpene.localeCompare(y.terpene));
 }
 
+function driversFor(inside: Jar[], outside: Jar[], domStats?: PatternStat[], firstStats?: PatternStat[]): DriverStat[] {
+  const allDom = domStats ?? stats(inside, outside, (j) => j.dominant);
+  const firstPassing = new Map(
+    (firstStats ?? stats(inside, outside, (j) => j.dominant.slice(0, 1)).filter(passes)).map((s) => [s.key, s]),
+  );
+  const out: DriverStat[] = [];
+  for (const dom of allDom) {
+    const f = firstPassing.get(dom.key) ?? null;
+    if (passes(dom)) {
+      out.push({
+        key: dom.key,
+        mode: "top3",
+        a: dom.a,
+        n: dom.n,
+        b: dom.b,
+        m: dom.m,
+        lift: dom.lift,
+        domCount: dom.a,
+        first: f,
+      });
+    } else if (f) {
+      out.push({
+        key: dom.key,
+        mode: "lead",
+        a: f.a,
+        n: f.n,
+        b: f.b,
+        m: f.m,
+        lift: f.lift,
+        domCount: dom.a,
+        first: f,
+      });
+    }
+  }
+  return out.sort((x, y) => {
+    const dc = y.domCount - x.domCount;
+    if (dc !== 0) return dc;
+    const df = (y.first?.a ?? 0) - (x.first?.a ?? 0);
+    if (df !== 0) return df;
+    const dl = y.lift - x.lift;
+    return Math.abs(dl) > 1e-12 ? dl : x.key.localeCompare(y.key);
+  });
+}
+
 function combosFor(inside: Jar[], outside: Jar[], secondary: SecondaryStat[]): ComboStat[] {
   const passing = stats(inside, outside, (j) => j.combos).filter(passes);
   const parts = (s: PatternStat) => s.key.split(SEP);
@@ -267,22 +323,17 @@ export function analyzeSmellPatterns(batches: Batch[]): SmellPatternAnalysis {
       .map(([sub, sj]) => ({
         sub,
         jars: sj.length,
-        main:
-          sj.length < MIN_JARS
-            ? null
-            : stats(
-                sj,
-                jars.filter((j) => !sj.includes(j)),
-                (j) => j.dominant,
-              ).filter(passes),
+        drivers: sj.length < MIN_JARS ? null : driversFor(sj, jars.filter((j) => !sj.includes(j))),
       }));
 
+    const first = stats(inside, outside, (j) => j.dominant.slice(0, 1)).filter(passes);
     patterns.push({
       word,
       jars: inside.length,
       all,
+      drivers: driversFor(inside, outside, all, first),
       main: all.filter(passes),
-      first: stats(inside, outside, (j) => j.dominant.slice(0, 1)).filter(passes),
+      first,
       without: stats(inside, outside, (j) => usualNames.filter((t) => !j.dominant.includes(t))).filter(passes),
       combos: combosFor(inside, outside, secondary),
       secondary,

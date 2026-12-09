@@ -22,6 +22,14 @@ function UsualTag() {
   );
 }
 
+function LeadTag() {
+  return (
+    <span className="sp-lead-tag" title={t("Stands out by leading #1 on these jars")}>
+      {t("leads #1")}
+    </span>
+  );
+}
+
 /** One jar behind a smell: what you noted on it, then its dominant three and secondary terpenes. */
 function JarCard({
   jar,
@@ -96,12 +104,12 @@ function SmellCard({
   model?: ClockModel;
   onOpenStrain: (strainId: string) => void;
 }) {
-  const passing = new Set(pattern.main.map((s) => s.key));
+  const passing = new Set(pattern.drivers.map((s) => s.key));
   const others = (s: PatternStat) => tn(s.m, "{b} of {n} other", "{b} of {n} others", { b: s.b });
   const telling = pattern.secondary.filter((s) => s.telling);
   const recurring = pattern.secondary.filter((s) => !s.telling);
-  const ready = pattern.subs.filter((s) => s.main !== null);
-  const few = pattern.subs.filter((s) => s.main === null);
+  const ready = pattern.subs.filter((s) => s.drivers !== null);
+  const few = pattern.subs.filter((s) => s.drivers === null);
   // The terpene most of these jars share, for the "no clear pattern" line
   const top = [...pattern.all].sort((x, y) => y.a - x.a || x.b - y.b)[0];
 
@@ -127,24 +135,35 @@ function SmellCard({
         </div>
       </div>
 
-      <div className="sp-lbl">{t("Dominant terpenes")}</div>
-      {pattern.main.length > 0 ? (
-        pattern.main.map((s) => (
+      <div className="sp-lbl">{t("What drives it")}</div>
+      {pattern.drivers.length > 0 ? (
+        pattern.drivers.map((s) => (
           <div className="sp-row" key={s.key} style={swatch(s.key)}>
             <i className="terp-dot" aria-hidden="true" />
             <span className="sp-name">
               {t(s.key)}
+              {s.mode === "lead" && <LeadTag />}
+              {s.mode === "lead" && s.domCount > s.a && <small>{t("dominant on {n}", { n: s.domCount })}</small>}
+              {s.mode === "top3" && s.first && <small>{t("first on {n}", { n: s.first.a })}</small>}
               {usual.has(s.key) && <UsualTag />}
             </span>
             <div className="sp-bars num">
               <span className="sp-bar">
                 <i style={{ width: share(s.a, s.n) }} />
               </span>
-              <span>{tn(s.n, "{a} of {n} jar with this smell", "{a} of {n} jars with this smell", { a: s.a })}</span>
+              <span>
+                {s.mode === "top3"
+                  ? tn(s.n, "{a} of {n} jar with this smell", "{a} of {n} jars with this smell", { a: s.a })
+                  : tn(s.n, "first on {a} of {n} jar", "first on {a} of {n} jars", { a: s.a })}
+              </span>
               <span className="sp-bar other">
                 <i style={{ width: share(s.b, s.m) }} />
               </span>
-              <span className="muted">{tn(s.m, "{b} of {n} other jar", "{b} of {n} other jars", { b: s.b })}</span>
+              <span className="muted">
+                {s.mode === "top3"
+                  ? tn(s.m, "{b} of {n} other jar", "{b} of {n} other jars", { b: s.b })
+                  : tn(s.m, "first on {b} of {n} other jar", "first on {b} of {n} other jars", { b: s.b })}
+              </span>
             </div>
           </div>
         ))
@@ -168,20 +187,6 @@ function SmellCard({
                     },
                   )}
         </p>
-      )}
-
-      {pattern.first.length > 0 && (
-        <>
-          <div className="sp-lbl">{t("Listed first")}</div>
-          {pattern.first.map((s) => (
-            <p className="sp-line num" key={s.key}>
-              <Dot name={s.key} /> <b>{t(s.key)}</b>{" "}
-              <span className="muted">
-                {t("first on {a} of {n}", { a: s.a, n: s.n })}, {others(s)}
-              </span>
-            </p>
-          ))}
-        </>
       )}
 
       {pattern.without.length > 0 && (
@@ -276,13 +281,16 @@ function SmellCard({
           {ready.map((sub) => (
             <p className="sp-line num" key={sub.sub}>
               <b>{t(sub.sub)}</b> <span className="muted">{tn(sub.jars, "{n} jar", "{n} jars")}:</span>{" "}
-              {sub.main && sub.main.length > 0 ? (
-                sub.main.map((s, i) => (
+              {sub.drivers && sub.drivers.length > 0 ? (
+                sub.drivers.map((s, i) => (
                   <span key={s.key}>
                     {i > 0 && " · "}
                     <Dot name={s.key} /> {t(s.key)}{" "}
                     <span className="muted">
-                      {t("{count} of {total}", { count: s.a, total: s.n })}, {others(s)}
+                      {s.mode === "lead"
+                        ? t("first on {a} of {n}", { a: s.a, n: s.n })
+                        : t("{count} of {total}", { count: s.a, total: s.n })}
+                      , {others(s)}
                     </span>
                     {usual.has(s.key) && <UsualTag />}
                   </span>
@@ -367,7 +375,7 @@ export function SmellPatterns({
               ))}{" "}
               <span className="muted">
                 {t(
-                  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead. Watch instead for when they are listed first, or missing.",
+                  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead unless they lead at #1, or go missing.",
                 )}
               </span>
             </p>

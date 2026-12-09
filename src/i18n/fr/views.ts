@@ -361,12 +361,20 @@ const fr: Record<string, string> = {
   "Each clock is the average label of the jars with that smell. The patterns beside it only count each jar's three dominant terpenes, equally: the three highest percentages, or the first three picked when the label has none. A pattern needs {n} jars with the smell, at least 2 of them showing it, and a lead of 25 points over your other jars.":
     "Chaque horloge est l'étiquette moyenne des bocaux qui ont cette odeur. Les profils à côté ne comptent que les trois terpènes dominants de chaque bocal, à parts égales : les trois pourcentages les plus élevés, ou les trois premiers choisis quand l'étiquette n'en donne pas. Un profil demande {n} bocaux avec l'odeur, dont au moins 2 qui le montrent, et une avance de 25 points sur vos autres bocaux.",
   "Your usual:": "Vos habituels :",
-  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead. Watch instead for when they are listed first, or missing.":
-    "Ils dominent dans au moins la moitié de vos bocaux, donc à eux seuls ils dépassent rarement une avance de 25 points. Surveillez plutôt quand ils sont en tête de liste, ou absents.",
+  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead unless they lead at #1, or go missing.":
+    "Ils dominent dans au moins la moitié de vos bocaux, donc à eux seuls ils dépassent rarement une avance de 25 points, sauf lorsqu'ils arrivent en tête, ou sont absents.",
   "usual##terpene": "habituel",
   "One of your usual terpenes: dominant on at least half of your jars":
     "Un de vos terpènes habituels : dominant dans au moins la moitié de vos bocaux",
-  "Dominant terpenes": "Terpènes dominants",
+  "leads #1": "nº\u00a01",
+  "Stands out by leading #1 on these jars": "Se démarque en arrivant en tête sur ces bocaux",
+  "What drives it": "Ce qui ressort",
+  "first on {n}": "en tête dans {n}",
+  "dominant on {n}": "dominant dans {n}",
+  "first on {a} of {n} jar": "en tête dans {a} sur {n} bocal",
+  "first on {a} of {n} jars": "en tête dans {a} sur {n} bocaux",
+  "first on {b} of {n} other jar": "en tête dans {b} sur {n} autre bocal",
+  "first on {b} of {n} other jars": "en tête dans {b} sur {n} autres bocaux",
   "{a} of {n} jar with this smell": "{a} sur {n} bocal avec cette odeur",
   "{a} of {n} jars with this smell": "{a} sur {n} bocaux avec cette odeur",
   "{b} of {n} other jar": "{b} sur {n} autre bocal",

@@ -149,7 +149,7 @@ test("a telling secondary terpene joins a combination when every jar in it carri
 test("sub-notes roll up to their family and get their own pattern from three jars", () => {
   const gassy = find(library(), "Gassy");
   assert.equal(gassy.jars, 3);
-  assert.deepEqual(gassy.subs.map((s) => [s.sub, s.jars, s.main !== null]), [["Diesel", 3, true]]);
+  assert.deepEqual(gassy.subs.map((s) => [s.sub, s.jars, s.drivers !== null]), [["Diesel", 3, true]]);
 });
 
 test("smells on fewer than three jars are listed as under the minimum, and one jar is never a pattern", () => {
@@ -190,4 +190,39 @@ test("custom terpene names with '+' and sub-notes with '|' stay intact in combos
   assert.deepEqual(citrus.combos[0]?.terpenes, ["Alpha+Beta", T]);
   assert.equal(citrus.subs[0]?.sub, "Blood | Orange");
   assert.equal(citrus.subs[0]?.jars, 3);
+});
+
+test("usual terpenes that lead at #1 are promoted into drivers and sorted by jar coverage", () => {
+  const gassy = find(library(), "Gassy");
+  assert.deepEqual(
+    gassy.drivers.map((d) => [d.key, d.mode, d.a, d.domCount, d.b]),
+    [
+      [C, "lead", 3, 3, 1],
+      [L, "top3", 3, 3, 6],
+    ],
+  );
+
+  // Citrus-like stash: Limonene is on most non-Citrus jars at #2/#3, but leads #1 on most Citrus jars,
+  // while Terpinolene is a minority marker on fewer Citrus jars and 0 other jars.
+  const batches = [
+    jar("c1", named(L, C, M), ["Citrus"]),
+    jar("c2", named(L, C, M), ["Citrus"]),
+    jar("c3", named(L, M, C), ["Citrus"]),
+    jar("c4", named(T, L, O), ["Citrus"]),
+    jar("c5", named(T, O, P), ["Citrus"]),
+    jar("o1", named(C, L, M), ["Gassy"]),
+    jar("o2", named(C, L, M), ["Gassy"]),
+    jar("o3", named(M, L, C), ["Earthy"]),
+    jar("o4", named(M, C, L), ["Earthy"]),
+    jar("o5", named(C, M, L), ["Spicy"]),
+  ];
+  const citrus = find(batches, "Citrus");
+  assert.deepEqual(
+    citrus.drivers.map((d) => [d.key, d.mode, d.a, d.domCount, d.b]),
+    [
+      [L, "lead", 3, 4, 0],
+      [T, "top3", 2, 2, 0],
+      [O, "top3", 2, 2, 0],
+    ],
+  );
 });
