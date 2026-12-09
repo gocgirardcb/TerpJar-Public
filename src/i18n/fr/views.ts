@@ -357,6 +357,39 @@ const fr: Record<string, string> = {
   "more##many": "autres",
   "first {n} only": "les {n} premières seulement",
   "Not in any of your strains yet.": "Dans aucune de vos variétés pour l'instant.",
+  // ---- Terpenes: smell patterns ----
+  "Each clock is the average label of the jars with that smell. The patterns beside it only count each jar's three dominant terpenes, equally: the three highest percentages, or the first three picked when the label has none. A pattern needs {n} jars with the smell, at least 2 of them showing it, and a lead of 25 points over your other jars.":
+    "Chaque horloge est l'étiquette moyenne des bocaux qui ont cette odeur. Les profils à côté ne comptent que les trois terpènes dominants de chaque bocal, à parts égales : les trois pourcentages les plus élevés, ou les trois premiers choisis quand l'étiquette n'en donne pas. Un profil demande {n} bocaux avec l'odeur, dont au moins 2 qui le montrent, et une avance de 25 points sur vos autres bocaux.",
+  "Your usual:": "Vos habituels :",
+  "These are dominant on most of your jars, so on their own they say little about any one smell. They only count when they are listed first, or missing.":
+    "Ils dominent dans la plupart de vos bocaux, donc à eux seuls ils en disent peu sur une odeur. Ils ne comptent que lorsqu'ils sont en tête de liste, ou absents.",
+  "usual##terpene": "habituel",
+  "One of your usual terpenes: dominant on at least half of your jars":
+    "Un de vos terpènes habituels : dominant dans au moins la moitié de vos bocaux",
+  "Dominant terpenes": "Terpènes dominants",
+  "{a} of {n} jar with this smell": "{a} sur {n} bocal avec cette odeur",
+  "{a} of {n} jars with this smell": "{a} sur {n} bocaux avec cette odeur",
+  "{b} of {n} other jar": "{b} sur {n} autre bocal",
+  "{b} of {n} other jars": "{b} sur {n} autres bocaux",
+  "{b} of {n} other": "{b} sur {n} autre",
+  "{b} of {n} others": "{b} sur {n} autres",
+  "No clear pattern yet. {name} is dominant on {a} of {n}, but also on {b} of {m} other jars.":
+    "Pas encore de profil clair. {name} domine dans {a} sur {n}, mais aussi dans {b} sur {m} autres bocaux.",
+  "Listed first": "En tête de liste",
+  "first on {a} of {n}": "en tête dans {a} sur {n}",
+  "Often without": "Souvent sans",
+  "missing from {a} of {n}": "absent de {a} sur {n}",
+  Together: "Ensemble",
+  "Secondary on fuller labels": "Secondaires sur les étiquettes plus complètes",
+  "secondary, but it keeps showing up": "secondaire, mais il revient souvent",
+  "{a} of {n} fuller label with this smell": "{a} sur {n} étiquette plus complète avec cette odeur",
+  "{a} of {n} fuller labels with this smell": "{a} sur {n} étiquettes plus complètes avec cette odeur",
+  "{b} of {n} other fuller label": "{b} sur {n} autre étiquette plus complète",
+  "{b} of {n} other fuller labels": "{b} sur {n} autres étiquettes plus complètes",
+  "Sub-notes": "Sous-notes",
+  "no clear pattern of its own yet": "pas encore de profil propre",
+  "The {n} jar": "Le bocal",
+  "The {n} jars": "Les {n} bocaux",
 };
 
 export default fr;

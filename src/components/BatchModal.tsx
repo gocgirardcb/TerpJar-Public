@@ -42,6 +42,7 @@ import { similarStrains } from "../strainMatch";
 import { forecastJar } from "../nose";
 import { useNoseBatches } from "../noseContext";
 import { terpColorVar } from "./TerpFingerprint";
+import { DOMINANT_COUNT, dominantTerpenes, rankTerpenes } from "../smellPatterns";
 import { MAX_BATCH_PHOTOS, uploadPhotoFiles } from "../photoUpload";
 import { PhotoThumb } from "./PhotoThumb";
 import { Dialog, DlgSection, Field } from "./Dialog";
@@ -932,6 +933,9 @@ export function BatchModal({
     const n = parseFloat(s);
     return s.trim() === "" || Number.isNaN(n) ? null : n;
   };
+  // Which of the listed terpenes count toward smell patterns
+  const dominantNames = useMemo(() => dominantTerpenes(rawEffectiveTerpenes), [terpenes, terpMode]);
+  const secondaryNames = useMemo(() => rankTerpenes(rawEffectiveTerpenes).slice(DOMINANT_COUNT), [terpenes, terpMode]);
   const listedTerpSum = useMemo(
     () => Math.round(terpenes.reduce((sum, tp) => sum + (tp.pct > 0 ? tp.pct : 0), 0) * 100) / 100,
     [terpenes],
@@ -1713,6 +1717,18 @@ export function BatchModal({
             );
           })()}
 
+          {secondaryNames.length > 0 && (
+            <p className="fld-hint terp-rank-line">
+              <span className="terp-rank">{t("Dominant##rank")}</span> {dominantNames.map((n) => t(n)).join(", ")}
+              {" · "}
+              <span className="terp-rank sec">{t("Secondary##rank")}</span> {secondaryNames.map((n) => t(n)).join(", ")}
+              <br />
+              {terpMode === "pct"
+                ? t("The three highest percentages are the dominant ones. Smell patterns only use those.")
+                : t("The first three you picked are the dominant ones. Smell patterns only use those.")}
+            </p>
+          )}
+
           {terpMode === "pct" && terpenes.length > 0 && (
             <div className="terp-edit">
               {terpenes.map((tp) => (
@@ -1720,6 +1736,12 @@ export function BatchModal({
                   <span className="terp-edit-name">
                     <i className="terp-dot" aria-hidden="true" style={{ "--terp": terpColorVar(tp.name) } as React.CSSProperties} />
                     {t(tp.name)}
+                    {terpenes.length > DOMINANT_COUNT &&
+                      (dominantNames.includes(canonicalTerpeneName(tp.name)) ? (
+                        <span className="terp-rank">{t("Dominant##rank")}</span>
+                      ) : (
+                        <span className="terp-rank sec">{t("Secondary##rank")}</span>
+                      ))}
                   </span>
                   <span className="lead" />
                   <span className="affix">
