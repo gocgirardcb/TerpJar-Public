@@ -341,6 +341,7 @@ export function TerpenesView({
                   coreR={coreR}
                   sliceStroke={1}
                   colorOn={fingerprintColor}
+                  spokes={[...libModel.spokes, ...libModel.off]}
                 />
               </svg>
 
