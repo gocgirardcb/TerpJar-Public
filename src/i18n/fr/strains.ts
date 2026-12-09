@@ -95,9 +95,6 @@ const fr: Record<string, string> = {
   "Last bought": "Dernier achat",
   "Buy again": "À racheter",
   "{count} of {total}": "{count} sur {total}",
-  Showing: "Afficher",
-  "Which buy": "Quel achat",
-  "All buys": "Tous les achats",
 
   // Photos
   "{n} on {buy}": "{n} pour {buy}",

@@ -602,8 +602,7 @@ textarea {
 }
 
 .main-container {
-  max-width: 1180px;
-  margin: 0 auto;
+  /* Pages use the whole window: no width cap, nothing centred */
   padding: 30px 36px 56px;
   display: flex;
   flex-direction: column;
@@ -2490,10 +2489,57 @@ textarea {
 }
 
 .lib {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  /* The list is as wide as the divider was dragged, never more than half the page */
+  --lib-list: min(var(--lib-list-w, 280px), 50%);
+  grid-template-columns: var(--lib-list) minmax(0, 1fr);
   gap: 36px;
   align-items: start;
+}
+
+/* The divider between the strain list and the page: sits in the gap, drag to resize */
+.lib-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lib-list) + 12px);
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.lib-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: var(--line);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.lib-resize:hover::after,
+.lib-resize:focus-visible::after,
+.lib-resizing .lib-resize::after {
+  opacity: 1;
+}
+
+.lib-resize:focus-visible {
+  outline: none;
+}
+
+.lib-resize:focus-visible::after,
+.lib-resizing .lib-resize::after {
+  background: var(--accent, var(--ink));
+}
+
+.lib-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .lib-index {
@@ -2941,6 +2987,10 @@ textarea {
 @container main (max-width: 860px) {
   .lib {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lib-resize {
+    display: none;
   }
 
   .lib-index {
@@ -3605,7 +3655,6 @@ textarea {
   flex-direction: column;
   gap: 44px;
   min-width: 0;
-  max-width: 880px;
   padding-bottom: 80px;
 }
 
@@ -6385,17 +6434,6 @@ p.set-muted {
 
 .lib-score-avg .lib-score-n {
   color: var(--ink-2);
-}
-
-.lib-scope {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-}
-
-.lib-scope .segmented {
-  flex-wrap: wrap;
 }
 
 /* quick check-in form */

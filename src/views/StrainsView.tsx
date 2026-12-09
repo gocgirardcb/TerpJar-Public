@@ -35,7 +35,7 @@ import { noteStamp } from "../components/NotesLog";
 import type { ReviewDialogMode } from "../components/ReviewModal";
 import { MergeStrainModal, RenameStrainModal, StrainReviewModal } from "../components/StrainDialogs";
 import { similarStrains } from "../strainMatch";
-import { usePrefs } from "../prefs";
+import { LIBRARY_LIST_WIDTH, loadLibraryListWidth, saveLibraryListWidth, usePrefs } from "../prefs";
 import { getLocale, t, tn, tx } from "../i18n";
 
 const NAME_COLLATOR = new Intl.Collator(getLocale(), { sensitivity: "base", numeric: true });
@@ -135,6 +135,54 @@ export function StrainsView({
   const [pageOpen, setPageOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashToFocus(searchRef);
+
+  // The strain list's width: drag the divider beside it, or use the arrow keys on it
+  const libRef = useRef<HTMLDivElement>(null);
+  const [listWidth, setListWidth] = useState(loadLibraryListWidth);
+  const [resizing, setResizing] = useState(false);
+  /** The list never takes more than half the page, whatever was saved on a wider window. */
+  const listWidthCap = () =>
+    Math.max(LIBRARY_LIST_WIDTH.min, Math.min(LIBRARY_LIST_WIDTH.max, (libRef.current?.clientWidth ?? Infinity) / 2));
+  const clampListWidth = (px: number) => Math.round(Math.max(LIBRARY_LIST_WIDTH.min, Math.min(listWidthCap(), px)));
+  function setAndSaveListWidth(px: number) {
+    const next = clampListWidth(px);
+    setListWidth(next);
+    saveLibraryListWidth(next);
+  }
+  function startListResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const startX = e.clientX;
+    const startWidth = clampListWidth(listWidth);
+    let latest = startWidth;
+    handle.setPointerCapture(e.pointerId);
+    setResizing(true);
+    const move = (ev: PointerEvent) => {
+      latest = clampListWidth(startWidth + ev.clientX - startX);
+      setListWidth(latest);
+    };
+    const stop = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+      setResizing(false);
+      saveLibraryListWidth(latest);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  }
+  function listResizeKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    const step = e.shiftKey ? 48 : 16;
+    if (e.key === "ArrowLeft") setAndSaveListWidth(listWidth - step);
+    else if (e.key === "ArrowRight") setAndSaveListWidth(listWidth + step);
+    else if (e.key === "Home") setAndSaveListWidth(LIBRARY_LIST_WIDTH.min);
+    else if (e.key === "End") setAndSaveListWidth(LIBRARY_LIST_WIDTH.max);
+    else if (e.key === "Enter") setAndSaveListWidth(LIBRARY_LIST_WIDTH.default);
+    else return;
+    e.preventDefault();
+  }
 
   const accession = useAccessionNumbers(batches);
   const strainClocks = useMemo(
@@ -325,7 +373,26 @@ export function StrainsView({
           </button>
         </div>
       ) : (
-        <div className="lib" data-open={pageOpen && current ? "page" : "index"}>
+        <div
+          ref={libRef}
+          className={`lib${resizing ? " lib-resizing" : ""}`}
+          data-open={pageOpen && current ? "page" : "index"}
+          style={{ "--lib-list-w": `${listWidth}px` } as CSSProperties}
+        >
+          <div
+            className="lib-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("Strain list width")}
+            aria-valuemin={LIBRARY_LIST_WIDTH.min}
+            aria-valuemax={LIBRARY_LIST_WIDTH.max}
+            aria-valuenow={listWidth}
+            tabIndex={0}
+            title={t("Drag to resize the list. Double-click to reset.")}
+            onPointerDown={startListResize}
+            onDoubleClick={() => setAndSaveListWidth(LIBRARY_LIST_WIDTH.default)}
+            onKeyDown={listResizeKey}
+          />
           <nav className="lib-index" aria-label={t("Strains")}>
             {filtered.map((s, i) => {
               const letter = letterOf(s.strain.name);
@@ -871,7 +938,8 @@ function StrainPage({
         )}
       </section>
 
-      {ratedBatches.length > 0 && (
+      {/* The cards are also how you pick one buy: click one to show only it, click it again for all buys */}
+      {(ratedBatches.length > 0 || batches.length > 1) && (
         <section className="lib-batches" aria-label={t("Batches")}>
           <div className="lib-batches-h">
             <span className="lbl">
@@ -897,6 +965,7 @@ function StrainPage({
                   type="button"
                   className={`lib-batch ${low ? "low" : ""} ${effectiveScope === b.id ? "on" : ""}`}
                   title={low ? t("Well under your score for the strain") : undefined}
+                  aria-pressed={batches.length > 1 ? effectiveScope === b.id : undefined}
                   onClick={() => setScope(effectiveScope === b.id ? "all" : b.id)}
                 >
                   <span className="lib-batch-n num">{n != null ? n.toFixed(1) : "—"}</span>
@@ -946,31 +1015,6 @@ function StrainPage({
           </dd>
         </div>
       </dl>
-
-      {batches.length > 1 && (
-        <div className="lib-scope">
-          <span className="lbl">{t("Showing")}</span>
-          <div className="segmented" role="group" aria-label={t("Which buy")}>
-            <button
-              type="button"
-              className={`segmented-btn ${effectiveScope === "all" ? "active" : ""}`}
-              onClick={() => setScope("all")}
-            >
-              {t("All buys")}
-            </button>
-            {batches.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`segmented-btn ${effectiveScope === b.id ? "active" : ""}`}
-                onClick={() => setScope(b.id)}
-              >
-                {buyLabel(b)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {(shownPhotoItems.length > 0 || photoTargetBatch) && (
         <section className="lib-photos-sec">

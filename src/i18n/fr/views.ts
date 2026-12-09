@@ -390,6 +390,8 @@ const fr: Record<string, string> = {
   "no clear pattern of its own yet": "pas encore de profil propre",
   "The {n} jar": "Le bocal",
   "The {n} jars": "Les {n} bocaux",
+  "Strain list width": "Largeur de la liste des variétés",
+  "Drag to resize the list. Double-click to reset.": "Glissez pour redimensionner la liste. Double-cliquez pour réinitialiser.",
 };
 
 export default fr;
