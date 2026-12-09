@@ -314,15 +314,14 @@ export function trichomeSummary(tc: TrichomeCheck | null | undefined): string[] 
   const out: string[] = [];
   if (tc.ratio) {
     const { clear, cloudy, amber } = tc.ratio;
-    out.push(
-      [
-        clear > 0 ? t("{n}% clear", { n: clear }) : "",
-        cloudy > 0 ? t("{n}% cloudy", { n: cloudy }) : "",
-        amber > 0 ? t("{n}% amber", { n: amber }) : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    );
+    const split = [
+      clear > 0 ? t("{n}% clear", { n: clear }) : "",
+      cloudy > 0 ? t("{n}% cloudy", { n: cloudy }) : "",
+      amber > 0 ? t("{n}% amber", { n: amber }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (split) out.push(split);
   }
   const heads = TRICHOME_HEADS.find(([k]) => k === tc.heads)?.[1];
   if (heads) out.push(t("Heads: {v}", { v: heads.toLowerCase() }));

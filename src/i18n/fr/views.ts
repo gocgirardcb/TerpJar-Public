@@ -361,8 +361,8 @@ const fr: Record<string, string> = {
   "Each clock is the average label of the jars with that smell. The patterns beside it only count each jar's three dominant terpenes, equally: the three highest percentages, or the first three picked when the label has none. A pattern needs {n} jars with the smell, at least 2 of them showing it, and a lead of 25 points over your other jars.":
     "Chaque horloge est l'étiquette moyenne des bocaux qui ont cette odeur. Les profils à côté ne comptent que les trois terpènes dominants de chaque bocal, à parts égales : les trois pourcentages les plus élevés, ou les trois premiers choisis quand l'étiquette n'en donne pas. Un profil demande {n} bocaux avec l'odeur, dont au moins 2 qui le montrent, et une avance de 25 points sur vos autres bocaux.",
   "Your usual:": "Vos habituels :",
-  "These are dominant on most of your jars, so on their own they say little about any one smell. They only count when they are listed first, or missing.":
-    "Ils dominent dans la plupart de vos bocaux, donc à eux seuls ils en disent peu sur une odeur. Ils ne comptent que lorsqu'ils sont en tête de liste, ou absents.",
+  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead. Watch instead for when they are listed first, or missing.":
+    "Ils dominent dans au moins la moitié de vos bocaux, donc à eux seuls ils dépassent rarement une avance de 25 points. Surveillez plutôt quand ils sont en tête de liste, ou absents.",
   "usual##terpene": "habituel",
   "One of your usual terpenes: dominant on at least half of your jars":
     "Un de vos terpènes habituels : dominant dans au moins la moitié de vos bocaux",
@@ -373,8 +373,14 @@ const fr: Record<string, string> = {
   "{b} of {n} other jars": "{b} sur {n} autres bocaux",
   "{b} of {n} other": "{b} sur {n} autre",
   "{b} of {n} others": "{b} sur {n} autres",
-  "No clear pattern yet. {name} is dominant on {a} of {n}, but also on {b} of {m} other jars.":
-    "Pas encore de profil clair. {name} domine dans {a} sur {n}, mais aussi dans {b} sur {m} autres bocaux.",
+  "No clear pattern yet. No single terpene is dominant on two of these jars.":
+    "Pas encore de profil clair. Aucun terpène ne domine dans deux de ces bocaux.",
+  "No clear pattern yet. Log a jar without this smell so there is something to compare against.":
+    "Pas encore de profil clair. Consignez un bocal sans cette odeur pour avoir un point de comparaison.",
+  "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jar.":
+    "Pas encore de profil clair. {name} domine dans {a} sur {total}, mais aussi dans {b} sur {n} autre bocal.",
+  "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jars.":
+    "Pas encore de profil clair. {name} domine dans {a} sur {total}, mais aussi dans {b} sur {n} autres bocaux.",
   "Listed first": "En tête de liste",
   "first on {a} of {n}": "en tête dans {a} sur {n}",
   "Often without": "Souvent sans",

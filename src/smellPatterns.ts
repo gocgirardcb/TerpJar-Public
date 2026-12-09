@@ -115,7 +115,7 @@ interface Jar {
   combos: string[];
 }
 
-const SEP = "+";
+const SEP = "\u001f";
 
 function combosOf(dominant: string[]): string[] {
   const d = [...dominant].sort();
@@ -253,7 +253,9 @@ export function analyzeSmellPatterns(batches: Batch[]): SmellPatternAnalysis {
     const subJars = new Map<string, Jar[]>();
     for (const j of inside) {
       for (const key of j.subs) {
-        const [fam, sub] = key.split("|");
+        const bar = key.indexOf("|");
+        const fam = key.slice(0, bar);
+        const sub = key.slice(bar + 1);
         if (fam !== word) continue;
         const list = subJars.get(sub);
         if (list) list.push(j);

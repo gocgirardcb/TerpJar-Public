@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type {
-  AddCheckInInput,
   AppSettings,
   Batch,
   CheckIn,
-  LogHitInput,
   Review,
   StrainReviewInput,
   StrainSummary,
@@ -30,7 +28,6 @@ import {
   SCORE_STEPS,
   type CheckInFormHandle,
   type CheckInFormStateSummary,
-  type SeshMixDraft,
 } from "./CheckInForm";
 import { Dialog } from "./Dialog";
 import { FlavorDrawer } from "./FlavorDrawer";
@@ -202,20 +199,11 @@ interface ReviewModalProps {
   initialReviewId?: string | null;
   initialCreateNew?: boolean;
   editingCheckin?: CheckIn | null;
-  initialMix?: SeshMixDraft | null;
-  initialMethod?: string;
-  linkedHitId?: string | null;
-  linkedHitLabel?: string;
   settings?: AppSettings;
   onClose: () => void;
   onSaveReview: (input: UpsertReviewInput) => Promise<void>;
   onDeleteReview?: (reviewId: string) => Promise<void>;
-  onAddCheckin: (input: AddCheckInInput) => Promise<void>;
   onUpdateCheckin?: (checkinId: string, input: UpdateCheckInInput) => Promise<void>;
-  onLogHitAndCheckin?: (
-    hitInput: LogHitInput,
-    buildCheckin: (hitId?: string | null) => AddCheckInInput,
-  ) => Promise<void>;
   onSaveStrainReview?: (summary: StrainSummary, review: StrainReviewInput | null) => Promise<void>;
 }
 
@@ -229,17 +217,11 @@ export function ReviewModal({
   initialReviewId,
   initialCreateNew = false,
   editingCheckin,
-  initialMix,
-  initialMethod,
-  linkedHitId,
-  linkedHitLabel,
   settings,
   onClose,
   onSaveReview,
   onDeleteReview,
-  onAddCheckin,
   onUpdateCheckin,
-  onLogHitAndCheckin,
   onSaveStrainReview,
 }: ReviewModalProps) {
   const orderedBatches = useMemo(() => {
@@ -247,7 +229,7 @@ export function ReviewModal({
     const seen = new Set<string>();
     const out: Batch[] = [];
     const priorityIds = new Set(
-      [batch?.id, editingCheckin?.batch_id, initialMix?.flowerBatchId].filter(Boolean) as string[],
+      [batch?.id, editingCheckin?.batch_id].filter(Boolean) as string[],
     );
     const sorted = [...raw].sort((a, b) => {
       const pa = priorityIds.has(a.id) ? 0 : a.status === "active" ? 1 : 2;
@@ -261,19 +243,18 @@ export function ReviewModal({
       }
     }
     return out;
-  }, [batchesProp, batch, editingCheckin, initialMix]);
+  }, [batchesProp, batch, editingCheckin]);
 
   const initialBatch = useMemo(() => {
     const byId = (id?: string | null) => (id ? orderedBatches.find((b) => b.id === id) ?? null : null);
     if (editingCheckin?.batch_id) return byId(editingCheckin.batch_id) ?? batch ?? orderedBatches[0] ?? null;
     if (batch) return byId(batch.id) ?? batch;
-    if (initialMix?.flowerBatchId) return byId(initialMix.flowerBatchId) ?? orderedBatches[0] ?? null;
     if (initialStrainId) {
       const s = strains.find((x) => x.strain.id === initialStrainId);
       if (s?.batches[0]) return byId(s.batches[0].id) ?? s.batches[0];
     }
     return orderedBatches[0] ?? null;
-  }, [orderedBatches, batch, editingCheckin, initialMix, initialStrainId, strains]);
+  }, [orderedBatches, batch, editingCheckin, initialStrainId, strains]);
 
   const [mode, setMode] = useState<ReviewDialogMode>(
     // New live seshes are gone; the sesh form only opens to edit one logged earlier
@@ -313,10 +294,14 @@ export function ReviewModal({
     b ? entriesOf(b).filter((e) => e.kind === "nose" && e.aromas.length > 0).at(-1) ?? null : null;
 
   const [trichomes, setTrichomes] = useState<TrichomeCheck>(() => initialRev?.trichomes ?? EMPTY_TRICHOMES);
+  const showTrichomesFor = (b: Batch | null, rev: Review | null, draft: TrichomeCheck) =>
+    (b?.category ?? "flower") === "flower" ||
+    trichomeCheckOrNull(rev?.trichomes) != null ||
+    trichomeCheckOrNull(draft) != null;
   // Asked for flower; still shown on another kind of jar whose review already has some
   const batchSteps = useMemo(
-    () => batchStepsFor((selectedBatch?.category ?? "flower") === "flower" || trichomeCheckOrNull(trichomes) != null),
-    [selectedBatch, trichomes],
+    () => batchStepsFor(showTrichomesFor(selectedBatch, activeRev, trichomes)),
+    [selectedBatch, activeRev, trichomes],
   );
 
   // Each kind of review remembers its own step
@@ -528,9 +513,13 @@ export function ReviewModal({
         const target = selectedStrain.batches[0] ?? selectedBatch;
         if (target) {
           const targetRevs = getBatchReviews(target);
-          if (!loadBatchReviewIntoForm(target, targetRevs[0] ?? null, targetRevs.length === 0)) {
+          const nextRev = targetRevs[0] ?? null;
+          if (!loadBatchReviewIntoForm(target, nextRev, targetRevs.length === 0)) {
             return;
           }
+          const nextSteps = batchStepsFor(showTrichomesFor(target, nextRev, nextRev?.trichomes ?? EMPTY_TRICHOMES));
+          const mapped = nextSteps.findIndex((s) => s.key === batchStep);
+          setStepByMode((prev) => ({ ...prev, batch: mapped >= 0 ? mapped : 0 }));
           setSelectedBatchId(target.id);
         }
       }
@@ -547,7 +536,11 @@ export function ReviewModal({
       setSelectedStrainId(nextB.strain_id);
     }
     const nextRevs = getBatchReviews(nextB);
-    loadBatchReviewIntoForm(nextB, nextRevs[0] ?? null, nextRevs.length === 0, true);
+    const nextRev = nextRevs[0] ?? null;
+    loadBatchReviewIntoForm(nextB, nextRev, nextRevs.length === 0, true);
+    const nextSteps = batchStepsFor(showTrichomesFor(nextB, nextRev, nextRev?.trichomes ?? EMPTY_TRICHOMES));
+    const mapped = nextSteps.findIndex((s) => s.key === batchStep);
+    setStepByMode((prev) => ({ ...prev, batch: mapped >= 0 ? mapped : 0 }));
     return true;
   }
 
@@ -699,11 +692,7 @@ export function ReviewModal({
     mode === "strain"
       ? selectedStrain?.strain.name ?? t("Strain review")
       : mode === "sesh"
-        ? editingCheckin
-          ? t("Edit live sesh")
-          : selectedBatch
-            ? t("Live sesh · {jar}", { jar: batchTitle(selectedBatch) })
-            : t("Live sesh")
+        ? t("Edit live sesh")
         : selectedBatch
           ? batchTitle(selectedBatch)
           : t("Batch review");
@@ -735,7 +724,7 @@ export function ReviewModal({
           </button>
           {stepNav}
           <button type="submit" className={saveClass} disabled={seshState.busy || !selectedBatch}>
-            {seshState.busy ? t("Saving…") : seshState.isEditing ? t("Save sesh") : t("Save live sesh")}
+            {seshState.busy ? t("Saving…") : t("Save sesh")}
           </button>
         </>
       );
@@ -875,22 +864,16 @@ export function ReviewModal({
       footer={renderFooter()}
     >
       <span ref={topRef} hidden />
-      {(mode === "sesh" || visited.sesh) && (
+      {(mode === "sesh" || visited.sesh) && editingCheckin && (
         <div style={{ display: mode === "sesh" ? "contents" : "none" }}>
         {mode === "sesh" && stepBar}
         <CheckInForm
-          key={`${selectedBatch?.id ?? "none"}-${editingCheckin?.id ?? "new"}`}
+          key={`${selectedBatch?.id ?? "none"}-${editingCheckin.id}`}
           batch={selectedBatch ?? undefined}
           batches={orderedBatches}
           settings={settings}
           existingCheckin={editingCheckin}
-          initialMix={initialMix}
-          initialMethod={initialMethod}
-          linkedHitId={linkedHitId}
-          linkedHitLabel={linkedHitLabel}
-          onSave={onAddCheckin}
           onUpdate={onUpdateCheckin}
-          onLogHitAndSave={onLogHitAndCheckin}
           onCancel={onClose}
           hideFooter
           step={SESH_STEPS[Math.min(Math.max(0, stepByMode.sesh), SESH_STEPS.length - 1)].key}
@@ -1011,7 +994,7 @@ export function ReviewModal({
                   ) : average != null ? (
                     <span>{t("Averaged from the axes you rated. Tap any overall step to override.")}</span>
                   ) : (
-                    <span>{t("Overall verdict for this review. Sub-scores below are optional.")}</span>
+                    <span>{t("Overall verdict for this review. Scorecard details are optional.")}</span>
                   )}
                 </div>
                 <div className="steps" role="radiogroup" aria-label={t("Overall rating")}>

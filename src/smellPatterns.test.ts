@@ -176,3 +176,18 @@ test("each smell keeps its jars, with the aroma tags noted on them", () => {
     ],
   );
 });
+
+test("custom terpene names with '+' and sub-notes with '|' stay intact in combos and sub-notes", () => {
+  const batches = [
+    jar("a1", named("Alpha+Beta", T), ["Citrus: Blood | Orange"]),
+    jar("a2", named("Alpha+Beta", T), ["Citrus: Blood | Orange"]),
+    jar("a3", named("Alpha+Beta", T), ["Citrus: Blood | Orange"]),
+    jar("b1", named(M, C), ["Earthy"]),
+    jar("b2", named(M, C), ["Earthy"]),
+    jar("b3", named(M, C), ["Earthy"]),
+  ];
+  const citrus = find(batches, "Citrus");
+  assert.deepEqual(citrus.combos[0]?.terpenes, ["Alpha+Beta", T]);
+  assert.equal(citrus.subs[0]?.sub, "Blood | Orange");
+  assert.equal(citrus.subs[0]?.jars, 3);
+});

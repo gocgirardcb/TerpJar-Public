@@ -484,11 +484,14 @@ function cleanTrichomes(val) {
   if (!val || typeof val !== "object" || Array.isArray(val)) return null;
   let ratio = null;
   const r = val.ratio;
-  if (r && typeof r === "object") {
-    const clear = Math.round(Number(r.clear));
-    const amber = Math.round(Number(r.amber));
-    if (Number.isFinite(clear) && Number.isFinite(amber) && clear >= 0 && amber >= 0 && clear + amber <= 100) {
-      ratio = { clear, cloudy: 100 - clear - amber, amber };
+  if (r && typeof r === "object" && !Array.isArray(r)) {
+    const isNumInput = (v) => typeof v === "number" || (typeof v === "string" && v.trim() !== "");
+    if (isNumInput(r.clear) && isNumInput(r.amber)) {
+      const clear = Math.round(Number(r.clear));
+      const amber = Math.round(Number(r.amber));
+      if (Number.isFinite(clear) && Number.isFinite(amber) && clear >= 0 && amber >= 0 && clear + amber <= 100) {
+        ratio = { clear, cloudy: 100 - clear - amber, amber };
+      }
     }
   }
   const heads = TRICHOME_HEADS.has(val.heads) ? val.heads : "";
@@ -1335,7 +1338,8 @@ export class TerpDatabase {
         would_buy_again INTEGER NOT NULL DEFAULT 1,
         notes TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT '',
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        trichomes_json TEXT NOT NULL DEFAULT ''
       );
 
       CREATE TABLE IF NOT EXISTS hits (

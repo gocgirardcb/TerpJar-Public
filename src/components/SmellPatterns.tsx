@@ -150,15 +150,23 @@ function SmellCard({
         ))
       ) : (
         <p className="sp-none num">
-          {top
-            ? t("No clear pattern yet. {name} is dominant on {a} of {n}, but also on {b} of {m} other jars.", {
-                name: t(top.key),
-                a: top.a,
-                n: top.n,
-                b: top.b,
-                m: top.m,
-              })
-            : t("no clear pattern yet")}
+          {!top
+            ? t("no clear pattern yet")
+            : top.a < 2
+              ? t("No clear pattern yet. No single terpene is dominant on two of these jars.")
+              : top.m === 0
+                ? t("No clear pattern yet. Log a jar without this smell so there is something to compare against.")
+                : tn(
+                    top.m,
+                    "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jar.",
+                    "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jars.",
+                    {
+                      name: t(top.key),
+                      a: top.a,
+                      total: top.n,
+                      b: top.b,
+                    },
+                  )}
         </p>
       )}
 
@@ -359,7 +367,7 @@ export function SmellPatterns({
               ))}{" "}
               <span className="muted">
                 {t(
-                  "These are dominant on most of your jars, so on their own they say little about any one smell. They only count when they are listed first, or missing.",
+                  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead. Watch instead for when they are listed first, or missing.",
                 )}
               </span>
             </p>

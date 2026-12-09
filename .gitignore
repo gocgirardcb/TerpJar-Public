@@ -18,3 +18,4 @@ Thumbs.db
 /sample-data/*
 !/sample-data/terpjar-sample.json
 !/sample-data/README.md
+/mockups/

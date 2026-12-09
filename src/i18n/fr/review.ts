@@ -60,8 +60,8 @@ const fr: Record<string, string> = {
   "Manual score · use rated axes average ({avg})": "Note manuelle · utiliser la moyenne des critères notés ({avg})",
   "Averaged from the axes you rated. Tap any overall step to override.":
     "Moyenne des critères que vous avez notés. Touchez une valeur pour la remplacer.",
-  "Overall verdict for this review. Sub-scores below are optional.":
-    "Verdict global de cette évaluation. Les notes par critère ci-dessous sont facultatives.",
+  "Overall verdict for this review. Scorecard details are optional.":
+    "Verdict global de cette évaluation. Les notes du pointage sont facultatives.",
   "Overall rating": "Note globale",
 
   // Checkpoint label

@@ -28,7 +28,7 @@ import { PhotoThumb } from "../components/PhotoThumb";
 import { PhotoViewer, type PhotoSlide } from "../components/PhotoViewer";
 import { jarClock, strainClock, type ClockModel } from "../clock";
 import { entriesOf, journalOfStrain, type JournalEntry } from "../tasting";
-import { CheckInForm, TREND_LABELS } from "../components/CheckInForm";
+import { TREND_LABELS } from "../components/CheckInForm";
 import { FlavorDrawer, GroupedTagPills } from "../components/FlavorDrawer";
 import { MoreMenu, shortDate, useAccessionNumbers, useSlashToFocus, type MenuItem } from "../components/JarParts";
 import { noteStamp } from "../components/NotesLog";
@@ -175,8 +175,9 @@ export function StrainsView({
   }
   function listResizeKey(e: React.KeyboardEvent<HTMLDivElement>) {
     const step = e.shiftKey ? 48 : 16;
-    if (e.key === "ArrowLeft") setAndSaveListWidth(listWidth - step);
-    else if (e.key === "ArrowRight") setAndSaveListWidth(listWidth + step);
+    const cur = clampListWidth(listWidth);
+    if (e.key === "ArrowLeft") setAndSaveListWidth(cur - step);
+    else if (e.key === "ArrowRight") setAndSaveListWidth(cur + step);
     else if (e.key === "Home") setAndSaveListWidth(LIBRARY_LIST_WIDTH.min);
     else if (e.key === "End") setAndSaveListWidth(LIBRARY_LIST_WIDTH.max);
     else if (e.key === "Enter") setAndSaveListWidth(LIBRARY_LIST_WIDTH.default);
@@ -218,7 +219,15 @@ export function StrainsView({
         [
           s.strain.name,
           s.strain.lineage,
-          ...(s.strain.review ? [s.strain.review.notes, ...s.strain.review.effects, ...s.strain.review.negatives] : []),
+          ...(s.strain.review
+            ? [
+                s.strain.review.notes,
+                ...(s.strain.review.aromas ?? []),
+                ...(s.strain.review.flavors ?? []),
+                ...s.strain.review.effects,
+                ...s.strain.review.negatives,
+              ]
+            : []),
           ...s.notes_log.map((n) => n.body),
           ...s.batches.flatMap((b) => b.notes_log.map((n) => n.body)),
           ...s.top_terpenes,
@@ -229,11 +238,18 @@ export function StrainsView({
             ...b.bud_flaws,
             ...b.terpenes.map((tp) => tp.name),
           ]),
-          ...s.batches.flatMap((b) =>
-            b.review
-              ? [b.review.notes, ...b.review.effects, ...b.review.negatives, ...b.review.aromas, ...b.review.flavors]
-              : [],
-          ),
+          ...s.batches.flatMap((b) => {
+            const revs = b.reviews?.length ? b.reviews : b.review ? [b.review] : [];
+            return revs.flatMap((r) => [
+              r.label,
+              r.notes,
+              ...r.effects,
+              ...r.negatives,
+              ...r.aromas,
+              ...r.flavors,
+              ...trichomeSummary(r.trichomes),
+            ]);
+          }),
           ...s.batches.flatMap((b) => b.checkins.flatMap((c) => [...c.aromas, ...c.tastes, c.note])),
         ]
           .join(" ")
@@ -959,15 +975,8 @@ function StrainPage({
               const low = n != null && s.avg_rating != null && n <= s.avg_rating - 3; // 1.5 on the old 1-5 scale
               const bNum = batchNumber(b);
               const batchFlaws = flawsByBatch.get(b.id) ?? [];
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  className={`lib-batch ${low ? "low" : ""} ${effectiveScope === b.id ? "on" : ""}`}
-                  title={low ? t("Well under your score for the strain") : undefined}
-                  aria-pressed={batches.length > 1 ? effectiveScope === b.id : undefined}
-                  onClick={() => setScope(effectiveScope === b.id ? "all" : b.id)}
-                >
+              const body = (
+                <>
                   <span className="lib-batch-n num">{n != null ? n.toFixed(1) : "—"}</span>
                   <span className="lib-batch-body">
                     <span className="lib-batch-t">{b.grower || t("Unknown producer")}</span>
@@ -984,7 +993,24 @@ function StrainPage({
                     </span>
                     {bNum && <span className="lib-batch-code num">{bNum}</span>}
                   </span>
+                </>
+              );
+              const tip = low ? t("Well under your score for the strain") : undefined;
+              return batches.length > 1 ? (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`lib-batch ${low ? "low" : ""} ${effectiveScope === b.id ? "on" : ""}`}
+                  title={tip}
+                  aria-pressed={effectiveScope === b.id}
+                  onClick={() => setScope(effectiveScope === b.id ? "all" : b.id)}
+                >
+                  {body}
                 </button>
+              ) : (
+                <div key={b.id} className={`lib-batch ${low ? "low" : ""}`} title={tip}>
+                  {body}
+                </div>
               );
             })}
           </div>
@@ -1809,22 +1835,6 @@ function JournalEntryRow({
             ? t("Jar note")
             : t("Strain note");
 
-  if (editing && entry.kind === "sesh" && rawCheckin && entry.batch) {
-    return (
-      <div className="tn-entry tn-entry-edit">
-        <CheckInForm
-          batch={entry.batch}
-          batches={batches}
-          settings={settings}
-          existingCheckin={rawCheckin}
-          onSave={actions.addCheckin}
-          onUpdate={actions.updateCheckin}
-          onCancel={() => setEditing(false)}
-        />
-      </div>
-    );
-  }
-
   if (editing && entry.kind === "nose" && entry.batch) {
     const condTags = conditionTagsForCategory(entry.batch.category, settings);
     return (
@@ -1997,6 +2007,8 @@ function JournalEntryRow({
                 onClick={() => {
                   if (entry.kind === "review" && entry.batch) {
                     onOpenReview(entry.batch, { mode: "batch", reviewId: entry.id });
+                  } else if (entry.kind === "sesh" && rawCheckin && entry.batch) {
+                    onOpenReview(entry.batch, { mode: "sesh", editingCheckin: rawCheckin });
                   } else {
                     setEditing(true);
                   }

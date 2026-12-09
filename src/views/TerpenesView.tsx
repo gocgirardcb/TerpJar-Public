@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
+import type { Batch, SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
 import {
   CLOCK_FAMILIES,
   CLOCK_TERPENES,
@@ -35,6 +35,7 @@ const EMPTY_SMELLS: TerpeneSmell[] = [];
 
 interface TerpenesViewProps {
   strains: StrainSummary[];
+  batches?: Batch[];
   smellWords: SmellWord[];
   onOpenStrain: (strainId: string) => void;
   onSaveTerpene: (input: SaveTerpeneInput) => Promise<void>;
@@ -73,6 +74,7 @@ const famSwatch = (color: string) => ({ "--terp": color }) as CSSProperties;
 
 export function TerpenesView({
   strains,
+  batches,
   smellWords,
   onOpenStrain,
   onSaveTerpene,
@@ -154,7 +156,7 @@ export function TerpenesView({
     return { stats: nextStats, leadsByTerp: leads };
   }, [strainClocks]);
 
-  const allBatches = useMemo(() => strains.flatMap((s) => s.batches), [strains]);
+  const allBatches = useMemo(() => batches ?? strains.flatMap((s) => s.batches), [batches, strains]);
   const {
     clocks: smellRollups,
     smells: smellsByTerp,

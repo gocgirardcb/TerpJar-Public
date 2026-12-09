@@ -42,7 +42,7 @@ import { similarStrains } from "../strainMatch";
 import { forecastJar } from "../nose";
 import { useNoseBatches } from "../noseContext";
 import { terpColorVar } from "./TerpFingerprint";
-import { DOMINANT_COUNT, dominantTerpenes, rankTerpenes } from "../smellPatterns";
+import { DOMINANT_COUNT, rankTerpenes } from "../smellPatterns";
 import { MAX_BATCH_PHOTOS, uploadPhotoFiles } from "../photoUpload";
 import { PhotoThumb } from "./PhotoThumb";
 import { Dialog, DlgSection, Field } from "./Dialog";
@@ -934,8 +934,10 @@ export function BatchModal({
     return s.trim() === "" || Number.isNaN(n) ? null : n;
   };
   // Which of the listed terpenes count toward smell patterns
-  const dominantNames = useMemo(() => dominantTerpenes(rawEffectiveTerpenes), [terpenes, terpMode]);
-  const secondaryNames = useMemo(() => rankTerpenes(rawEffectiveTerpenes).slice(DOMINANT_COUNT), [terpenes, terpMode]);
+  const rankedTerps = useMemo(() => rankTerpenes(rawEffectiveTerpenes), [terpenes, terpMode]);
+  const dominantNames = rankedTerps.slice(0, DOMINANT_COUNT);
+  const secondaryNames = rankedTerps.slice(DOMINANT_COUNT);
+  const dominantKeySet = useMemo(() => new Set(dominantNames.map((n) => n.toLowerCase())), [dominantNames]);
   const listedTerpSum = useMemo(
     () => Math.round(terpenes.reduce((sum, tp) => sum + (tp.pct > 0 ? tp.pct : 0), 0) * 100) / 100,
     [terpenes],
@@ -1736,8 +1738,8 @@ export function BatchModal({
                   <span className="terp-edit-name">
                     <i className="terp-dot" aria-hidden="true" style={{ "--terp": terpColorVar(tp.name) } as React.CSSProperties} />
                     {t(tp.name)}
-                    {terpenes.length > DOMINANT_COUNT &&
-                      (dominantNames.includes(canonicalTerpeneName(tp.name)) ? (
+                    {secondaryNames.length > 0 &&
+                      (dominantKeySet.has(canonicalTerpeneName(tp.name).toLowerCase()) ? (
                         <span className="terp-rank">{t("Dominant##rank")}</span>
                       ) : (
                         <span className="terp-rank sec">{t("Secondary##rank")}</span>

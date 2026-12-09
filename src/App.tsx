@@ -50,7 +50,6 @@ import {
   uploadPhotoFiles,
 } from "./photoUpload";
 import { ReviewModal, type ReviewDialogMode } from "./components/ReviewModal";
-import type { SeshMixDraft } from "./components/CheckInForm";
 import { analyzeNose, strongestSmell } from "./nose";
 import { NoseBatchesContext, TerpeneSmellsContext } from "./noseContext";
 import { SaveSubNoteContext } from "./subNotes";
@@ -154,10 +153,6 @@ export function App() {
     reviewId?: string | null;
     createNew?: boolean;
     editingCheckin?: CheckIn | null;
-    initialMix?: SeshMixDraft | null;
-    initialMethod?: string;
-    linkedHitId?: string | null;
-    linkedHitLabel?: string;
   } | null>(null);
   const [quickLogOpen, setQuickLogOpen] = useState<{
     batchId: string | null;
@@ -686,32 +681,6 @@ export function App() {
     void loadData();
   }
 
-  async function handleLogHitAndCheckin(
-    hitInput: LogHitInput,
-    buildCheckin: (hitId?: string | null) => AddCheckInInput,
-  ) {
-    const { hit, batch, pools } = await runWithSyncSuppressed(() => api.logHit(hitInput));
-    let checkin: CheckIn;
-    try {
-      checkin = await runWithSyncSuppressed(() => api.addCheckin(buildCheckin(hit.id)));
-    } catch (err) {
-      // The form stays open for a retry; take the hit back so the retry does not deduct twice
-      await runWithSyncSuppressed(() => api.deleteHit(hit.id).catch(() => {}));
-      void loadData();
-      throw err;
-    }
-    setData((prev) => {
-      const next = applyLoggedHitToData(prev, hit, batch, pools);
-      if (!next) return next;
-      const target = next.batches.find((b) => b.id === checkin.batch_id);
-      if (!target) return next;
-      const patched: Batch = { ...target, checkins: [checkin, ...target.checkins] };
-      return replaceBatchInData(next, patched);
-    });
-    pushToast("success", t("Logged hit + saved live sesh · {strain}.", { strain: hit.strain_name }));
-    void loadData();
-  }
-
   /** Runs a change, reloads, and shows a toast either way; rethrows so dialogs can stay open. */
   const mutate = useCallback(
     async (
@@ -1090,6 +1059,7 @@ export function App() {
                   {activeTab === "terpenes" && (
                     <TerpenesView
                       strains={data.strains}
+                      batches={data.batches}
                       smellWords={data.smell_words ?? []}
                       onOpenStrain={handleOpenStrainInLibrary}
                       onSaveTerpene={terpeneActions.save}
@@ -1157,17 +1127,11 @@ export function App() {
                   initialReviewId={reviewDialog.reviewId}
                   initialCreateNew={reviewDialog.createNew}
                   editingCheckin={reviewDialog.editingCheckin}
-                  initialMix={reviewDialog.initialMix}
-                  initialMethod={reviewDialog.initialMethod}
-                  linkedHitId={reviewDialog.linkedHitId}
-                  linkedHitLabel={reviewDialog.linkedHitLabel}
                   settings={data.settings}
                   onClose={() => setReviewDialog(null)}
                   onSaveReview={handleSaveReview}
                   onDeleteReview={handleDeleteReview}
-                  onAddCheckin={strainActions.addCheckin}
                   onUpdateCheckin={strainActions.updateCheckin}
-                  onLogHitAndCheckin={handleLogHitAndCheckin}
                   onSaveStrainReview={(summary, review) => strainActions.saveReview(summary, review)}
                 />
               )}

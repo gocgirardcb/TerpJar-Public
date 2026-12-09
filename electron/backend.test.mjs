@@ -200,6 +200,14 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
       db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: 80, amber: 40 } } }).trichomes,
       null,
     );
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: null, amber: null } } }).trichomes,
+      null,
+    );
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: "", amber: "" } } }).trichomes,
+      null,
+    );
     db.upsertReview({ ...reviewBody, trichomes: withTrichomes.trichomes });
     assert.equal(db.upsertReview({ ...reviewBody, trichomes: null }).trichomes, null);
     assert.equal(db.getBatch(batch.id).review.trichomes, null);
@@ -3283,6 +3291,32 @@ test("a sample pack loaded in the morning has no sessions crammed in before brea
   // Tonight's sessions go to the same hour a week back, or to yesterday for a jar bought since
   assert.deepEqual([at("a").getMonth() + 1, at("a").getDate(), at("a").getHours()], [2, 22, 20]);
   assert.deepEqual([at("b").getMonth() + 1, at("b").getDate(), at("b").getHours(), at("b").getMinutes()], [2, 28, 21, 30]);
+});
+
+test("shiftSampleBundle keeps mix halves together and never dates a hit before its jar was bought", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 23).toISOString(),
+    batches: [
+      { id: "old-rosin", created_at: local(2026, 2, 15, 16).toISOString() },
+      { id: "recent-flower", created_at: local(2026, 2, 26, 16).toISOString() },
+      { id: "bought-today", created_at: local(2026, 3, 1, 12).toISOString() },
+    ],
+    hits: [
+      { id: "mix-rosin", batch_id: "old-rosin", mix_group_id: "mg-1", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "mix-flower", batch_id: "recent-flower", mix_group_id: "mg-1", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "today-hit", batch_id: "bought-today", logged_at: local(2026, 3, 1, 21, 0).toISOString() },
+    ],
+  };
+  const now = local(2026, 3, 1, 8, 15);
+  shiftSampleBundle(bundle, now);
+  const mixRosin = bundle.hits.find((h) => h.id === "mix-rosin").logged_at;
+  const mixFlower = bundle.hits.find((h) => h.id === "mix-flower").logged_at;
+  const todayHit = Date.parse(bundle.hits.find((h) => h.id === "today-hit").logged_at);
+  const todayBought = Date.parse(bundle.batches.find((b) => b.id === "bought-today").created_at);
+  assert.equal(mixRosin, mixFlower, "both legs of a mix keep the same logged_at");
+  assert.ok(Date.parse(mixRosin) >= Date.parse(bundle.batches.find((b) => b.id === "recent-flower").created_at));
+  assert.ok(todayHit > todayBought && todayHit < now.getTime(), "a same-day jar hit stays between purchase and now");
 });
 
 test("the shipped sample pack imports, and its pools hold what the open jars hold", () => {

@@ -71,6 +71,13 @@ export function shiftSampleBundle(bundle, now = new Date()) {
   // day when their jar wasn't bought yet a week ago. The two halves of a mix share a time.
   const boughtMs = new Map((bundle.batches ?? []).map((b) => [b.id, Date.parse(b.created_at)]));
   const hits = (bundle.hits ?? []).map((h) => ({ h, ms: shiftMs(h.logged_at) }));
+  const groupBoughtMs = new Map();
+  for (const { h } of hits) {
+    if (!h.mix_group_id) continue;
+    const bMs = boughtMs.get(h.batch_id) ?? 0;
+    const prev = groupBoughtMs.get(h.mix_group_id) ?? 0;
+    if (bMs > prev) groupBoughtMs.set(h.mix_group_id, bMs);
+  }
   const late = [...new Set(hits.filter((x) => x.ms != null && x.ms > nowMs).map((x) => x.ms))].sort((a, b) => a - b);
   const keep = Math.min(late.length, Math.max(0, Math.floor((now.getHours() + now.getMinutes() / 60 - 9) / 2)));
   const firstKept = late.length - keep;
@@ -81,10 +88,17 @@ export function shiftSampleBundle(bundle, now = new Date()) {
     if (i >= firstKept) {
       ms = nowMs - ((late.length - i - 1) * 50 + 10) * 60_000;
     } else if (i >= 0) {
+      const minBought = x.h.mix_group_id
+        ? (groupBoughtMs.get(x.h.mix_group_id) ?? 0)
+        : (boughtMs.get(x.h.batch_id) ?? 0);
       const d = new Date(x.ms);
       d.setDate(d.getDate() - 7);
-      if (d.getTime() < (boughtMs.get(x.h.batch_id) ?? 0)) d.setDate(d.getDate() + 6);
-      ms = d.getTime();
+      if (d.getTime() < minBought) d.setDate(d.getDate() + 6);
+      if (d.getTime() < minBought) {
+        ms = Math.min(nowMs - 60_000, Math.max(minBought + 60_000, nowMs - 30 * 60_000));
+      } else {
+        ms = d.getTime();
+      }
     }
     x.h.logged_at = new Date(ms).toISOString();
   }
