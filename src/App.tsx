@@ -148,6 +148,7 @@ export function App() {
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [reviewDialog, setReviewDialog] = useState<{
     mode: ReviewDialogMode;
+    initialStep?: number;
     batchId?: string | null;
     strainId?: string | null;
     reviewId?: string | null;
@@ -170,16 +171,14 @@ export function App() {
   const clearLibraryFocus = useCallback(() => setLibraryFocusId(null), []);
 
   const pushToast = useCallback(
-    (kind: "success" | "error" | "info", text: string, action?: { label: string; run: () => void }) => {
+    (
+      kind: "success" | "error" | "info",
+      text: string,
+      action?: { label: string; run: () => void },
+    ) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      // Each toast times itself out (ToastStack), pausing while it is hovered
       setToasts((prev) => [...prev.slice(-3), { id, kind, text, action }]);
-      // A toast that offers something stays long enough to be read and clicked
-      window.setTimeout(
-        () => {
-          setToasts((prev) => prev.filter((toast) => toast.id !== id));
-        },
-        action ? 9000 : 3800,
-      );
     },
     [],
   );
@@ -377,17 +376,7 @@ export function App() {
           : { count: 1, ...(input ?? {}) };
       const { hit, batch, pools } = await runWithSyncSuppressed(() => api.logHit(payload));
       setData((prev) => applyLoggedHitToData(prev, hit, batch, pools));
-      pushToast("success", `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`, {
-        label: t("Review sesh"),
-        run: () =>
-          setReviewDialog({
-            mode: "sesh",
-            batchId: seshBatchIdForHit(hit),
-            initialMethod: hit.method,
-            linkedHitId: hit.id,
-            linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
-          }),
-      });
+      pushToast("success", `+1 ${formatMethodLabel(hit.method)} · ${hit.strain_name}`);
       void loadData();
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : t("Could not log hit."));
@@ -395,18 +384,6 @@ export function App() {
       quickHitBusyRef.current = false;
       setQuickHitBusy(false);
     }
-  }
-
-  /**
-   * The jar a "Review sesh" should open on. A stash-pool hit names no jar, and the dialog
-   * would otherwise fall back to the pinned jar of any category (a cart, for a flower hit).
-   */
-  function seshBatchIdForHit(hit: Hit): string | null {
-    if (hit.batch_id) return hit.batch_id;
-    const sameKind = (dataRef.current?.batches ?? []).filter(
-      (b) => b.status === "active" && b.category === hit.category,
-    );
-    return (sameKind.find((b) => b.is_pinned) ?? sameKind[0])?.id ?? null;
   }
 
   async function handleCustomLog(input: LogHitInput) {
@@ -420,17 +397,6 @@ export function App() {
           method: formatMethodLabel(hit.method),
           strain: hit.strain_name,
         }),
-        {
-          label: t("Review sesh"),
-          run: () =>
-            setReviewDialog({
-              mode: "sesh",
-              batchId: seshBatchIdForHit(hit),
-              initialMethod: hit.method,
-              linkedHitId: hit.id,
-              linkedHitLabel: `${formatMethodLabel(hit.method)} · ${hit.strain_name}`,
-            }),
-        },
       );
       void loadData();
     } catch (err) {
@@ -1034,16 +1000,6 @@ export function App() {
                       onOpenReview={(b) =>
                         setReviewDialog({ mode: "batch", batchId: b.id, strainId: b.strain_id })
                       }
-                      onOpenSeshReview={(opts) =>
-                        setReviewDialog({
-                          mode: "sesh",
-                          batchId: opts?.batchId ?? null,
-                          initialMethod: opts?.method,
-                          linkedHitId: opts?.hitId ?? null,
-                          linkedHitLabel: opts?.hitLabel,
-                          initialMix: opts?.mix ?? null,
-                        })
-                      }
                       onUndoHit={handleUndoHit}
                       onSaveSettings={handleSaveSettings}
                     />
@@ -1193,6 +1149,7 @@ export function App() {
               {reviewDialog && data && (
                 <ReviewModal
                   initialMode={reviewDialog.mode}
+                  initialStep={reviewDialog.initialStep}
                   batch={liveReviewBatch}
                   batches={data.batches}
                   strains={data.strains}
@@ -1256,7 +1213,6 @@ export function App() {
                   onClose={() => setFpDetail(null)}
                   onOpenStrain={handleOpenStrainInLibrary}
                   onOpenTerpenes={() => setActiveTab("terpenes")}
-                  onAddCheckin={strainActions.addCheckin}
                   onOpenReview={(b) => {
                     setFpDetail(null);
                     setReviewDialog({ mode: "batch", batchId: b.id, strainId: b.strain_id });

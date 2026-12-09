@@ -26,6 +26,7 @@ import { usePrefs } from "../prefs";
 import { entriesOf } from "../tasting";
 import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
+import type { SeshStep } from "./ReviewSteps";
 
 export const SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -88,6 +89,8 @@ interface CheckInFormProps {
   onFullReview?: () => void;
   /** When hosted inside Dialog, let Dialog control the sticky footer & dirty check. */
   hideFooter?: boolean;
+  /** Shows one step of the review at a time; the host draws the step bar and Back / Next. */
+  step?: SeshStep;
   onStateChange?: (state: CheckInFormStateSummary) => void;
   formRef?: Ref<CheckInFormHandle>;
 }
@@ -118,6 +121,7 @@ export function CheckInForm({
   onCancel,
   onFullReview,
   hideFooter = false,
+  step,
   onStateChange,
   formRef,
 }: CheckInFormProps) {
@@ -238,6 +242,11 @@ export function CheckInForm({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stepped = step !== undefined;
+  const on = (s: SeshStep) => !stepped || step === s;
+  // In steps the jar, method and stash line fold into one summary until asked for
+  const [setupOpen, setSetupOpen] = useState(false);
+  const showSetup = !stepped || setupOpen;
   const rootRef = useRef<HTMLDivElement>(null);
 
   const initialSnap = useRef(
@@ -390,6 +399,26 @@ export function CheckInForm({
     .filter(Boolean)
     .join(" · ");
 
+  // The first impression logged with the buy: a new jar's first sesh starts from it
+  const firstNose = entriesOf(primaryBatch)
+    .filter((e) => e.kind === "nose" && e.aromas.length > 0)
+    .at(-1);
+  const startedFromNose = !isEditing && last?.kind === "nose" && last.aromas.length > 0;
+  const setupSummary = [
+    seshScope === "mix" && partnerBatch
+      ? `${batchTitle(primaryBatch)} + ${batchTitle(partnerBatch)}`
+      : batchTitle(primaryBatch),
+    t(formatMethodLabel(method)),
+    setupNote.trim(),
+    effectiveLinkedHitId
+      ? t("linked to your logged hit")
+      : deductHit
+        ? t("logs a hit when saved")
+        : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   function toggleTag(list: string[], setList: (next: string[]) => void, tag: string) {
     setList(list.includes(tag) ? list.filter((x) => x !== tag) : [...list, tag]);
   }
@@ -415,19 +444,28 @@ export function CheckInForm({
             }
       }
     >
-      <div className="sesh-top-bar">
-        <p className="ci-context">
-          <b>{isEditing ? t("Edit live sesh") : t("Live sesh")}</b> · {context}
-        </p>
-      </div>
+      {stepped ? (
+        <div className="rv-setup-bar">
+          <span>{setupSummary}</span>
+          <button type="button" className="linkish" aria-expanded={setupOpen} onClick={() => setSetupOpen((v) => !v)}>
+            {setupOpen ? t("Hide setup") : t("Change")}
+          </button>
+        </div>
+      ) : (
+        <div className="sesh-top-bar">
+          <p className="ci-context">
+            <b>{isEditing ? t("Edit live sesh") : t("Live sesh")}</b> · {context}
+          </p>
+        </div>
+      )}
 
-      {linkedHitLabel && effectiveLinkedHitId && (
+      {showSetup && linkedHitLabel && effectiveLinkedHitId && (
         <div className="sesh-linked-pill">
           {tx("Linked to logged hit: {hit} (won't double-deduct stash)", { hit: <b>{linkedHitLabel}</b> })}
         </div>
       )}
 
-      {(poolBatches.length > 1 || canMix) && (
+      {showSetup && (poolBatches.length > 1 || canMix) && (
         <div className="ci-row sesh-jar-row">
           <span className="ci-label">{t("What's in the sesh")}</span>
           <div className="sesh-jar-controls">
@@ -498,6 +536,7 @@ export function CheckInForm({
         </div>
       )}
 
+      {showSetup && (
       <div className="ci-row">
         <span className="ci-label">{askMethod ? t("Method & setup") : t("Setup")}</span>
         <div className="sesh-method-col">
@@ -532,8 +571,9 @@ export function CheckInForm({
           />
         </div>
       </div>
+      )}
 
-      {!isEditing && !effectiveLinkedHitId && onLogHitAndSave && (
+      {showSetup && !isEditing && !effectiveLinkedHitId && onLogHitAndSave && (
         <div className="ci-row">
           <span className="ci-label">{t("Stash deduction")}</span>
           <div className="sesh-deduct">
@@ -592,6 +632,7 @@ export function CheckInForm({
         </div>
       )}
 
+      {on("score") && (
       <div className="ci-row">
         <span className="ci-label">{t("Sesh rating")}</span>
         <div className="steps steps-sesh" role="radiogroup" aria-label={t("Sesh rating")}>
@@ -621,8 +662,9 @@ export function CheckInForm({
           })}
         </div>
       </div>
+      )}
 
-      {lastScore != null && (
+      {on("score") && lastScore != null && (
         <div className="ci-row">
           <span className="ci-label">{t("Since last time")}</span>
           <div className="segmented" role="radiogroup" aria-label={t("Since last time")}>
@@ -642,6 +684,20 @@ export function CheckInForm({
         </div>
       )}
 
+      {on("palate") && firstNose && (
+        <p className="fld-hint rv-nose-ref">
+          {startedFromNose
+            ? t("Started from your first impression on {date}. Update it if the jar evolved.", {
+                date: shortDate(firstNose.date),
+              })
+            : t("First impression on {date}: {tags}", {
+                date: shortDate(firstNose.date),
+                tags: firstNose.aromas.map((tag) => t(tag)).join(", "),
+              })}
+        </p>
+      )}
+      {on("palate") && (
+      <>
       <div className="ci-row">
         <span className="ci-label">{t("Aroma")}</span>
         <FlavorDrawer
@@ -673,7 +729,11 @@ export function CheckInForm({
           emptyHint=""
         />
       </div>
+      </>
+      )}
 
+      {on("effects") && (
+      <>
       <div className="ci-row">
         <span className="ci-label">{t("Effects")}</span>
         <div className="chips">
@@ -713,7 +773,10 @@ export function CheckInForm({
           })}
         </div>
       </div>
+      </>
+      )}
 
+      {on("note") && (
       <div className="ci-row">
         <label className="ci-label" htmlFor={`ci-note-${primaryBatch.id}`}>
           {t("Sesh note")}
@@ -728,6 +791,7 @@ export function CheckInForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
+      )}
 
       {!hideFooter && (
         <div className="ci-foot">

@@ -8657,6 +8657,87 @@ p.set-muted {
   cursor: not-allowed;
 }
 
+/* One question at a time: the step bar and its question */
+.rv-stepbar {
+  list-style: none;
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.rv-stepbar li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rv-stepbtn {
+  appearance: none;
+  width: 100%;
+  padding: 6px 0 2px;
+  border: 0;
+  border-top: 3px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.rv-stepbtn:hover {
+  color: var(--ink);
+}
+
+.rv-stepbtn.done {
+  border-top-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--ink);
+}
+
+.rv-stepbtn.cur {
+  border-top-color: var(--accent);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.rv-step-q {
+  margin: 0 0 14px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.rv-step-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rv-setup-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rv-setup-bar .linkish {
+  flex-shrink: 0;
+}
+
+.rv-nose-ref {
+  margin: 0;
+}
+
 .rv-picker-bar {
   display: flex;
   align-items: center;
@@ -8799,6 +8880,114 @@ p.set-muted {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* Trichome step: the clear / cloudy / amber split, then the state of the heads */
+.tri-intro {
+  margin: -6px 0 0;
+}
+
+.tri-ratio {
+  --tri-clear: color-mix(in srgb, var(--ink) 9%, var(--surface));
+  --tri-cloudy: color-mix(in srgb, var(--ink) 40%, var(--surface));
+  --tri-amber: #d4871c;
+  display: flex;
+  flex-direction: column;
+}
+
+.tri-bar {
+  display: flex;
+  height: 22px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.tri-bar i {
+  display: block;
+  height: 100%;
+  transition: width 0.12s ease-out;
+}
+
+.tri-bar i + i {
+  border-left: 1px solid var(--surface);
+}
+
+.tri-bar.is-empty {
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tri-clear { background: var(--tri-clear); }
+.tri-cloudy { background: var(--tri-cloudy); }
+.tri-amber { background: var(--tri-amber); }
+
+.tri-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tri-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1px solid var(--field-line);
+  border-radius: 50%;
+}
+
+.tri-rest {
+  display: block;
+  height: 4px;
+  background: var(--line);
+}
+
+.tri-rest i {
+  display: block;
+  height: 100%;
+  background: var(--tri-cloudy);
+  transition: width 0.12s ease-out;
+}
+
+.tri-presets {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.tri-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tri-choice .fld-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.tri-choice .fld-label small {
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+@container dlg (max-width: 560px) {
+  .score-row .tri-rest { grid-column: 1 / -1; grid-row: 2; }
+  .tri-choice .segmented-btn { padding: 9px 4px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tri-bar i,
+  .tri-rest i { transition: none; }
 }
 
 /* Strain Review Dossier & Rebuy Tiers */
@@ -9392,3 +9581,59 @@ button.sp-jar:hover { border-color: var(--ink); }
 .terp-rank { padding: 0 5px; background: var(--ink); color: var(--bg); font-family: var(--f-label); font-size: 10px; font-weight: 700; }
 .terp-rank.sec { background: none; border: 1px dashed var(--line); color: var(--muted); font-weight: 500; }
 .terp-rank-line { margin-top: 10px; }
+
+/* Steps differ in height; hold the dialog steady so Back / Next stay put */
+.dlg-body:has(.rv-stepbar) {
+  min-height: min(430px, 62vh);
+}
+
+/* Back / Next sit among the footer buttons on a wide screen */
+.rv-stepnav {
+  display: contents;
+}
+
+@media (max-width: 560px) {
+  /* Only the current step is named; the others keep their number */
+  .rv-stepbar li {
+    flex: 0 0 34px;
+  }
+
+  .rv-stepbar li:has(.cur) {
+    flex: 1 1 0;
+  }
+
+  .rv-stepbtn:not(.cur) .rv-stepbtn-label {
+    display: none;
+  }
+
+  .rv-stepbtn {
+    font-size: 12.5px;
+    padding-top: 8px;
+  }
+
+  .rv-step-q {
+    margin-bottom: 16px;
+  }
+
+  /* Back / Next get their own full-width row, thumb sized, above Cancel and Save */
+  .dlg-foot:has(.rv-stepnav) {
+    flex-wrap: wrap;
+  }
+
+  .dlg-foot .rv-stepnav {
+    order: -1;
+    flex: 0 0 100%;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+
+  .dlg-foot .rv-stepnav .btn {
+    min-height: 44px;
+  }
+
+  .dlg-foot:has(.rv-stepnav) > .btn {
+    flex: 1 1 0;
+  }
+}

@@ -165,6 +165,53 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
     assert.equal(reReviewed.burn_score, 9.5);
     assert.equal(reReviewed.created_at, firstWritten);
 
+    // Trichomes: cloudy is whatever clear and amber leave, and unknown choices are dropped
+    assert.equal(reReviewed.trichomes, null);
+    const reviewBody = {
+      batch_id: batch.id,
+      overall_rating: 9,
+      flavor_score: 10,
+      potency_score: 9,
+      smoothness_score: 9,
+      bag_appeal_score: 8,
+      value_score: 9,
+      effects: [],
+      aromas: [],
+      flavors: [],
+      negatives: [],
+      would_buy_again: true,
+      notes: "",
+    };
+    const withTrichomes = db.upsertReview({
+      ...reviewBody,
+      trichomes: { ratio: { clear: 10, cloudy: 999, amber: 20 }, heads: "intact", coverage: "nope", head_size: "large" },
+    });
+    assert.deepEqual(withTrichomes.trichomes, {
+      ratio: { clear: 10, cloudy: 70, amber: 20 },
+      heads: "intact",
+      coverage: "",
+      head_size: "large",
+    });
+    assert.deepEqual(db.getBatch(batch.id).review.trichomes, withTrichomes.trichomes);
+    // An older client that sends no trichomes leaves them alone; an explicit null clears them
+    assert.deepEqual(db.upsertReview(reviewBody).trichomes, withTrichomes.trichomes);
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: 80, amber: 40 } } }).trichomes,
+      null,
+    );
+    db.upsertReview({ ...reviewBody, trichomes: withTrichomes.trichomes });
+    assert.equal(db.upsertReview({ ...reviewBody, trichomes: null }).trichomes, null);
+    assert.equal(db.getBatch(batch.id).review.trichomes, null);
+    db.upsertReview({
+      ...reviewBody,
+      burn_score: 9.5,
+      effects: ["Relaxed", "Euphoric"],
+      aromas: ["Garlic / Funk"],
+      flavors: ["Gassy", "Garlic / Funk"],
+      negatives: ["Dry Mouth"],
+      notes: "Loud funk out of the jar.",
+    });
+
     // Quick check-ins: many per jar. A reviewed batch counts once, by its review.
     assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 11 }), /1 to 10/);
     assert.throws(() => db.addCheckin({ batch_id: "nope", overall_rating: 8 }), /not found/i);
@@ -3084,6 +3131,51 @@ test("a database from before the cartridge type gains the column when it is open
       photos: [],
     });
     assert.equal(cart.cart_type, "510");
+  } finally {
+    db.close();
+  }
+});
+
+test("a database from before trichomes gains the column when it is opened", () => {
+  const dir = makeTempDir();
+  const dbPath = path.join(dir, "old.db");
+  let db = new TerpDatabase(dbPath);
+  try {
+    const batch = db.createBatch({
+      strain_name: "Tropicana Cookies",
+      strain_type: "hybrid",
+      sativa_pct: 50,
+      lineage: "",
+      category: "flower",
+      purchase_date: "2026-11-01",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 35,
+      terpenes: [],
+      photos: [],
+    });
+    // Put the file back to how the previous release left it: schema version 8, no trichomes_json
+    db.db.exec("ALTER TABLE reviews DROP COLUMN trichomes_json; PRAGMA user_version = 8;");
+    db.close();
+    db = new TerpDatabase(dbPath);
+    const saved = db.upsertReview({
+      batch_id: batch.id,
+      overall_rating: 8,
+      flavor_score: 0,
+      potency_score: 0,
+      smoothness_score: 0,
+      bag_appeal_score: 0,
+      value_score: 0,
+      effects: [],
+      aromas: [],
+      flavors: [],
+      negatives: [],
+      trichomes: { ratio: { clear: 15, amber: 20 }, heads: "intact" },
+      would_buy_again: true,
+      notes: "",
+    });
+    assert.deepEqual(saved.trichomes.ratio, { clear: 15, cloudy: 65, amber: 20 });
+    assert.equal(db.getBatch(batch.id).review.trichomes.heads, "intact");
   } finally {
     db.close();
   }

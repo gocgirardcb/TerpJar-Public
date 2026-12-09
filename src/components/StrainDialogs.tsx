@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useImperativeHandle, useMemo, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import type { RebuyTier, StrainReviewInput, StrainSummary } from "../types/domain";
 import {
   EFFECT_TAGS,
@@ -14,6 +14,7 @@ import { profileOf, strainNoteTags } from "../tasting";
 import { Dialog, DlgSection, Field } from "./Dialog";
 import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
+import { STRAIN_STEPS, StepBar, StepNav, type StrainStep } from "./ReviewSteps";
 import { TerpFingerprint } from "./TerpFingerprint";
 
 const STRAIN_SCORE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -367,10 +368,15 @@ export type StrainReviewEditorState = ReturnType<typeof useStrainReviewEditor>;
 export function StrainReviewFooter({
   editor,
   onCancel,
+  stepIndex,
+  onStep,
 }: {
   editor: StrainReviewEditorState;
   onCancel: () => void;
+  stepIndex?: number;
+  onStep?: (index: number) => void;
 }) {
+  const lastStep = stepIndex === undefined || stepIndex >= STRAIN_STEPS.length - 1;
   if (editor.confirmRemove) {
     return (
       <>
@@ -416,7 +422,10 @@ export function StrainReviewFooter({
       <button type="button" className="btn" onClick={onCancel}>
         {t("Cancel")}
       </button>
-      <button type="submit" className="btn btn-primary" disabled={editor.busy}>
+      {stepIndex !== undefined && onStep && (
+        <StepNav count={STRAIN_STEPS.length} index={stepIndex} onGo={onStep} />
+      )}
+      <button type="submit" className={`btn ${lastStep ? "btn-primary" : ""}`} disabled={editor.busy}>
         {editor.busy ? t("Saving…") : editor.rev ? t("Save strain review") : t("Add strain review")}
       </button>
     </>
@@ -427,11 +436,24 @@ export function StrainReviewBody({
   summary,
   editor,
   onOpenBatch,
+  step,
 }: {
   summary: StrainSummary;
   editor: StrainReviewEditorState;
   onOpenBatch?: (batchId: string) => void;
+  /** Shows one step of the review at a time. */
+  step?: StrainStep;
 }) {
+  const on = (s: StrainStep) => step === undefined || step === s;
+  // In steps the step bar already says what is asked, so the numbered headings go
+  const Sec = ({ n, title, children }: { n: string; title: string; children: ReactNode }) =>
+    step === undefined ? (
+      <DlgSection n={n} title={title}>
+        {children}
+      </DlgSection>
+    ) : (
+      <div className="rv-step-pane">{children}</div>
+    );
   const clockModel = useMemo(() => strainClock(summary.batches), [summary.batches]);
   const terps = useMemo(
     () =>
@@ -449,6 +471,7 @@ export function StrainReviewBody({
 
   return (
     <>
+      {on("palate") && (
       <section className="sr-dossier">
         <div className="sr-dossier-clock">
           <TerpFingerprint model={clockModel} size={84} labels={false} weight />
@@ -512,7 +535,10 @@ export function StrainReviewBody({
           )}
         </div>
       </section>
+      )}
 
+      {on("score") && (
+      <>
       <section className="overall">
         <div className="overall-figure">
           <span className="overall-n num">{editor.score.toFixed(1)}</span>
@@ -549,8 +575,11 @@ export function StrainReviewBody({
           ))}
         </div>
       </section>
+      </>
+      )}
 
-      <DlgSection n="01" title={t("Verdict & time of day")}>
+      {on("score") && Sec({ n: "01", title: t("Verdict & time of day"), children: (
+        <>
         <div className="sr-tiers" role="radiogroup" aria-label={t("Rebuy tier")}>
           {REBUY_TIER_ORDER.map((tier) => {
             const info = REBUY_TIER_LABELS[tier];
@@ -589,9 +618,11 @@ export function StrainReviewBody({
             })}
           </div>
         </div>
-      </DlgSection>
+        </>
+      ) })}
 
-      <DlgSection n="02" title={t("Signature palate")}>
+      {on("palate") && Sec({ n: "02", title: t("Signature palate"), children: (
+        <>
         <div className="fld-head-row">
           <span className="fld-label">{t("Signature aroma")}</span>
           <span className="fld-head-actions">
@@ -642,9 +673,11 @@ export function StrainReviewBody({
           </span>
         </div>
         <FlavorDrawer selected={editor.flavors} onChange={editor.setFlavors} terpenes={terps} />
-      </DlgSection>
+        </>
+      ) })}
 
-      <DlgSection n="03" title={t("Effects & downsides")}>
+      {on("effects") && Sec({ n: "03", title: t("Effects & downsides"), children: (
+        <>
         <span className="fld-label">{t("Effects")}</span>
         <div className="chips">
           {EFFECT_TAGS.map((tag) => {
@@ -681,9 +714,11 @@ export function StrainReviewBody({
             );
           })}
         </div>
-      </DlgSection>
+        </>
+      ) })}
 
-      <DlgSection n="04" title={t("Overall impression")}>
+      {on("note") && Sec({ n: "04", title: t("Overall impression"), children: (
+        <>
         <label className="fld-label" htmlFor="sr-notes">
           {t("What you think of {name}", { name: summary.strain.name })}
         </label>
@@ -695,7 +730,8 @@ export function StrainReviewBody({
           value={editor.notes}
           onChange={(e) => editor.setNotes(e.target.value)}
         />
-      </DlgSection>
+        </>
+      ) })}
     </>
   );
 }
@@ -722,7 +758,9 @@ export function StrainReviewPanel({
   onOpenBatch,
   onStateChange,
   panelRef,
+  step,
 }: {
+  step?: StrainStep;
   summary: StrainSummary;
   onSave: (review: StrainReviewInput | null) => Promise<void>;
   onClose: () => void;
@@ -749,7 +787,7 @@ export function StrainReviewPanel({
     confirmDelete: () => void editor.run(null),
   }));
 
-  return <StrainReviewBody summary={summary} editor={editor} onOpenBatch={onOpenBatch} />;
+  return <StrainReviewBody summary={summary} editor={editor} onOpenBatch={onOpenBatch} step={step} />;
 }
 
 interface StrainReviewModalProps {
@@ -766,6 +804,7 @@ export function StrainReviewModal({
   onSave,
 }: StrainReviewModalProps) {
   const editor = useStrainReviewEditor({ summary, onSave, onClose });
+  const [stepIndex, setStepIndex] = useState(0);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -782,9 +821,10 @@ export function StrainReviewModal({
       isDirty={() => editor.dirty}
       dirtyMessage={t("Discard this strain review?")}
       onClose={onClose}
-      footer={<StrainReviewFooter editor={editor} onCancel={onClose} />}
+      footer={<StrainReviewFooter editor={editor} onCancel={onClose} stepIndex={stepIndex} onStep={setStepIndex} />}
     >
-      <StrainReviewBody summary={summary} editor={editor} />
+      <StepBar steps={STRAIN_STEPS} index={stepIndex} onGo={setStepIndex} />
+      <StrainReviewBody summary={summary} editor={editor} step={STRAIN_STEPS[stepIndex].key} />
     </Dialog>
   );
 }

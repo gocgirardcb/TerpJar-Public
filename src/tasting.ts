@@ -5,6 +5,7 @@ import type {
   SeshMoment,
   StrainSummary,
   TerpeneEntry,
+  TrichomeCheck,
 } from "./types/domain";
 import { parseTagSelection } from "./types/domain";
 import { strainClock } from "./clock";
@@ -42,6 +43,7 @@ export interface TastingEntry {
   effects: string[];
   negatives: string[];
   wouldBuyAgain?: boolean;
+  trichomes?: TrichomeCheck | null;
   budFlaws?: string[];
   method?: string;
   setupNote?: string;
@@ -138,6 +140,7 @@ export function entriesOf(batch: Batch): TastingEntry[] {
       effects: r.effects,
       negatives: r.negatives,
       wouldBuyAgain: r.would_buy_again,
+      trichomes: r.trichomes ?? null,
       note: r.notes,
       trend: "",
     });

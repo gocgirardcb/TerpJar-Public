@@ -21,6 +21,7 @@ import {
   formatMoney,
   formatStrainTypeLabel,
   isConditionTag,
+  trichomeSummary,
 } from "../types/domain";
 import { TerpFingerprint, terpColorVar } from "../components/TerpFingerprint";
 import { PhotoThumb } from "../components/PhotoThumb";
@@ -1276,7 +1277,7 @@ function JournalLogSection({
   ) => void;
 }) {
   const [filter, setFilter] = useState<JournalFilter>("all");
-  const [composer, setComposer] = useState<"none" | "sesh" | "nose" | "note">("none");
+  const [composer, setComposer] = useState<"none" | "nose" | "note">("none");
 
   const defaultBatch = scoped ?? batches[0] ?? null;
   const [noseBatchId, setNoseBatchId] = useState<string>(defaultBatch?.id ?? "");
@@ -1382,15 +1383,6 @@ function JournalLogSection({
           <small>{scoped ? buyLabel(scoped) : counts.all ? t("every review, sesh, first impression & note") : ""}</small>
         </div>
         <div className="jlog-actions">
-          {defaultBatch && (
-            <button
-              type="button"
-              className={`btn btn-sm ${composer === "sesh" ? "btn-primary" : ""}`}
-              onClick={() => setComposer((c) => (c === "sesh" ? "none" : "sesh"))}
-            >
-              {t("+ Live sesh")}
-            </button>
-          )}
           {targetReviewBatch && (
             <button
               type="button"
@@ -1423,23 +1415,6 @@ function JournalLogSection({
           </button>
         </div>
       </div>
-
-      {composer === "sesh" && defaultBatch && (
-        <div className="jlog-composer">
-          <CheckInForm
-            key={`inline-sesh-${defaultBatch.id}`}
-            batch={defaultBatch}
-            batches={batches}
-            settings={settings}
-            onSave={actions.addCheckin}
-            onCancel={() => setComposer("none")}
-            onFullReview={() => {
-              setComposer("none");
-              onOpenReview(defaultBatch, { mode: "batch", createNew: Boolean(defaultBatch.review) });
-            }}
-          />
-        </div>
-      )}
 
       {composer === "nose" && targetNoseBatch && (
         <div
@@ -1604,7 +1579,7 @@ function JournalLogSection({
       {filteredEntries.length === 0 ? (
         <p className="lib-fine">
           {entries.length === 0
-            ? t("No tasting entries or notes yet. Log a Live sesh, Batch review, First impression, or Note above.")
+            ? t("No tasting entries or notes yet. Log a Batch review, First impression, or Note above.")
             : t("No entries match this filter.")}
         </p>
       ) : (
@@ -2021,6 +1996,7 @@ function JournalEntryRow({
           <GroupedTagLine label={t("Aroma")} tags={tt.aromas} />
           <GroupedTagLine label={t("Taste")} tags={tt.tastes} />
           <TagLine label={t("Effects")} tags={tt.effects} />
+          <TagLine label={t("Trichomes")} tags={trichomeSummary(tt.trichomes)} />
           <TagLine label={t("Condition")} tags={tt.budFlaws ?? []} />
           <TagLine label={t("Downsides")} tags={tt.negatives} />
         </div>

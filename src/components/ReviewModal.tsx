@@ -8,6 +8,7 @@ import type {
   Review,
   StrainReviewInput,
   StrainSummary,
+  TrichomeCheck,
   UpdateCheckInInput,
   UpsertReviewInput,
 } from "../types/domain";
@@ -20,6 +21,7 @@ import {
   formatConcentrateKind,
   hasConcentrateKind,
   isConditionTag,
+  trichomeCheckOrNull,
 } from "../types/domain";
 import { t } from "../i18n";
 import { entriesOf } from "../tasting";
@@ -33,14 +35,15 @@ import {
 import { Dialog } from "./Dialog";
 import { FlavorDrawer } from "./FlavorDrawer";
 import { shortDate } from "./JarParts";
+import { SESH_STEPS, STRAIN_STEPS, StepBar, StepNav, batchStepsFor } from "./ReviewSteps";
 import {
   StrainReviewPanel,
   type StrainReviewPanelHandle,
   type StrainReviewPanelState,
 } from "./StrainDialogs";
+import { EMPTY_TRICHOMES, TrichomeStep } from "./TrichomeStep";
 
 export type ReviewDialogMode = "sesh" | "batch" | "strain";
-type BatchInnerTab = "scorecard" | "palate" | "effects";
 
 // Presets fill the free-text label, so they are written in the language of the page.
 const CHECKPOINT_PRESETS = [t("Fresh crack"), t("Mid jar"), t("2 weeks cured"), t("Bottom of jar"), t("Revisit")];
@@ -190,6 +193,8 @@ function computeAxisAverage(scores: number[]): number | null {
 
 interface ReviewModalProps {
   initialMode?: ReviewDialogMode;
+  /** Step to open on. */
+  initialStep?: number;
   batch?: Batch | null;
   batches?: Batch[];
   strains?: StrainSummary[];
@@ -216,6 +221,7 @@ interface ReviewModalProps {
 
 export function ReviewModal({
   initialMode,
+  initialStep = 0,
   batch,
   batches: batchesProp,
   strains = [],
@@ -270,7 +276,8 @@ export function ReviewModal({
   }, [orderedBatches, batch, editingCheckin, initialMix, initialStrainId, strains]);
 
   const [mode, setMode] = useState<ReviewDialogMode>(
-    () => initialMode ?? (editingCheckin ? "sesh" : "batch"),
+    // New live seshes are gone; the sesh form only opens to edit one logged earlier
+    () => (editingCheckin ? initialMode ?? "sesh" : initialMode === "strain" ? "strain" : "batch"),
   );
   const [selectedBatchId, setSelectedBatchId] = useState<string>(initialBatch?.id ?? "");
   const [selectedStrainId, setSelectedStrainId] = useState<string>(
@@ -305,7 +312,32 @@ export function ReviewModal({
   const firstNoseForBatch = (b: Batch | null) =>
     b ? entriesOf(b).filter((e) => e.kind === "nose" && e.aromas.length > 0).at(-1) ?? null : null;
 
-  const [innerTab, setInnerTab] = useState<BatchInnerTab>("scorecard");
+  const [trichomes, setTrichomes] = useState<TrichomeCheck>(() => initialRev?.trichomes ?? EMPTY_TRICHOMES);
+  // Asked for flower; still shown on another kind of jar whose review already has some
+  const batchSteps = useMemo(
+    () => batchStepsFor((selectedBatch?.category ?? "flower") === "flower" || trichomeCheckOrNull(trichomes) != null),
+    [selectedBatch, trichomes],
+  );
+
+  // Each kind of review remembers its own step
+  const [stepByMode, setStepByMode] = useState<Record<ReviewDialogMode, number>>(() => ({
+    sesh: 0,
+    batch: 0,
+    strain: 0,
+    [mode]: initialStep,
+  }));
+  const steps = mode === "sesh" ? SESH_STEPS : mode === "strain" ? STRAIN_STEPS : batchSteps;
+  const stepIndex = Math.min(Math.max(0, stepByMode[mode]), steps.length - 1);
+  const lastStep = stepIndex === steps.length - 1;
+  const batchStep = batchSteps[Math.min(Math.max(0, stepByMode.batch), batchSteps.length - 1)].key;
+  const topRef = useRef<HTMLSpanElement>(null);
+  function goStep(index: number) {
+    setStepByMode((prev) => ({ ...prev, [mode]: Math.min(Math.max(0, index), steps.length - 1) }));
+    topRef.current?.closest(".dlg-body")?.scrollTo({ top: 0 });
+  }
+  const stepBar = <StepBar steps={steps} index={stepIndex} onGo={goStep} />;
+  const stepNav = <StepNav count={steps.length} index={stepIndex} onGo={goStep} />;
+  const saveClass = `btn ${lastStep ? "btn-primary" : ""}`;
   const [label, setLabel] = useState(() => initialRev?.label ?? "");
   const [flavor, setFlavor] = useState(() => initialRev?.flavor_score ?? 0);
   const [potency, setPotency] = useState(() => initialRev?.potency_score ?? 0);
@@ -357,6 +389,7 @@ export function ReviewModal({
       initialRev?.negatives ?? initialBatch?.bud_flaws ?? [],
       initialRev?.would_buy_again ?? true,
       initialRev?.notes ?? "",
+      initialRev?.trichomes ?? EMPTY_TRICHOMES,
     ]),
   );
 
@@ -384,6 +417,7 @@ export function ReviewModal({
     negatives,
     wouldBuyAgain,
     notes,
+    trichomes,
   ]);
   const batchDirty = batchSnapshot !== initialBatchSnap.current;
 
@@ -420,6 +454,7 @@ export function ReviewModal({
     const nextNegs = rev?.negatives ?? b?.bud_flaws ?? [];
     const nextRebuy = rev?.would_buy_again ?? true;
     const nextNotes = rev?.notes ?? "";
+    const nextTrichomes = rev?.trichomes ?? EMPTY_TRICHOMES;
 
     setLabel(nextLabel);
     setFlavor(f);
@@ -436,6 +471,7 @@ export function ReviewModal({
     setNegatives(nextNegs);
     setWouldBuyAgain(nextRebuy);
     setNotes(nextNotes);
+    setTrichomes(nextTrichomes);
     initialBatchSnap.current = JSON.stringify([
       asNew ? "new" : rev?.id ?? "new",
       nextLabel,
@@ -452,6 +488,7 @@ export function ReviewModal({
       nextNegs,
       nextRebuy,
       nextNotes,
+      nextTrichomes,
     ]);
     return true;
   }
@@ -539,6 +576,7 @@ export function ReviewModal({
         aromas,
         flavors,
         negatives,
+        trichomes: trichomeCheckOrNull(trichomes),
         would_buy_again: wouldBuyAgain,
         notes: notes.trim(),
       });
@@ -563,6 +601,8 @@ export function ReviewModal({
   }
 
   const firstNose = activeRev ? null : firstNoseForBatch(selectedBatch);
+  // Kept in view on later reviews too: what the jar smelled like the day it was bought
+  const boughtNose = firstNoseForBatch(selectedBatch);
   const category = selectedBatch?.category ?? "flower";
   const isEdible = category === "edible";
   const isCart = category === "cart";
@@ -617,6 +657,7 @@ export function ReviewModal({
 
   const modeTabs = (
     <div className="rv-mode-tabs" role="tablist" aria-label={t("Review type")} onKeyDown={handleTabListKeyDown}>
+      {editingCheckin && (
       <button
         type="button"
         role="tab"
@@ -627,6 +668,7 @@ export function ReviewModal({
       >
         {t("Live sesh")}
       </button>
+      )}
       <button
         type="button"
         role="tab"
@@ -691,7 +733,8 @@ export function ReviewModal({
           <button type="button" className="btn" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={seshState.busy || !selectedBatch}>
+          {stepNav}
+          <button type="submit" className={saveClass} disabled={seshState.busy || !selectedBatch}>
             {seshState.busy ? t("Saving…") : seshState.isEditing ? t("Save sesh") : t("Save live sesh")}
           </button>
         </>
@@ -744,7 +787,8 @@ export function ReviewModal({
           <button type="button" className="btn" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={strainState.busy || !selectedStrain}>
+          {stepNav}
+          <button type="submit" className={saveClass} disabled={strainState.busy || !selectedStrain}>
             {strainState.busy ? t("Saving…") : strainState.hasReview ? t("Save strain review") : t("Add strain review")}
           </button>
         </>
@@ -801,7 +845,8 @@ export function ReviewModal({
         <button type="button" className="btn" onClick={onClose}>
           {t("Cancel")}
         </button>
-        <button type="submit" className="btn btn-primary" disabled={busy || !selectedBatch}>
+        {stepNav}
+        <button type="submit" className={saveClass} disabled={busy || !selectedBatch}>
           {busy ? t("Saving…") : creatingNew || !activeRev ? t("Add batch review") : t("Save changes")}
         </button>
       </>
@@ -829,8 +874,10 @@ export function ReviewModal({
       onClose={onClose}
       footer={renderFooter()}
     >
+      <span ref={topRef} hidden />
       {(mode === "sesh" || visited.sesh) && (
         <div style={{ display: mode === "sesh" ? "contents" : "none" }}>
+        {mode === "sesh" && stepBar}
         <CheckInForm
           key={`${selectedBatch?.id ?? "none"}-${editingCheckin?.id ?? "new"}`}
           batch={selectedBatch ?? undefined}
@@ -846,6 +893,7 @@ export function ReviewModal({
           onLogHitAndSave={onLogHitAndCheckin}
           onCancel={onClose}
           hideFooter
+          step={SESH_STEPS[Math.min(Math.max(0, stepByMode.sesh), SESH_STEPS.length - 1)].key}
           onStateChange={setSeshState}
           formRef={seshFormRef}
         />
@@ -874,8 +922,10 @@ export function ReviewModal({
               </select>
             </div>
           )}
+          {mode === "strain" && stepBar}
           <StrainReviewPanel
             key={selectedStrain.strain.id}
+            step={STRAIN_STEPS[Math.min(Math.max(0, stepByMode.strain), STRAIN_STEPS.length - 1)].key}
             summary={selectedStrain}
             onSave={(r) => onSaveStrainReview(selectedStrain, r)}
             onClose={onClose}
@@ -939,46 +989,9 @@ export function ReviewModal({
             </div>
           )}
 
-          <div className="rv-inner-tabs" role="tablist" aria-label={t("Batch review sections")} onKeyDown={handleTabListKeyDown}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "scorecard"}
-              tabIndex={innerTab === "scorecard" ? 0 : -1}
-              className={`rv-inner-tab ${innerTab === "scorecard" ? "active" : ""}`}
-              onClick={() => setInnerTab("scorecard")}
-            >
-              01 {t("Scorecard & verdict")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "palate"}
-              tabIndex={innerTab === "palate" ? 0 : -1}
-              className={`rv-inner-tab ${innerTab === "palate" ? "active" : ""}`}
-              onClick={() => setInnerTab("palate")}
-            >
-              02 {t("Aroma & taste")}
-              {(aromas.length > 0 || flavors.length > 0) && (
-                <span className="rv-tab-badge num">{aromas.length + flavors.length}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={innerTab === "effects"}
-              tabIndex={innerTab === "effects" ? 0 : -1}
-              className={`rv-inner-tab ${innerTab === "effects" ? "active" : ""}`}
-              onClick={() => setInnerTab("effects")}
-            >
-              03 {t("Condition & effects")}
-              {(effects.length > 0 || negatives.length > 0) && (
-                <span className="rv-tab-badge num">{effects.length + negatives.length}</span>
-              )}
-            </button>
-          </div>
+          {stepBar}
 
-          {innerTab === "scorecard" && (
+          {batchStep === "score" && (
             <>
               <section className="overall">
                 <div className="overall-figure">
@@ -996,7 +1009,7 @@ export function ReviewModal({
                       {t("Manual score · use rated axes average ({avg})", { avg: average.toFixed(1) })}
                     </button>
                   ) : average != null ? (
-                    <span>{t("Averaged from the rated axes below. Tap any overall step to override.")}</span>
+                    <span>{t("Averaged from the axes you rated. Tap any overall step to override.")}</span>
                   ) : (
                     <span>{t("Overall verdict for this review. Sub-scores below are optional.")}</span>
                   )}
@@ -1049,6 +1062,12 @@ export function ReviewModal({
                 </div>
               </div>
 
+            </>
+          )}
+
+          {batchStep === "trichomes" && <TrichomeStep value={trichomes} onChange={setTrichomes} />}
+
+          {batchStep === "scorecard" && (
               <div className="rv-axes-box">
                 <div className="fld-head-row">
                   <span className="fld-label">{t("Optional scorecard axes")}</span>
@@ -1127,7 +1146,9 @@ export function ReviewModal({
                   />
                 </div>
               </div>
+          )}
 
+          {batchStep === "score" && (
               <div className="verdict-row">
                 <span className="fld-label">{t("Would you buy this batch again?")}</span>
                 <div className="segmented" role="radiogroup" aria-label={t("Would buy again")}>
@@ -1150,7 +1171,10 @@ export function ReviewModal({
                   ))}
                 </div>
               </div>
+          )}
 
+          {batchStep === "note" && (
+            <>
               <label className="fld-label" htmlFor="rv-notes">
                 {t("Tasting & cure notes")}
               </label>
@@ -1173,7 +1197,7 @@ export function ReviewModal({
             </>
           )}
 
-          {innerTab === "palate" && (
+          {batchStep === "palate" && (
             <div className="rv-tab-pane">
               {(!isEdible || selectedBatch.terpenes.length > 0 || aromas.length > 0) && (
                 <>
@@ -1189,6 +1213,14 @@ export function ReviewModal({
                     <p className="fld-hint">
                       {t("Started from your first impression on {date}. Update it if the jar evolved.", {
                         date: shortDate(firstNose.date),
+                      })}
+                    </p>
+                  )}
+                  {!firstNose && boughtNose && (
+                    <p className="fld-hint">
+                      {t("First impression on {date}: {tags}", {
+                        date: shortDate(boughtNose.date),
+                        tags: boughtNose.aromas.map((tag) => t(tag)).join(", "),
                       })}
                     </p>
                   )}
@@ -1215,7 +1247,7 @@ export function ReviewModal({
             </div>
           )}
 
-          {innerTab === "effects" && (
+          {batchStep === "effects" && (
             <div className="rv-tab-pane">
               <div className="rv-effect-group">
                 <span className="fld-label">{t("Effects felt")}</span>

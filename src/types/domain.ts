@@ -265,6 +265,74 @@ export interface StrainReviewInput {
   notes: string;
 }
 
+export type TrichomeHeads = "intact" | "some_lost" | "mostly_lost";
+export type TrichomeCoverage = "sparse" | "average" | "frosty";
+export type TrichomeHeadSize = "small" | "medium" | "large";
+
+/** Share of heads at each stage, whole percents that total 100. */
+export interface TrichomeRatio {
+  clear: number;
+  cloudy: number;
+  amber: number;
+}
+
+/** What the trichomes looked like up close. Every part is optional. */
+export interface TrichomeCheck {
+  /** Null when the maturity split wasn't looked at. */
+  ratio: TrichomeRatio | null;
+  heads: TrichomeHeads | "";
+  coverage: TrichomeCoverage | "";
+  head_size: TrichomeHeadSize | "";
+}
+
+export const TRICHOME_HEADS: readonly [TrichomeHeads, string][] = [
+  ["intact", t("Intact")],
+  ["some_lost", t("Some knocked off")],
+  ["mostly_lost", t("Mostly gone")],
+];
+
+export const TRICHOME_COVERAGE: readonly [TrichomeCoverage, string][] = [
+  ["sparse", t("Sparse")],
+  ["average", t("Average")],
+  ["frosty", t("Frosty")],
+];
+
+export const TRICHOME_HEAD_SIZES: readonly [TrichomeHeadSize, string][] = [
+  ["small", t("Small")],
+  ["medium", t("Medium")],
+  ["large", t("Bulbous")],
+];
+
+/** Null when nothing at all was recorded. */
+export function trichomeCheckOrNull(tc: TrichomeCheck | null | undefined): TrichomeCheck | null {
+  return tc && (tc.ratio || tc.heads || tc.coverage || tc.head_size) ? tc : null;
+}
+
+/** A trichome check as short phrases, ready to show: the split first, then the other findings. */
+export function trichomeSummary(tc: TrichomeCheck | null | undefined): string[] {
+  if (!tc) return [];
+  const out: string[] = [];
+  if (tc.ratio) {
+    const { clear, cloudy, amber } = tc.ratio;
+    out.push(
+      [
+        clear > 0 ? t("{n}% clear", { n: clear }) : "",
+        cloudy > 0 ? t("{n}% cloudy", { n: cloudy }) : "",
+        amber > 0 ? t("{n}% amber", { n: amber }) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    );
+  }
+  const heads = TRICHOME_HEADS.find(([k]) => k === tc.heads)?.[1];
+  if (heads) out.push(t("Heads: {v}", { v: heads.toLowerCase() }));
+  const coverage = TRICHOME_COVERAGE.find(([k]) => k === tc.coverage)?.[1];
+  if (coverage) out.push(t("Coverage: {v}", { v: coverage.toLowerCase() }));
+  const size = TRICHOME_HEAD_SIZES.find(([k]) => k === tc.head_size)?.[1];
+  if (size) out.push(t("Head size: {v}", { v: size.toLowerCase() }));
+  return out;
+}
+
 export interface Review {
   id: string;
   batch_id: string;
@@ -282,6 +350,8 @@ export interface Review {
   /** Taste on the inhale and exhale. */
   flavors: string[];
   negatives: string[];
+  /** What the trichomes looked like; null when not recorded. */
+  trichomes?: TrichomeCheck | null;
   would_buy_again: boolean;
   notes: string;
   created_at: string;
@@ -502,6 +572,8 @@ export interface UpsertReviewInput {
   aromas: string[];
   flavors: string[];
   negatives: string[];
+  /** Null clears it; left out, the review keeps what it had. */
+  trichomes?: TrichomeCheck | null;
   would_buy_again: boolean;
   notes: string;
 }
