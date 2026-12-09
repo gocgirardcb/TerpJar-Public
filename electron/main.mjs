@@ -22,6 +22,7 @@ import {
 } from "./db.mjs";
 import { PhotoStore } from "./photos.mjs";
 import { importBackupJson } from "./backup.mjs";
+import { shiftSampleBundle } from "./sampleShift.mjs";
 import {
   LocalRemoteServer,
   TERPJAR_HTTPS_PORT,
@@ -770,52 +771,7 @@ function registerIpc() {
     const raw = fs.readFileSync(SAMPLE_JSON_PATH, "utf8");
     let jsonToImport = raw;
     try {
-      const bundle = JSON.parse(raw);
-      const exportedMs = Date.parse(bundle?.exported_at || "");
-      const deltaMs = Number.isFinite(exportedMs) ? Date.now() - exportedMs : 0;
-      if (Math.abs(deltaMs) > 12 * 3600 * 1000) {
-        const deltaDays = Math.round(deltaMs / 86_400_000);
-        const shiftYmd = (s) => {
-          if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-          const d = new Date(`${s}T12:00:00`);
-          if (Number.isNaN(d.getTime())) return s;
-          d.setDate(d.getDate() + deltaDays);
-          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-        };
-        const shiftIso = (s) => {
-          if (typeof s !== "string" || !s) return s;
-          const t = Date.parse(s);
-          return Number.isFinite(t) ? new Date(t + deltaMs).toISOString() : s;
-        };
-        bundle.exported_at = new Date().toISOString();
-        for (const st of bundle.strains ?? []) {
-          st.created_at = shiftIso(st.created_at);
-          if (st.review) st.review.updated_at = shiftIso(st.review.updated_at);
-        }
-        for (const b of bundle.batches ?? []) {
-          b.purchase_date = shiftYmd(b.purchase_date);
-          b.harvest_date = shiftYmd(b.harvest_date);
-          b.created_at = shiftIso(b.created_at);
-          if (b.review) {
-            b.review.created_at = shiftIso(b.review.created_at);
-            b.review.updated_at = shiftIso(b.review.updated_at);
-          }
-          for (const r of b.reviews ?? []) {
-            r.created_at = shiftIso(r.created_at);
-            r.updated_at = shiftIso(r.updated_at);
-          }
-          for (const c of b.checkins ?? []) {
-            c.created_at = shiftIso(c.created_at);
-            if (c.updated_at) c.updated_at = shiftIso(c.updated_at);
-          }
-        }
-        for (const n of bundle.notes ?? []) {
-          n.created_at = shiftIso(n.created_at);
-          n.updated_at = shiftIso(n.updated_at);
-        }
-        for (const h of bundle.hits ?? []) h.logged_at = shiftIso(h.logged_at);
-        jsonToImport = JSON.stringify(bundle);
-      }
+      jsonToImport = JSON.stringify(shiftSampleBundle(JSON.parse(raw)));
     } catch {
       jsonToImport = raw;
     }

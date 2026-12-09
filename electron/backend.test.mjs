@@ -9,6 +9,7 @@ import test from "node:test";
 import { TerpDatabase, canonicalTerpeneName } from "./db.mjs";
 import { PhotoStore } from "./photos.mjs";
 import { LocalRemoteServer } from "./server.mjs";
+import { shiftSampleBundle } from "./sampleShift.mjs";
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "terpjar-test-"));
@@ -3230,5 +3231,85 @@ test("restoring a backup never leaves blank pictures, and photos come back once 
   } finally {
     dbA.close();
     dbB.close();
+  }
+});
+
+test("sample pack dates move by whole days and keep their time of day", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 9).toISOString(),
+    batches: [{ purchase_date: "2026-02-20", harvest_date: "2026-01-15", created_at: local(2026, 2, 20, 16, 30).toISOString() }],
+    hits: [
+      { id: "old", logged_at: local(2026, 2, 27, 21, 15).toISOString() },
+      { id: "today-early", logged_at: local(2026, 3, 1, 8, 0).toISOString() },
+      { id: "mix-a", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "mix-b", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "today-late", logged_at: local(2026, 3, 1, 22, 30).toISOString() },
+    ],
+  };
+  // Loaded ten days later, at two in the afternoon
+  const now = local(2026, 3, 11, 14, 0);
+  shiftSampleBundle(bundle, now);
+  const at = (id) => new Date(bundle.hits.find((h) => h.id === id).logged_at);
+
+  assert.equal(bundle.batches[0].purchase_date, "2026-03-02");
+  assert.equal(bundle.batches[0].harvest_date, "2026-01-25");
+  assert.equal(new Date(bundle.batches[0].created_at).getHours(), 16);
+  // An evening session two days before the pack was built is still at 21:15
+  assert.deepEqual([at("old").getDate(), at("old").getHours(), at("old").getMinutes()], [9, 21, 15]);
+  assert.deepEqual([at("today-early").getDate(), at("today-early").getHours()], [11, 8]);
+  // Tonight's sessions haven't happened yet: they land just before now, in order
+  assert.ok(at("mix-a") < now && at("today-late") < now);
+  assert.equal(at("mix-a").getTime(), at("mix-b").getTime());
+  assert.ok(at("mix-a") < at("today-late"));
+  assert.ok(now - at("mix-a") <= 2 * 3600_000);
+});
+
+test("a sample pack loaded in the morning has no sessions crammed in before breakfast", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 23).toISOString(),
+    batches: [
+      { id: "old-jar", created_at: local(2026, 2, 1, 16).toISOString() },
+      { id: "new-jar", created_at: local(2026, 2, 26, 16).toISOString() },
+    ],
+    hits: [
+      { id: "a", batch_id: "old-jar", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "b", batch_id: "new-jar", logged_at: local(2026, 3, 1, 21, 30).toISOString() },
+    ],
+  };
+  shiftSampleBundle(bundle, local(2026, 3, 1, 8, 15));
+  const at = (id) => new Date(bundle.hits.find((h) => h.id === id).logged_at);
+  // Tonight's sessions go to the same hour a week back, or to yesterday for a jar bought since
+  assert.deepEqual([at("a").getMonth() + 1, at("a").getDate(), at("a").getHours()], [2, 22, 20]);
+  assert.deepEqual([at("b").getMonth() + 1, at("b").getDate(), at("b").getHours(), at("b").getMinutes()], [2, 28, 21, 30]);
+});
+
+test("the shipped sample pack imports, and its pools hold what the open jars hold", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "sample.db"));
+  try {
+    const raw = fs.readFileSync(new URL("../sample-data/terpjar-sample.json", import.meta.url), "utf8");
+    db.importJson(JSON.stringify(shiftSampleBundle(JSON.parse(raw))));
+    const batches = db.listBatches();
+    const hits = db.listHits(100000);
+    assert.ok(batches.length >= 25 && hits.length >= 400);
+    assert.ok(hits.every((h) => Date.parse(h.logged_at) <= Date.now()), "no session is in the future");
+
+    for (const category of ["flower", "concentrate"]) {
+      const open = batches.filter((b) => b.category === category && b.status === "active");
+      const ids = new Set(open.map((b) => b.id));
+      const bought = open.reduce((s, b) => s + b.initial_amount, 0);
+      const used = hits.filter((h) => ids.has(h.batch_id)).reduce((s, h) => s + h.amount, 0);
+      const pool = db.getPools()[category].remaining_amount;
+      assert.ok(Math.abs(pool - (bought - used)) < 0.05, `${category} pool ${pool} vs ${bought - used}`);
+    }
+    // Every finished flower jar was used up, not just marked empty
+    for (const b of batches.filter((x) => x.category === "flower" && x.status === "empty")) {
+      const used = hits.filter((h) => h.batch_id === b.id).reduce((s, h) => s + h.amount, 0);
+      assert.ok(Math.abs(used - b.initial_amount) < 0.01, `${b.strain_name}: ${used} of ${b.initial_amount}`);
+    }
+  } finally {
+    db.close();
   }
 });

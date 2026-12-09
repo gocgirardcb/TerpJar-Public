@@ -89,7 +89,7 @@
       <h3>2. Explore the Built-In Sample Stash</h3>
       <ol>
         <li>Launch TerpJar and click <strong>Load sample data…</strong> on the empty <strong>Jars</strong> shelf <em>(or in <strong>Settings → Data &amp; backup</strong>)</em>.</li>
-        <li>Explore <strong>15 strains, 24 buys</strong> (Flower, Live Rosin, Carts, Edibles), <strong>21 reviews, Mixes, and 115 hits</strong> shifted to today's date.</li>
+        <li>Explore <strong>19 strains and 30 buys</strong> (Flower, Rosin, Hash, Carts, Edibles), <strong>26 reviews, and about 600 sessions</strong> over five months, with dates moved up to today.</li>
         <li>Ready for your real stash? Click <strong>Settings → Data &amp; backup → Clear all data…</strong> to wipe sample items while keeping your theme &amp; paired phone.</li>
       </ol>
     </td>
