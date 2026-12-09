@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
+import type { Batch, SaveSmellWordInput, SaveTerpeneInput, SmellWord, StrainSummary, TerpeneLayout } from "../types/domain";
 import {
   CLOCK_FAMILIES,
   CLOCK_TERPENES,
@@ -18,7 +18,6 @@ import type { TerpeneStat } from "../tasting";
 import { MIN_JARS, analyzeNose, type TerpeneSmell } from "../nose";
 import {
   ClockCoreSlices,
-  TerpFingerprint,
   arcPath,
   clockGeometry,
   polar as polarAt,
@@ -28,6 +27,7 @@ import { usePrefs } from "../prefs";
 import { TerpeneEditor } from "../components/TerpeneEditor";
 import { FamilyEditor } from "../components/FamilyEditor";
 import { SmellMapEditor } from "../components/SmellMapEditor";
+import { SmellPatterns } from "../components/SmellPatterns";
 import { t, tn, tx } from "../i18n";
 
 const HEAVY_PCT = 0.15;
@@ -35,6 +35,7 @@ const EMPTY_SMELLS: TerpeneSmell[] = [];
 
 interface TerpenesViewProps {
   strains: StrainSummary[];
+  batches?: Batch[];
   smellWords: SmellWord[];
   onOpenStrain: (strainId: string) => void;
   onSaveTerpene: (input: SaveTerpeneInput) => Promise<void>;
@@ -73,6 +74,7 @@ const famSwatch = (color: string) => ({ "--terp": color }) as CSSProperties;
 
 export function TerpenesView({
   strains,
+  batches,
   smellWords,
   onOpenStrain,
   onSaveTerpene,
@@ -154,10 +156,9 @@ export function TerpenesView({
     return { stats: nextStats, leadsByTerp: leads };
   }, [strainClocks]);
 
-  const allBatches = useMemo(() => strains.flatMap((s) => s.batches), [strains]);
+  const allBatches = useMemo(() => batches ?? strains.flatMap((s) => s.batches), [batches, strains]);
   const {
     clocks: smellRollups,
-    underMin: underMinSmells,
     smells: smellsByTerp,
     counts: jarCountsByTerp,
   } = useMemo(() => analyzeNose(allBatches), [allBatches, smellWords]);
@@ -342,6 +343,7 @@ export function TerpenesView({
                   coreR={coreR}
                   sliceStroke={1}
                   colorOn={fingerprintColor}
+                  spokes={[...libModel.spokes, ...libModel.off]}
                 />
               </svg>
 
@@ -382,57 +384,13 @@ export function TerpenesView({
         )}
       </section>
 
-      <section className="tsmells-section">
-        <div className="tsmells-head">
-          <h2 className="tsec-h">{t("What each smell means for you")}</h2>
-          <button type="button" className="btn btn-sm" onClick={() => setSmellEditorOpen(true)}>
-            {t("Edit smell map")}
-          </button>
-        </div>
-        {smellRollups.length === 0 ? (
-          <p className="lib-fine">{t("Note the aroma on three jars and this fills in.")}</p>
-        ) : (
-          <div className="tsmells-grid">
-            {smellRollups.map(({ word, jars, model, best }) => (
-              <figure key={word} className="tsmell-fig">
-                <TerpFingerprint
-                  model={model}
-                  weight
-                  size={120}
-                  detail={{
-                    title: t(word),
-                    subtitle: tn(jars, "average of {n} jar", "average of {n} jars"),
-                    model,
-                    weight: true,
-                  }}
-                />
-                <figcaption>
-                  <b>{t(word)}</b>
-                  <span className="num">
-                    {tn(jars, "{n} jar", "{n} jars")} ·{" "}
-                    {best
-                      ? tn(
-                          best.m,
-                          "{terpene} on {a} of {total}, against {b} of {n} other jar",
-                          "{terpene} on {a} of {total}, against {b} of {n} other jars",
-                          { terpene: t(best.terpene), a: best.a, total: best.n, b: best.b },
-                        )
-                      : t("no clear pattern yet")}
-                  </span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        )}
-        {underMinSmells.length > 0 && (
-          <p className="lib-fine tsmells-under num">
-            {t("Needs {n} jars: {list}", {
-              n: MIN_JARS,
-              list: underMinSmells.map((u) => `${t(u.word)} (${u.jars})`).join(", "),
-            })}
-          </p>
-        )}
-      </section>
+      <SmellPatterns
+        batches={allBatches}
+        smellWords={smellWords}
+        clocks={smellRollups}
+        onEditSmellMap={() => setSmellEditorOpen(true)}
+        onOpenStrain={onOpenStrain}
+      />
 
       <section>
         <div className="tsec-head">

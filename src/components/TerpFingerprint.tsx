@@ -62,6 +62,18 @@ export interface ClockCoreSlicesProps {
   coreR: number;
   sliceStroke?: number;
   colorOn?: boolean;
+  /** The clock's spokes, to tell a terpene with a percentage from one only named as dominant. */
+  spokes?: Spoke[];
+}
+
+/**
+ * Tooltip for one centre slice. Slices come largest first, so a measured terpene gets
+ * its rank. One the label only names as dominant, with no percentage, has no rank to give.
+ */
+function sliceTip(name: string, rank: number, named: boolean): string {
+  const vars = { name: t(name) };
+  if (named) return t("Dominant terpene: {name}", vars);
+  return rank === 0 ? t("Top terpene: {name}", vars) : rank === 1 ? t("2nd terpene: {name}", vars) : t("3rd terpene: {name}", vars);
 }
 
 /** Pie-slice centre shared by TerpFingerprint and the Terpenes library dial. */
@@ -72,22 +84,29 @@ export function ClockCoreSlices({
   coreR,
   sliceStroke = 1,
   colorOn,
+  spokes,
 }: ClockCoreSlicesProps) {
   const { fingerprintColor } = usePrefs();
   const useColor = colorOn ?? fingerprintColor;
+  const tip = (name: string, rank: number) =>
+    sliceTip(name, rank, spokes?.some((s) => s.name === name && s.kind === "named") ?? false);
 
   if (core.length === 0) {
     return <circle cx={cx} cy={cy} r={coreR} fill="none" stroke="var(--line)" />;
   }
   if (core.length === 1) {
-    return <circle className="fp-core" cx={cx} cy={cy} r={coreR} fill={terpColorVar(core[0].name, useColor)} />;
+    return (
+      <circle className="fp-core" cx={cx} cy={cy} r={coreR} fill={terpColorVar(core[0].name, useColor)}>
+        <title>{tip(core[0].name, 0)}</title>
+      </circle>
+    );
   }
 
   const tot = core.reduce((a, c) => a + c.w, 0);
   let from = 0;
   return (
     <>
-      {core.map((c) => {
+      {core.map((c, rank) => {
         const rawSweep = tot > 0 ? (c.w / tot) * 360 : 0;
         if (rawSweep >= 359.8) {
           from += rawSweep;
@@ -99,7 +118,9 @@ export function ClockCoreSlices({
               cy={cy}
               r={coreR}
               fill={terpColorVar(c.name, useColor)}
-            />
+            >
+              <title>{tip(c.name, rank)}</title>
+            </circle>
           );
         }
         const to = from + rawSweep;
@@ -116,7 +137,9 @@ export function ClockCoreSlices({
             fill={terpColorVar(c.name, useColor)}
             stroke="var(--bg)"
             strokeWidth={sliceStroke}
-          />
+          >
+            <title>{tip(c.name, rank)}</title>
+          </path>
         );
       })}
     </>
@@ -338,6 +361,7 @@ export function TerpFingerprint({
         coreR={coreR}
         sliceStroke={sliceStroke}
         colorOn={fingerprintColor}
+        spokes={[...m.spokes, ...m.off]}
       />
     </svg>
   );

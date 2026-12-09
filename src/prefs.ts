@@ -7,7 +7,7 @@ import { getLang, getLocale, t } from "./i18n";
  * family, because the v1 backend's settings table only knows mode, currency,
  * doses, hotkey and Tailscale. Your phone and your PC keep their own copies.
  */
-export const APP_VERSION = "0.1.8";
+export const APP_VERSION = "0.1.9";
 
 export type Accent = "default" | "alt1" | "alt2" | "ink";
 export type TextSize = 90 | 100 | 110 | 120;
@@ -117,6 +117,28 @@ export const ACCENTS: Record<ThemeFamily, { id: Accent; label: string; light: st
 
 const KEY = "terpjar.prefs";
 const LEGACY_JARS_VIEW_KEY = "terpjar.jarsView";
+const LIBRARY_LIST_WIDTH_KEY = "terpjar.libraryListWidth";
+
+/** Width of the Library's strain list in px, dragged with the divider beside it. */
+export const LIBRARY_LIST_WIDTH = { min: 200, max: 560, default: 280 } as const;
+
+export function loadLibraryListWidth(): number {
+  try {
+    const n = Number(window.localStorage.getItem(LIBRARY_LIST_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= LIBRARY_LIST_WIDTH.min && n <= LIBRARY_LIST_WIDTH.max) return n;
+  } catch {
+    // ignore
+  }
+  return LIBRARY_LIST_WIDTH.default;
+}
+
+export function saveLibraryListWidth(px: number) {
+  try {
+    window.localStorage.setItem(LIBRARY_LIST_WIDTH_KEY, String(Math.round(px)));
+  } catch {
+    // storage unavailable: the width still applies for this session
+  }
+}
 
 const ONE_OF = {
   accent: ["default", "alt1", "alt2", "ink"],
@@ -203,6 +225,7 @@ export function clearPrefs() {
   try {
     window.localStorage.removeItem(KEY);
     window.localStorage.removeItem(LEGACY_JARS_VIEW_KEY);
+    window.localStorage.removeItem(LIBRARY_LIST_WIDTH_KEY);
   } catch {
     // ignore
   }

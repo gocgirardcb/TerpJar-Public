@@ -9,6 +9,7 @@ import test from "node:test";
 import { TerpDatabase, canonicalTerpeneName } from "./db.mjs";
 import { PhotoStore } from "./photos.mjs";
 import { LocalRemoteServer } from "./server.mjs";
+import { shiftSampleBundle } from "./sampleShift.mjs";
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "terpjar-test-"));
@@ -164,6 +165,61 @@ test("stash, multi-format hit logging, undo restore, calibration, and connoisseu
     assert.deepEqual(reReviewed.aromas, ["Garlic / Funk"]);
     assert.equal(reReviewed.burn_score, 9.5);
     assert.equal(reReviewed.created_at, firstWritten);
+
+    // Trichomes: cloudy is whatever clear and amber leave, and unknown choices are dropped
+    assert.equal(reReviewed.trichomes, null);
+    const reviewBody = {
+      batch_id: batch.id,
+      overall_rating: 9,
+      flavor_score: 10,
+      potency_score: 9,
+      smoothness_score: 9,
+      bag_appeal_score: 8,
+      value_score: 9,
+      effects: [],
+      aromas: [],
+      flavors: [],
+      negatives: [],
+      would_buy_again: true,
+      notes: "",
+    };
+    const withTrichomes = db.upsertReview({
+      ...reviewBody,
+      trichomes: { ratio: { clear: 10, cloudy: 999, amber: 20 }, heads: "intact", coverage: "nope", head_size: "large" },
+    });
+    assert.deepEqual(withTrichomes.trichomes, {
+      ratio: { clear: 10, cloudy: 70, amber: 20 },
+      heads: "intact",
+      coverage: "",
+      head_size: "large",
+    });
+    assert.deepEqual(db.getBatch(batch.id).review.trichomes, withTrichomes.trichomes);
+    // An older client that sends no trichomes leaves them alone; an explicit null clears them
+    assert.deepEqual(db.upsertReview(reviewBody).trichomes, withTrichomes.trichomes);
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: 80, amber: 40 } } }).trichomes,
+      null,
+    );
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: null, amber: null } } }).trichomes,
+      null,
+    );
+    assert.equal(
+      db.upsertReview({ ...reviewBody, trichomes: { ratio: { clear: "", amber: "" } } }).trichomes,
+      null,
+    );
+    db.upsertReview({ ...reviewBody, trichomes: withTrichomes.trichomes });
+    assert.equal(db.upsertReview({ ...reviewBody, trichomes: null }).trichomes, null);
+    assert.equal(db.getBatch(batch.id).review.trichomes, null);
+    db.upsertReview({
+      ...reviewBody,
+      burn_score: 9.5,
+      effects: ["Relaxed", "Euphoric"],
+      aromas: ["Garlic / Funk"],
+      flavors: ["Gassy", "Garlic / Funk"],
+      negatives: ["Dry Mouth"],
+      notes: "Loud funk out of the jar.",
+    });
 
     // Quick check-ins: many per jar. A reviewed batch counts once, by its review.
     assert.throws(() => db.addCheckin({ batch_id: batch.id, overall_rating: 11 }), /1 to 10/);
@@ -3089,6 +3145,51 @@ test("a database from before the cartridge type gains the column when it is open
   }
 });
 
+test("a database from before trichomes gains the column when it is opened", () => {
+  const dir = makeTempDir();
+  const dbPath = path.join(dir, "old.db");
+  let db = new TerpDatabase(dbPath);
+  try {
+    const batch = db.createBatch({
+      strain_name: "Tropicana Cookies",
+      strain_type: "hybrid",
+      sativa_pct: 50,
+      lineage: "",
+      category: "flower",
+      purchase_date: "2026-11-01",
+      initial_amount: 3.5,
+      unit: "g",
+      price: 35,
+      terpenes: [],
+      photos: [],
+    });
+    // Put the file back to how the previous release left it: schema version 8, no trichomes_json
+    db.db.exec("ALTER TABLE reviews DROP COLUMN trichomes_json; PRAGMA user_version = 8;");
+    db.close();
+    db = new TerpDatabase(dbPath);
+    const saved = db.upsertReview({
+      batch_id: batch.id,
+      overall_rating: 8,
+      flavor_score: 0,
+      potency_score: 0,
+      smoothness_score: 0,
+      bag_appeal_score: 0,
+      value_score: 0,
+      effects: [],
+      aromas: [],
+      flavors: [],
+      negatives: [],
+      trichomes: { ratio: { clear: 15, amber: 20 }, heads: "intact" },
+      would_buy_again: true,
+      notes: "",
+    });
+    assert.deepEqual(saved.trichomes.ratio, { clear: 15, cloudy: 65, amber: 20 });
+    assert.equal(db.getBatch(batch.id).review.trichomes.heads, "intact");
+  } finally {
+    db.close();
+  }
+});
+
 test("restoring a backup never leaves blank pictures, and photos come back once their files are there", async () => {
   const { importBackupJson } = await import("./backup.mjs");
   const png = `data:image/png;base64,${fs
@@ -3138,5 +3239,111 @@ test("restoring a backup never leaves blank pictures, and photos come back once 
   } finally {
     dbA.close();
     dbB.close();
+  }
+});
+
+test("sample pack dates move by whole days and keep their time of day", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 9).toISOString(),
+    batches: [{ purchase_date: "2026-02-20", harvest_date: "2026-01-15", created_at: local(2026, 2, 20, 16, 30).toISOString() }],
+    hits: [
+      { id: "old", logged_at: local(2026, 2, 27, 21, 15).toISOString() },
+      { id: "today-early", logged_at: local(2026, 3, 1, 8, 0).toISOString() },
+      { id: "mix-a", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "mix-b", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "today-late", logged_at: local(2026, 3, 1, 22, 30).toISOString() },
+    ],
+  };
+  // Loaded ten days later, at two in the afternoon
+  const now = local(2026, 3, 11, 14, 0);
+  shiftSampleBundle(bundle, now);
+  const at = (id) => new Date(bundle.hits.find((h) => h.id === id).logged_at);
+
+  assert.equal(bundle.batches[0].purchase_date, "2026-03-02");
+  assert.equal(bundle.batches[0].harvest_date, "2026-01-25");
+  assert.equal(new Date(bundle.batches[0].created_at).getHours(), 16);
+  // An evening session two days before the pack was built is still at 21:15
+  assert.deepEqual([at("old").getDate(), at("old").getHours(), at("old").getMinutes()], [9, 21, 15]);
+  assert.deepEqual([at("today-early").getDate(), at("today-early").getHours()], [11, 8]);
+  // Tonight's sessions haven't happened yet: they land just before now, in order
+  assert.ok(at("mix-a") < now && at("today-late") < now);
+  assert.equal(at("mix-a").getTime(), at("mix-b").getTime());
+  assert.ok(at("mix-a") < at("today-late"));
+  assert.ok(now - at("mix-a") <= 2 * 3600_000);
+});
+
+test("a sample pack loaded in the morning has no sessions crammed in before breakfast", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 23).toISOString(),
+    batches: [
+      { id: "old-jar", created_at: local(2026, 2, 1, 16).toISOString() },
+      { id: "new-jar", created_at: local(2026, 2, 26, 16).toISOString() },
+    ],
+    hits: [
+      { id: "a", batch_id: "old-jar", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "b", batch_id: "new-jar", logged_at: local(2026, 3, 1, 21, 30).toISOString() },
+    ],
+  };
+  shiftSampleBundle(bundle, local(2026, 3, 1, 8, 15));
+  const at = (id) => new Date(bundle.hits.find((h) => h.id === id).logged_at);
+  // Tonight's sessions go to the same hour a week back, or to yesterday for a jar bought since
+  assert.deepEqual([at("a").getMonth() + 1, at("a").getDate(), at("a").getHours()], [2, 22, 20]);
+  assert.deepEqual([at("b").getMonth() + 1, at("b").getDate(), at("b").getHours(), at("b").getMinutes()], [2, 28, 21, 30]);
+});
+
+test("shiftSampleBundle keeps mix halves together and never dates a hit before its jar was bought", () => {
+  const local = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min);
+  const bundle = {
+    exported_at: local(2026, 3, 1, 23).toISOString(),
+    batches: [
+      { id: "old-rosin", created_at: local(2026, 2, 15, 16).toISOString() },
+      { id: "recent-flower", created_at: local(2026, 2, 26, 16).toISOString() },
+      { id: "bought-today", created_at: local(2026, 3, 1, 12).toISOString() },
+    ],
+    hits: [
+      { id: "mix-rosin", batch_id: "old-rosin", mix_group_id: "mg-1", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "mix-flower", batch_id: "recent-flower", mix_group_id: "mg-1", logged_at: local(2026, 3, 1, 20, 0).toISOString() },
+      { id: "today-hit", batch_id: "bought-today", logged_at: local(2026, 3, 1, 21, 0).toISOString() },
+    ],
+  };
+  const now = local(2026, 3, 1, 8, 15);
+  shiftSampleBundle(bundle, now);
+  const mixRosin = bundle.hits.find((h) => h.id === "mix-rosin").logged_at;
+  const mixFlower = bundle.hits.find((h) => h.id === "mix-flower").logged_at;
+  const todayHit = Date.parse(bundle.hits.find((h) => h.id === "today-hit").logged_at);
+  const todayBought = Date.parse(bundle.batches.find((b) => b.id === "bought-today").created_at);
+  assert.equal(mixRosin, mixFlower, "both legs of a mix keep the same logged_at");
+  assert.ok(Date.parse(mixRosin) >= Date.parse(bundle.batches.find((b) => b.id === "recent-flower").created_at));
+  assert.ok(todayHit > todayBought && todayHit < now.getTime(), "a same-day jar hit stays between purchase and now");
+});
+
+test("the shipped sample pack imports, and its pools hold what the open jars hold", () => {
+  const dir = makeTempDir();
+  const db = new TerpDatabase(path.join(dir, "sample.db"));
+  try {
+    const raw = fs.readFileSync(new URL("../sample-data/terpjar-sample.json", import.meta.url), "utf8");
+    db.importJson(JSON.stringify(shiftSampleBundle(JSON.parse(raw))));
+    const batches = db.listBatches();
+    const hits = db.listHits(100000);
+    assert.ok(batches.length >= 25 && hits.length >= 400);
+    assert.ok(hits.every((h) => Date.parse(h.logged_at) <= Date.now()), "no session is in the future");
+
+    for (const category of ["flower", "concentrate"]) {
+      const open = batches.filter((b) => b.category === category && b.status === "active");
+      const ids = new Set(open.map((b) => b.id));
+      const bought = open.reduce((s, b) => s + b.initial_amount, 0);
+      const used = hits.filter((h) => ids.has(h.batch_id)).reduce((s, h) => s + h.amount, 0);
+      const pool = db.getPools()[category].remaining_amount;
+      assert.ok(Math.abs(pool - (bought - used)) < 0.05, `${category} pool ${pool} vs ${bought - used}`);
+    }
+    // Every finished flower jar was used up, not just marked empty
+    for (const b of batches.filter((x) => x.category === "flower" && x.status === "empty")) {
+      const used = hits.filter((h) => h.batch_id === b.id).reduce((s, h) => s + h.amount, 0);
+      assert.ok(Math.abs(used - b.initial_amount) < 0.01, `${b.strain_name}: ${used} of ${b.initial_amount}`);
+    }
+  } finally {
+    db.close();
   }
 });

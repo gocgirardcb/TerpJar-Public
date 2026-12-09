@@ -95,9 +95,6 @@ const fr: Record<string, string> = {
   "Last bought": "Dernier achat",
   "Buy again": "À racheter",
   "{count} of {total}": "{count} sur {total}",
-  Showing: "Afficher",
-  "Which buy": "Quel achat",
-  "All buys": "Tous les achats",
 
   // Photos
   "{n} on {buy}": "{n} pour {buy}",
@@ -175,8 +172,8 @@ const fr: Record<string, string> = {
   "First impression": "Première impression",
   "Jar note": "Note de bocal",
   "Strain note": "Note de variété",
-  "No tasting entries or notes yet. Log a Live sesh, Batch review, First impression, or Note above.":
-    "Aucune dégustation ni note pour l'instant. Ajoutez ci-dessus une séance en direct, une évaluation du lot, une première impression ou une note.",
+  "No tasting entries or notes yet. Log a Batch review, First impression, or Note above.":
+    "Aucune dégustation ni note pour l'instant. Ajoutez ci-dessus une évaluation du lot, une première impression ou une note.",
   "No entries match this filter.": "Aucune entrée ne correspond à ce filtre.",
   "Edit first impression": "Modifier la première impression",
   "Edit note": "Modifier la note",

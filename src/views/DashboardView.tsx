@@ -30,7 +30,6 @@ import {
 } from "../types/domain";
 import { TerpFingerprint } from "../components/TerpFingerprint";
 import { PotencyLine, TopTerps, useAccessionNumbers } from "../components/JarParts";
-import type { SeshMixDraft } from "../components/CheckInForm";
 import { clockTime, usePrefs } from "../prefs";
 import { t, tn, tx, getLocale } from "../i18n";
 
@@ -47,13 +46,6 @@ interface DashboardViewProps {
   onOpenCustomLog: (batchId?: string, category?: BatchCategory) => void;
   onOpenNewBatch: () => void;
   onOpenReview: (batch: Batch) => void;
-  onOpenSeshReview: (opts?: {
-    batchId?: string | null;
-    method?: HitMethod;
-    hitId?: string | null;
-    hitLabel?: string;
-    mix?: SeshMixDraft | null;
-  }) => void;
   onUndoHit: (hitId: string) => Promise<void>;
   onSaveSettings?: (next: AppSettings) => Promise<void>;
 }
@@ -328,7 +320,6 @@ export function DashboardView({
   onOpenCustomLog,
   onOpenNewBatch,
   onOpenReview,
-  onOpenSeshReview,
   onUndoHit,
   onSaveSettings,
 }: DashboardViewProps) {
@@ -684,14 +675,6 @@ export function DashboardView({
       ? formatConcentrateKind(effectiveConcKind)
       : t("Concentrate");
   const mixTitle = `${mixHerbBatch ? batchTitle(mixHerbBatch) : t("Flower mix")} + ${concLegendLabel}`;
-  // Saved with the sesh review, so the built-in words stay English here.
-  const mixStoredSummary = `${mixHerbBatch ? batchTitle(mixHerbBatch) : "Flower mix"} + ${
-    mixConcBatch
-      ? batchTitle(mixConcBatch)
-      : effectiveConcKind
-        ? formatConcentrateKind(effectiveConcKind)
-        : "Concentrate"
-  }`;
 
   return (
     <>
@@ -919,18 +902,6 @@ export function DashboardView({
                       )}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      onOpenSeshReview({
-                        batchId: taggedBatch?.id ?? poolJars[0]?.id ?? null,
-                        method: heroMethod,
-                      })
-                    }
-                  >
-                    {t("Live sesh")}
-                  </button>
                   {taggedBatch ? (
                     <button
                       type="button"
@@ -1019,18 +990,6 @@ export function DashboardView({
                   <TopTerps terpenes={taggedBatch.terpenes} limit={prefs.jarTerpCount} />
 
                   <div className="chosen-jar-actions">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() =>
-                        onOpenSeshReview({
-                          batchId: taggedBatch.id,
-                          method: heroMethod,
-                        })
-                      }
-                    >
-                      {t("Live sesh")}
-                    </button>
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -1252,27 +1211,6 @@ export function DashboardView({
                         </>
                       )}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      onOpenSeshReview({
-                        batchId: mixHerbBatch?.id ?? mixConcBatch?.id ?? null,
-                        method: effectiveMixMethod,
-                        mix: {
-                          flowerBatchId: mixHerbBatch?.id ?? null,
-                          flowerAmount: mixDraft.flowerAmount,
-                          concentrateBatchId: mixConcBatch?.id ?? null,
-                          concentrateKind: effectiveConcKind || null,
-                          concentrateAmount: mixDraft.concentrateAmount,
-                          method: effectiveMixMethod,
-                          summary: mixStoredSummary,
-                        },
-                      })
-                    }
-                  >
-                    {t("Live sesh")}
                   </button>
                   <button
                     type="button"
@@ -1637,31 +1575,6 @@ export function DashboardView({
                     </span>
                     <span className="timeline-right">
                       <span className="amt">{formatAmount(entry.amount, entry.unit)}</span>
-                      <button
-                        type="button"
-                        className="btn btn-sm timeline-review"
-                        title={t("Log a live sesh review for this session")}
-                        onClick={() =>
-                          onOpenSeshReview({
-                            batchId: entry.batch_id ?? entry.partner_batch_id ?? null,
-                            method: entry.method as HitMethod,
-                            hitId: entry.id,
-                            hitLabel: `${t(formatMethodLabel(entry.method))} · ${entry.label}`,
-                            mix:
-                              entry.dotKind === "mix"
-                                ? {
-                                    flowerBatchId: entry.batch_id ?? null,
-                                    concentrateBatchId: entry.partner_batch_id ?? null,
-                                    method: entry.method as HitMethod,
-                                    hitId: entry.id,
-                                    summary: entry.storedLabel,
-                                  }
-                                : null,
-                          })
-                        }
-                      >
-                        {t("Review##verb")}
-                      </button>
                       <button
                         type="button"
                         className="undo"

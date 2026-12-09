@@ -471,6 +471,40 @@ function cleanStringArray(arr, maxItems = 50, maxLen = 60) {
   return out;
 }
 
+const TRICHOME_HEADS = new Set(["intact", "some_lost", "mostly_lost"]);
+const TRICHOME_COVERAGE = new Set(["sparse", "average", "frosty"]);
+const TRICHOME_HEAD_SIZES = new Set(["small", "medium", "large"]);
+
+/**
+ * What the trichomes looked like under the loupe. The ratio is whole percents of clear,
+ * cloudy and amber heads that total 100; anything else is dropped rather than guessed at.
+ * Returns null when nothing was recorded.
+ */
+function cleanTrichomes(val) {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return null;
+  let ratio = null;
+  const r = val.ratio;
+  if (r && typeof r === "object" && !Array.isArray(r)) {
+    const isNumInput = (v) => typeof v === "number" || (typeof v === "string" && v.trim() !== "");
+    if (isNumInput(r.clear) && isNumInput(r.amber)) {
+      const clear = Math.round(Number(r.clear));
+      const amber = Math.round(Number(r.amber));
+      if (Number.isFinite(clear) && Number.isFinite(amber) && clear >= 0 && amber >= 0 && clear + amber <= 100) {
+        ratio = { clear, cloudy: 100 - clear - amber, amber };
+      }
+    }
+  }
+  const heads = TRICHOME_HEADS.has(val.heads) ? val.heads : "";
+  const coverage = TRICHOME_COVERAGE.has(val.coverage) ? val.coverage : "";
+  const headSize = TRICHOME_HEAD_SIZES.has(val.head_size) ? val.head_size : "";
+  if (!ratio && !heads && !coverage && !headSize) return null;
+  return { ratio, heads, coverage, head_size: headSize };
+}
+
+function trichomesFromJson(str) {
+  return str ? cleanTrichomes(safeJsonParse(str, null)) : null;
+}
+
 // The terpenes cannabis labs report most often (Leafly's core eight first).
 // Keep in step with COMMON_TERPENES in src/types/domain.ts.
 const CANONICAL_TERPENES = [
@@ -1094,7 +1128,7 @@ export function deleteOrphanPhotos(db, photoStore, candidates) {
   }
 }
 
-const SCHEMA_USER_VERSION = 8;
+const SCHEMA_USER_VERSION = 9;
 
 export class TerpDatabase {
   constructor(dbPath) {
@@ -1304,7 +1338,8 @@ export class TerpDatabase {
         would_buy_again INTEGER NOT NULL DEFAULT 1,
         notes TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT '',
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        trichomes_json TEXT NOT NULL DEFAULT ''
       );
 
       CREATE TABLE IF NOT EXISTS hits (
@@ -1601,6 +1636,12 @@ export class TerpDatabase {
       }
     }
     this.db.exec("CREATE INDEX IF NOT EXISTS idx_reviews_batch ON reviews(batch_id)");
+
+    // A review can record what the trichomes looked like. Added after the rebuild above,
+    // which copies only the columns it names.
+    if (!this.db.prepare("PRAGMA table_info(reviews)").all().some((c) => c.name === "trichomes_json")) {
+      this.db.exec("ALTER TABLE reviews ADD COLUMN trichomes_json TEXT NOT NULL DEFAULT ''");
+    }
 
     // Your own verdict on a strain. Batch reviews stay on each buy and never change it.
     this.db.exec(`
@@ -2567,6 +2608,7 @@ export class TerpDatabase {
       aromas: safeJsonParse(r.aromas_json, []),
       flavors: safeJsonParse(r.flavors_json, []),
       negatives: safeJsonParse(r.negatives_json, []),
+      trichomes: trichomesFromJson(r.trichomes_json),
       would_buy_again: Boolean(r.would_buy_again),
       notes: r.notes || "",
       created_at: r.created_at || r.updated_at,
@@ -3364,6 +3406,15 @@ export class TerpDatabase {
     }
 
     const finalId = existing ? existing.id : crypto.randomUUID();
+    // A client from before trichomes sends none: keep what the review already has
+    const trichomes =
+      input.trichomes === undefined
+        ? existing
+          ? trichomesFromJson(
+              this._stmt("SELECT trichomes_json FROM reviews WHERE id = ?").get(finalId)?.trichomes_json,
+            )
+          : null
+        : cleanTrichomes(input.trichomes);
     const payload = {
       id: finalId,
       batch_id: batchId,
@@ -3380,6 +3431,7 @@ export class TerpDatabase {
       aromas: cleanStringArray(Array.isArray(input.aromas) ? input.aromas : input.flavors, 30, 60),
       flavors: cleanStringArray(input.flavors, 30, 60),
       negatives: cleanStringArray(input.negatives, 30, 60),
+      trichomes,
       would_buy_again: Boolean(input.would_buy_again),
       notes: cleanStr(input.notes, 4000),
       created_at: existing?.created_at || now,
@@ -3392,7 +3444,7 @@ export class TerpDatabase {
           label = ?, overall_rating = ?, flavor_score = ?, potency_score = ?,
           smoothness_score = ?, burn_score = ?, bag_appeal_score = ?, value_score = ?,
           effects_json = ?, aromas_json = ?, flavors_json = ?, negatives_json = ?,
-          would_buy_again = ?, notes = ?, updated_at = ?
+          would_buy_again = ?, notes = ?, updated_at = ?, trichomes_json = ?
          WHERE id = ?`,
       ).run(
         payload.label,
@@ -3410,6 +3462,7 @@ export class TerpDatabase {
         payload.would_buy_again ? 1 : 0,
         payload.notes,
         payload.updated_at,
+        trichomes ? JSON.stringify(trichomes) : "",
         finalId,
       );
     } else {
@@ -3418,8 +3471,8 @@ export class TerpDatabase {
           id, batch_id, label, overall_rating, flavor_score, potency_score,
           smoothness_score, burn_score, bag_appeal_score, value_score,
           effects_json, aromas_json, flavors_json, negatives_json,
-          would_buy_again, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          would_buy_again, notes, created_at, updated_at, trichomes_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         payload.id,
         payload.batch_id,
@@ -3439,6 +3492,7 @@ export class TerpDatabase {
         payload.notes,
         payload.created_at,
         payload.updated_at,
+        trichomes ? JSON.stringify(trichomes) : "",
       );
     }
 
@@ -5353,8 +5407,8 @@ export class TerpDatabase {
           id, batch_id, label, overall_rating, flavor_score, potency_score,
           smoothness_score, burn_score, bag_appeal_score, value_score,
           effects_json, flavors_json, negatives_json,
-          would_buy_again, notes, updated_at, aromas_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          would_buy_again, notes, updated_at, aromas_json, created_at, trichomes_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const insCheckin = this._stmt(
         `INSERT OR IGNORE INTO checkins (
@@ -5473,6 +5527,7 @@ export class TerpDatabase {
             // Backups from before the aroma/taste split carry one list
             JSON.stringify(cleanStringArray(Array.isArray(r.aromas) ? r.aromas : r.flavors, 30, 60)),
             cleanStr(r.created_at, 64) || cleanStr(r.updated_at, 64) || now,
+            ((tr) => (tr ? JSON.stringify(tr) : ""))(cleanTrichomes(r.trichomes)),
           );
         }
       }

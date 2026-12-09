@@ -1,12 +1,11 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import type { AddCheckInInput, Batch, StrainSummary, TerpeneEntry } from "../types/domain";
+import { useMemo, type CSSProperties } from "react";
+import type { Batch, StrainSummary, TerpeneEntry } from "../types/domain";
 import { CLOCK_TERPENES, TERPENE_INFO, formatStrainTypeLabel } from "../types/domain";
 import { clockSimilarity, jarClock, strainClock, type ClockModel } from "../clock";
 import { aromaSubsOf, aromaWordsOf, lineUp, noseMarks, terpeneSmells, type NoseMark } from "../nose";
 import { entriesOf, strainNoteTags, tallyTags } from "../tasting";
 import { t, tn } from "../i18n";
 import { Dialog } from "./Dialog";
-import { CheckInForm } from "./CheckInForm";
 import { shortDate } from "./JarParts";
 import { TerpFingerprint, terpColorVar, type FingerprintDetail } from "./TerpFingerprint";
 
@@ -46,7 +45,6 @@ interface TerpDetailModalProps {
   onClose: () => void;
   onOpenStrain: (strainId: string) => void;
   onOpenTerpenes: () => void;
-  onAddCheckin: (input: AddCheckInInput) => Promise<void>;
   onOpenReview: (batch: Batch) => void;
 }
 
@@ -57,10 +55,8 @@ export function TerpDetailModal({
   onClose,
   onOpenStrain,
   onOpenTerpenes,
-  onAddCheckin,
   onOpenReview,
 }: TerpDetailModalProps) {
-  const [adding, setAdding] = useState(false);
   const clockModel = useMemo(
     () => detail.model ?? jarClock(detail.terpenes),
     [detail.model, detail.terpenes],
@@ -249,23 +245,14 @@ export function TerpDetailModal({
                   </span>
                 </div>
               )}
-              {adding ? (
-                <CheckInForm
-                  batch={target}
-                  onSave={onAddCheckin}
-                  onCancel={() => setAdding(false)}
-                  onFullReview={() => {
-                    onClose();
-                    onOpenReview(target);
-                  }}
-                />
-              ) : (
-                <button type="button" className="btn btn-sm fpd-notes-add" onClick={() => setAdding(true)}>
+              <button type="button" className="btn btn-sm fpd-notes-add" onClick={() => {
+                  onClose();
+                  onOpenReview(target);
+                }}>
                   {!jar && buys.length > 1
                     ? t("+ Add a tasting or aroma note ({date} buy)", { date: shortDate(target.purchase_date) })
                     : t("+ Add a tasting or aroma note")}
                 </button>
-              )}
             </section>
           )}
 

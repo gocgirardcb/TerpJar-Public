@@ -229,10 +229,6 @@ export function StashView({
       onSelect: () => promptAddPhotos(b),
     });
     items.push({
-      label: t("Live sesh review…"),
-      onSelect: () => onOpenReview(b, { mode: "sesh" }),
-    });
-    items.push({
       label: b.review ? t("Add dated batch review…") : t("Batch review…"),
       onSelect: () => onOpenReview(b, { mode: "batch", createNew: Boolean(b.review) }),
     });

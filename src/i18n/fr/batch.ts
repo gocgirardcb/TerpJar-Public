@@ -202,6 +202,13 @@ const fr: Record<string, string> = {
   "Make it my active item": "En faire mon article actif",
   "The rip button and the hotkey log to it until you pick another.":
     "Le bouton de bouffée et le raccourci clavier y consignent vos bouffées jusqu'à ce que vous en choisissiez un autre.",
+  // ---- Terpene ranks on the jar form ----
+  "Dominant##rank": "Dominant",
+  "Secondary##rank": "Secondaire",
+  "The three highest percentages are the dominant ones. Smell patterns only use those.":
+    "Les trois pourcentages les plus élevés sont les dominants. Les profils d'odeur n'utilisent que ceux-là.",
+  "The first three you picked are the dominant ones. Smell patterns only use those.":
+    "Les trois premiers choisis sont les dominants. Les profils d'odeur n'utilisent que ceux-là.",
 };
 
 export default fr;

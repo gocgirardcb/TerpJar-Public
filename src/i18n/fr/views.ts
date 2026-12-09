@@ -357,6 +357,55 @@ const fr: Record<string, string> = {
   "more##many": "autres",
   "first {n} only": "les {n} premières seulement",
   "Not in any of your strains yet.": "Dans aucune de vos variétés pour l'instant.",
+  // ---- Terpenes: smell patterns ----
+  "Each clock is the average label of the jars with that smell. The patterns beside it only count each jar's three dominant terpenes, equally: the three highest percentages, or the first three picked when the label has none. A pattern needs {n} jars with the smell, at least 2 of them showing it, and a lead of 25 points over your other jars.":
+    "Chaque horloge est l'étiquette moyenne des bocaux qui ont cette odeur. Les profils à côté ne comptent que les trois terpènes dominants de chaque bocal, à parts égales : les trois pourcentages les plus élevés, ou les trois premiers choisis quand l'étiquette n'en donne pas. Un profil demande {n} bocaux avec l'odeur, dont au moins 2 qui le montrent, et une avance de 25 points sur vos autres bocaux.",
+  "Your usual:": "Vos habituels :",
+  "These are dominant on at least half of your jars, so on their own they rarely clear a 25-point lead unless they lead at #1, or go missing.":
+    "Ils dominent dans au moins la moitié de vos bocaux, donc à eux seuls ils dépassent rarement une avance de 25 points, sauf lorsqu'ils arrivent en tête, ou sont absents.",
+  "usual##terpene": "habituel",
+  "One of your usual terpenes: dominant on at least half of your jars":
+    "Un de vos terpènes habituels : dominant dans au moins la moitié de vos bocaux",
+  "leads #1": "nº\u00a01",
+  "Stands out by leading #1 on these jars": "Se démarque en arrivant en tête sur ces bocaux",
+  "What drives it": "Ce qui ressort",
+  "first on {n}": "en tête dans {n}",
+  "dominant on {n}": "dominant dans {n}",
+  "first on {a} of {n} jar": "en tête dans {a} sur {n} bocal",
+  "first on {a} of {n} jars": "en tête dans {a} sur {n} bocaux",
+  "first on {b} of {n} other jar": "en tête dans {b} sur {n} autre bocal",
+  "first on {b} of {n} other jars": "en tête dans {b} sur {n} autres bocaux",
+  "{a} of {n} jar with this smell": "{a} sur {n} bocal avec cette odeur",
+  "{a} of {n} jars with this smell": "{a} sur {n} bocaux avec cette odeur",
+  "{b} of {n} other jar": "{b} sur {n} autre bocal",
+  "{b} of {n} other jars": "{b} sur {n} autres bocaux",
+  "{b} of {n} other": "{b} sur {n} autre",
+  "{b} of {n} others": "{b} sur {n} autres",
+  "No clear pattern yet. No single terpene is dominant on two of these jars.":
+    "Pas encore de profil clair. Aucun terpène ne domine dans deux de ces bocaux.",
+  "No clear pattern yet. Log a jar without this smell so there is something to compare against.":
+    "Pas encore de profil clair. Consignez un bocal sans cette odeur pour avoir un point de comparaison.",
+  "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jar.":
+    "Pas encore de profil clair. {name} domine dans {a} sur {total}, mais aussi dans {b} sur {n} autre bocal.",
+  "No clear pattern yet. {name} is dominant on {a} of {total}, but also on {b} of {n} other jars.":
+    "Pas encore de profil clair. {name} domine dans {a} sur {total}, mais aussi dans {b} sur {n} autres bocaux.",
+  "Listed first": "En tête de liste",
+  "first on {a} of {n}": "en tête dans {a} sur {n}",
+  "Often without": "Souvent sans",
+  "missing from {a} of {n}": "absent de {a} sur {n}",
+  Together: "Ensemble",
+  "Secondary on fuller labels": "Secondaires sur les étiquettes plus complètes",
+  "secondary, but it keeps showing up": "secondaire, mais il revient souvent",
+  "{a} of {n} fuller label with this smell": "{a} sur {n} étiquette plus complète avec cette odeur",
+  "{a} of {n} fuller labels with this smell": "{a} sur {n} étiquettes plus complètes avec cette odeur",
+  "{b} of {n} other fuller label": "{b} sur {n} autre étiquette plus complète",
+  "{b} of {n} other fuller labels": "{b} sur {n} autres étiquettes plus complètes",
+  "Sub-notes": "Sous-notes",
+  "no clear pattern of its own yet": "pas encore de profil propre",
+  "The {n} jar": "Le bocal",
+  "The {n} jars": "Les {n} bocaux",
+  "Strain list width": "Largeur de la liste des variétés",
+  "Drag to resize the list. Double-click to reset.": "Glissez pour redimensionner la liste. Double-cliquez pour réinitialiser.",
 };
 
 export default fr;
